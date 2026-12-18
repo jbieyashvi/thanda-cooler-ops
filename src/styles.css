@@ -1271,3 +1271,19 @@ h3 { font-size: 14px; }
 .metric { align-items: stretch; }
 .metric__hint { align-self: stretch; }
 .table .mono-sub { font-family: inherit; letter-spacing: 0; }
+
+/* ── Senior review pass: one typeface, sentence-case labels, calmer banners ── */
+.mono, .mono-sub { font-family: inherit; font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.mono { font-size: inherit; }
+.cell-link.mono { font-weight: 500; }
+.summary__label, .label-sm, .evidence__label { text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 12px; color: var(--text-3); }
+.callout .callout__body { color: var(--text-2); }
+.callout--critical .callout__title { color: var(--critical); }
+@media (max-width: 720px) {
+  .table-card .table td[data-label]::before { text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 12px; color: var(--text-3); }
+}
+@media (max-width: 480px) {
+  .topbar__right { flex-wrap: nowrap; gap: 6px; }
+  .zone-select select { max-width: 116px; }
+  .topbar .segmented button { padding: 4px 8px; font-size: 12px; min-height: 28px; }
+}

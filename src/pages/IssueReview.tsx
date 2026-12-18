@@ -21,7 +21,7 @@ export function IssueReview({ issueId }: { issueId: string }) {
   const overdue = !!(req && isRepairOverdue(req, issue));
   const closed = issue.status === 'closed';
   const awaitingVerification = req?.stage === 'awaiting_verification';
-  const owner = req ? `${req.assignee} (${req.team})` : closed ? '—' : 'Service Desk queue — not yet assigned';
+  const owner = req ? req.assignee : closed ? '—' : 'Service Desk queue — not yet assigned';
   const due = req ? nextUpdateDue(req) : null;
   const sym = symptomState(issue);
   const latest = [...issue.evidence].sort((a, b) => b.at.localeCompare(a.at))[0];
