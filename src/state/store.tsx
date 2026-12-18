@@ -1,0 +1,413 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
+import type {
+  ActionType, Cooler, Draft, Inspection, Issue, PendingInspection, Role, ServiceRequest, ShopMessage, TimelineEvent, ZoneFilter, Confirmation, IssueCategory, IssueSource,
+} from '../data/types';
+import { sampleCoolers, simulatedCoolers, seedState, MANAGERS } from '../data/seed';
+import { nowIso, setClockOffset } from '../data/time';
+import { activeRequestForCooler } from '../data/derive';
+
+export type Lang = 'en' | 'hi' | 'kn';
+
+export interface AppState {
+  v: number;
+  role: Role;
+  zone: ZoneFilter;
+  clockMin: number;
+  coolers: Cooler[];
+  issues: Issue[];
+  requests: ServiceRequest[];
+  messages: ShopMessage[];
+  drafts: Record<string, Draft>;
+  pending: PendingInspection[];
+  mobile: { online: boolean; failNextSync: boolean; lang: Lang };
+  walkthrough: { id: 1 | 2; step: number } | null;
+}
+
+const VERSION = 3;
+const KEY = 'thanda-cooler-ops-demo';
+
+export function freshState(): AppState {
+  setClockOffset(0);
+  const coolers = [...sampleCoolers(), ...simulatedCoolers()];
+  const { issues, requests, messages } = seedState(coolers);
+  return {
+    v: VERSION,
+    role: 'manager',
+    zone: 'North',
+    clockMin: 0,
+    coolers,
+    issues,
+    requests,
+    messages,
+    drafts: {},
+    pending: [],
+    mobile: { online: true, failNextSync: false, lang: 'en' },
+    walkthrough: null,
+  };
+}
+
+function load(): AppState {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) {
+      const s = JSON.parse(raw) as AppState;
+      if (s.v === VERSION) {
+        setClockOffset(s.clockMin);
+        // A sync that was in flight when the page closed goes back to "saved" (still on the device).
+        s.pending = s.pending.map((p) => (p.state === 'syncing' ? { ...p, state: 'saved' } : p));
+        return s;
+      }
+    }
+  } catch {
+    /* ignore corrupt storage */
+  }
+  return freshState();
+}
+
+let evSeq = 0;
+const ev = (title: string, actor: string, detail?: string, tone?: TimelineEvent['tone']): TimelineEvent => ({
+  id: `ev-${Date.now().toString(36)}-${++evSeq}`,
+  at: nowIso(),
+  title,
+  actor,
+  detail,
+  tone,
+});
+
+export const actorFor = (role: Role, zone: ZoneFilter) =>
+  role === 'manager' ? `Zonal Manager · ${MANAGERS[zone === 'All' ? 'North' : zone]}` : 'Service Desk · Rahul Menon';
+
+export type Action =
+  | { type: 'SET_ROLE'; role: Role }
+  | { type: 'SET_ZONE'; zone: ZoneFilter }
+  | { type: 'RESET'; state?: AppState }
+  | { type: 'SAVE_DRAFT'; issueId: string; draft: Draft }
+  | { type: 'CLEAR_DRAFT'; issueId: string }
+  | { type: 'CREATE_ISSUE'; issue: { id: string; coolerId: string; title: string; category: IssueCategory; confirmation: Confirmation; source: IssueSource; detail: string } }
+  | { type: 'CREATE_REQUEST'; request: ServiceRequest }
+  | { type: 'ESCALATE'; requestId: string; to: string; reason: string; note: string }
+  | { type: 'CONFIRM_SCHEDULE'; requestId: string; by: string }
+  | { type: 'START_WORK'; requestId: string }
+  | { type: 'TECH_DONE'; requestId: string; outcome: string }
+  | { type: 'QUEUE_INSPECTION'; item: PendingInspection }
+  | { type: 'SYNC_STATE'; id: string; state: PendingInspection['state'] }
+  | { type: 'APPLY_INSPECTION'; id: string }
+  | { type: 'SENSOR_CHECK'; issueId: string }
+  | { type: 'SHOP_CONFIRM'; requestId: string; working: boolean }
+  | { type: 'CLOSE_ISSUE'; issueId: string; followUp: string | null; note: string }
+  | { type: 'REOPEN_ISSUE'; issueId: string; reason: string }
+  | { type: 'SET_MOBILE'; patch: Partial<AppState['mobile']> }
+  | { type: 'WALKTHROUGH'; value: AppState['walkthrough'] };
+
+function tick(s: AppState, min = 2): AppState {
+  const clockMin = s.clockMin + min;
+  setClockOffset(clockMin);
+  return { ...s, clockMin };
+}
+
+const mapReq = (s: AppState, id: string, fn: (r: ServiceRequest) => ServiceRequest) => ({
+  ...s,
+  requests: s.requests.map((r) => (r.id === id ? fn(r) : r)),
+});
+const mapIssue = (s: AppState, id: string, fn: (i: Issue) => Issue) => ({
+  ...s,
+  issues: s.issues.map((i) => (i.id === id ? fn(i) : i)),
+});
+let msgSeq = 0;
+const msg = (r: ServiceRequest, kind: ShopMessage['kind'], fromShop = false): ShopMessage => ({
+  id: `m-${Date.now().toString(36)}-${++msgSeq}`,
+  requestId: r.id,
+  coolerId: r.coolerId,
+  kind,
+  at: nowIso(),
+  channel: r.shopkeeperPref,
+  fromShop,
+});
+const notifies = (r: ServiceRequest) => r.shopkeeperPref === 'whatsapp' || r.shopkeeperPref === 'sms';
+
+function reducer(state: AppState, a: Action): AppState {
+  switch (a.type) {
+    case 'SET_ROLE':
+      return { ...state, role: a.role };
+    case 'SET_ZONE':
+      return { ...state, zone: a.zone };
+    case 'RESET':
+      return a.state ?? freshState();
+    case 'SAVE_DRAFT':
+      return { ...state, drafts: { ...state.drafts, [a.issueId]: { ...state.drafts[a.issueId], ...a.draft } } };
+    case 'CLEAR_DRAFT': {
+      const drafts = { ...state.drafts };
+      delete drafts[a.issueId];
+      return { ...state, drafts };
+    }
+    case 'CREATE_ISSUE': {
+      if (state.issues.some((i) => i.id === a.issue.id)) return state;
+      const s = tick(state);
+      const issue: Issue = {
+        id: a.issue.id,
+        coolerId: a.issue.coolerId,
+        title: a.issue.title,
+        category: a.issue.category,
+        confirmation: a.issue.confirmation,
+        source: a.issue.source,
+        reportedAt: nowIso(),
+        reportedBy: actorFor(s.role, s.zone),
+        status: 'under_review',
+        reopenCount: 0,
+        evidence: [{ id: 'e1', kind: 'system', label: 'Reason raised', value: a.issue.detail, source: actorFor(s.role, s.zone), at: nowIso() }],
+        events: [ev('Issue raised for verification', actorFor(s.role, s.zone), a.issue.detail)],
+      };
+      return { ...s, issues: [...s.issues, issue] };
+    }
+    case 'CREATE_REQUEST': {
+      const r = a.request;
+      // Idempotent: a retried submit with the same reference never creates a second request.
+      if (state.requests.some((x) => x.id === r.id)) return state;
+      // Duplicate guard: one active request of the same type per cooler.
+      if (activeRequestForCooler(r.coolerId, state.requests, r.actionType)) return state;
+      let s = tick(state);
+      const created: ServiceRequest = { ...r, createdAt: nowIso(), events: [ev('Request created', actorFor(s.role, s.zone), `${r.team} · ${r.scheduleConfirmed ? 'scheduled' : 'awaiting schedule'}`, 'info')] };
+      const extra: ShopMessage[] = [];
+      if (notifies(created)) {
+        created.events.push(ev('Shopkeeper notified', `${created.shopkeeperPref === 'sms' ? 'SMS' : 'WhatsApp'} (simulated)`, 'Complaint acknowledgement with request ID.'));
+        extra.push(msg(created, 'ack'));
+      }
+      s = { ...s, requests: [...s.requests, created], messages: [...s.messages, ...extra] };
+      s = mapIssue(s, r.issueId, (i) => ({
+        ...i,
+        status: 'actioned',
+        events: [...i.events, ev(`${labelFor(r.actionType)} — ${r.id} created`, actorFor(s.role, s.zone), `Owner: ${r.assignee}`, 'info')],
+      }));
+      return s;
+    }
+    case 'ESCALATE': {
+      let s = tick(state);
+      const req = s.requests.find((r) => r.id === a.requestId)!;
+      s = mapReq(s, a.requestId, (r) => ({
+        ...r,
+        priority: 'High',
+        escalations: [...r.escalations, { at: nowIso(), to: a.to, reason: a.reason }],
+        events: [...r.events, ev(`Escalated to ${a.to}`, actorFor(s.role, s.zone), [a.reason, a.note].filter(Boolean).join(' — '), 'critical')],
+      }));
+      if (notifies(req)) {
+        s = mapReq(s, a.requestId, (r) => ({ ...r, events: [...r.events, ev('Delay update sent to shopkeeper', 'WhatsApp (simulated)', 'Apology and promise of a confirmed visit window.')] }));
+        s = { ...s, messages: [...s.messages, msg(req, 'delay')] };
+      }
+      s = mapIssue(s, req.issueId, (i) => ({ ...i, events: [...i.events, ev(`Repair ${req.id} escalated to ${a.to}`, actorFor(s.role, s.zone), a.reason, 'critical')] }));
+      return s;
+    }
+    case 'CONFIRM_SCHEDULE': {
+      let s = tick(state);
+      const req = s.requests.find((r) => r.id === a.requestId)!;
+      s = mapReq(s, a.requestId, (r) => ({
+        ...r,
+        scheduleConfirmed: true,
+        stage: 'scheduled',
+        events: [...r.events, ev('Visit scheduled', a.by, `Confirmed ${r.windowDate.slice(8)} ${monthOf(r.windowDate)}, ${r.windowSlot}.`, 'success')],
+      }));
+      if (notifies(req)) s = { ...s, messages: [...s.messages, msg(req, 'visit')] };
+      return s;
+    }
+    case 'START_WORK': {
+      const s = tick(state, 45);
+      return mapReq(s, a.requestId, (r) => ({ ...r, stage: 'in_progress', events: [...r.events, ev(r.actionType === 'technician' ? 'Technician on site' : 'Visit started', r.assignee)] }));
+    }
+    case 'TECH_DONE': {
+      let s = tick(state, 60);
+      const req = s.requests.find((r) => r.id === a.requestId)!;
+      s = mapReq(s, a.requestId, (r) => ({
+        ...r,
+        stage: 'awaiting_verification',
+        outcome: a.outcome,
+        events: [...r.events, ev('Technician reports repair done', r.assignee, `${a.outcome} Not closed until verified.`, 'info')],
+      }));
+      if (notifies(req)) s = { ...s, messages: [...s.messages, msg(req, 'done')] };
+      return s;
+    }
+    case 'QUEUE_INSPECTION': {
+      if (state.pending.some((p) => p.requestId === a.item.requestId && p.state !== 'synced')) return state;
+      return { ...state, pending: [...state.pending, a.item] };
+    }
+    case 'SYNC_STATE':
+      return { ...state, pending: state.pending.map((p) => (p.id === a.id ? { ...p, state: a.state, attempts: a.state === 'syncing' ? p.attempts + 1 : p.attempts } : p)) };
+    case 'APPLY_INSPECTION': {
+      const p = state.pending.find((x) => x.id === a.id);
+      if (!p || p.state === 'synced') return state;
+      let s = tick(state, 3);
+      const syncedAt = nowIso();
+      const data: Inspection = { ...p.data, syncedAt };
+      const req = s.requests.find((r) => r.id === p.requestId)!;
+      s = { ...s, pending: s.pending.map((x) => (x.id === a.id ? { ...x, state: 'synced', data } : x)) };
+      s = mapReq(s, req.id, (r) => ({
+        ...r,
+        stage: 'awaiting_verification',
+        inspection: data,
+        outcome: inspectionSummary(data),
+        events: [
+          ...r.events,
+          ev('Inspection captured on device', data.by, `Captured ${fmtT(data.at)} — ${inspectionSummary(data)}`),
+          ev('Inspection synced', 'Field app', `Reached server ${fmtT(syncedAt)}. Awaiting manager verification.`, 'success'),
+        ],
+      }));
+      s = { ...s, coolers: s.coolers.map((c) => (c.id === req.coolerId ? { ...c, lastVisit: data.at, share: data.share, lastInspection: data } : c)) };
+      s = mapIssue(s, req.issueId, (i) => ({
+        ...i,
+        confirmation: data.cooling === 'not_cold' || data.cooling === 'not_running' ? (data.finding === 'Power cut in area' ? 'suspected' : 'confirmed') : i.confirmation,
+        category: data.cooling === 'not_cold' && i.category === 'condition_unknown' ? 'cooling_fault' : i.category,
+        evidence: [
+          ...i.evidence,
+          { id: `ins-${a.id}`, kind: 'inspection', label: 'Rep inspection', value: `${inspectionSummary(data)} · Thanda share ${data.share}%`, source: `${data.by} · field app (synced ${fmtT(syncedAt)})`, at: data.at },
+        ],
+        events: [...i.events, ev('Rep inspection received', data.by, inspectionSummary(data), 'info')],
+      }));
+      return s;
+    }
+    case 'SENSOR_CHECK': {
+      let s = tick(state);
+      const issue = s.issues.find((i) => i.id === a.issueId)!;
+      s = { ...s, coolers: s.coolers.map((c) => (c.id === issue.coolerId ? { ...c, condition: 'cooling', tempC: 5.1, hoursAbove8: 0, hoursNoPower: 0, lastSignal: nowIso() } : c)) };
+      return mapIssue(s, a.issueId, (i) => ({
+        ...i,
+        verification: { ...i.verification, source: 'Sensor reading', at: nowIso(), detail: '5.1°C — below 8°C for the last 3 readings' },
+        evidence: [...i.evidence, { id: `sen-${Date.now()}`, kind: 'sensor', label: 'Verification reading', value: '5.1°C · below 8°C for 45 min', source: 'Smart sensor · 15-min interval', at: nowIso() }],
+        events: [...i.events, ev('Sensor confirms cooling', 'Smart sensor', '5.1°C, below 8°C for the last 3 readings.', 'success')],
+      }));
+    }
+    case 'SHOP_CONFIRM': {
+      let s = tick(state, 20);
+      const req = s.requests.find((r) => r.id === a.requestId)!;
+      s = { ...s, messages: [...s.messages, msg(req, 'confirm'), { ...msg(req, 'reply', true), kind: 'reply' }] };
+      return mapIssue(s, req.issueId, (i) => ({
+        ...i,
+        shopkeeper: { working: a.working, at: nowIso() },
+        events: [...i.events, ev(a.working ? 'Shopkeeper confirms working' : 'Shopkeeper says still needs help', 'WhatsApp reply (simulated)', undefined, a.working ? 'success' : 'warning')],
+      }));
+    }
+    case 'CLOSE_ISSUE': {
+      let s = tick(state);
+      const issue = s.issues.find((i) => i.id === a.issueId)!;
+      const insp = s.requests.filter((r) => r.issueId === issue.id && r.inspection?.cooling === 'cold').map((r) => r.inspection!).pop();
+      s = mapIssue(s, a.issueId, (i) => ({
+        ...i,
+        verification: i.verification ?? (insp ? { source: 'Rep inspection', at: insp.at, detail: `${insp.by}: ${inspectionSummary(insp)}` } : undefined),
+        status: 'closed',
+        closedAt: nowIso(),
+        followUpVisit: a.followUp,
+        events: [...i.events, ev('Closed — verified', actorFor(s.role, s.zone), [a.note, a.followUp ? `Follow-up visit ${a.followUp}` : ''].filter(Boolean).join(' · '), 'success')],
+      }));
+      s = { ...s, requests: s.requests.map((r) => (r.issueId === issue.id && r.stage !== 'closed' ? { ...r, stage: 'closed', events: [...r.events, ev('Closed', actorFor(s.role, s.zone), 'Issue verified and closed.', 'success')] } : r)) };
+      return s;
+    }
+    case 'REOPEN_ISSUE': {
+      let s = tick(state);
+      const issue = s.issues.find((i) => i.id === a.issueId)!;
+      s = { ...s, requests: s.requests.map((r) => (r.issueId === issue.id && r.stage !== 'closed' ? { ...r, stage: 'closed', events: [...r.events, ev('Closed without resolution — issue reopened', actorFor(s.role, s.zone), a.reason, 'warning')] } : r)) };
+      return mapIssue(s, a.issueId, (i) => ({
+        ...i,
+        status: 'under_review',
+        closedAt: undefined,
+        verification: undefined,
+        shopkeeper: undefined,
+        reopenCount: i.reopenCount + 1,
+        events: [...i.events, ev('Issue reopened', actorFor(s.role, s.zone), a.reason, 'warning')],
+      }));
+    }
+    case 'SET_MOBILE':
+      return { ...state, mobile: { ...state.mobile, ...a.patch } };
+    case 'WALKTHROUGH':
+      return { ...state, walkthrough: a.value };
+  }
+}
+
+const monthOf = (d: string) => new Intl.DateTimeFormat('en-IN', { month: 'short' }).format(new Date(`${d}T12:00:00`));
+const fmtT = (iso: string) => new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' }).format(new Date(iso));
+const labelFor = (t: ActionType) => ({ technician: 'Technician request', inspection: 'Rep inspection', conversation: 'Shopkeeper conversation', manager_review: 'Manager review' })[t];
+
+export function inspectionSummary(d: Inspection) {
+  const c = { cold: 'Cooling OK', not_cold: 'Not cooling', not_running: 'Not running', not_checked: 'Cooling not checked' }[d.cooling];
+  return `${c}${d.tempC != null ? ` (${d.tempC}°C)` : ''} · ${d.finding}`;
+}
+
+// ---------- Context ----------
+
+interface Toast { id: number; text: string; tone?: 'success' | 'info' | 'warning' }
+
+interface Ctx {
+  state: AppState;
+  dispatch: (a: Action) => void;
+  toast: (text: string, tone?: Toast['tone']) => void;
+  toasts: Toast[];
+  dismissToast: (id: number) => void;
+}
+const StoreCtx = createContext<Ctx | null>(null);
+
+export function StoreProvider({ children }: { children: ReactNode }) {
+  const [state, dispatch] = useReducer(reducer, undefined, load);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const toastId = useRef(0);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(state));
+    } catch {
+      /* storage full or blocked — demo still works in memory */
+    }
+  }, [state]);
+
+  const toast = useCallback((text: string, tone?: Toast['tone']) => {
+    const id = ++toastId.current;
+    setToasts((t) => [...t, { id, text, tone }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4200);
+  }, []);
+  const dismissToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
+
+  // Background sync of inspections saved on the device.
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  useEffect(() => {
+    if (!state.mobile.online) return;
+    if (state.pending.some((p) => p.state === 'syncing')) return;
+    const next = state.pending.find((p) => p.state === 'saved');
+    if (next) dispatch({ type: 'SYNC_STATE', id: next.id, state: 'syncing' });
+  }, [state.mobile.online, state.pending]);
+
+  const timers = useRef(new Set<string>());
+  useEffect(() => {
+    for (const p of state.pending.filter((x) => x.state === 'syncing')) {
+      if (timers.current.has(p.id)) continue;
+      timers.current.add(p.id);
+      window.setTimeout(() => {
+        timers.current.delete(p.id);
+        const s = stateRef.current;
+        if (!s.mobile.online) {
+          dispatch({ type: 'SYNC_STATE', id: p.id, state: 'saved' });
+          return;
+        }
+        if (s.mobile.failNextSync) {
+          dispatch({ type: 'SET_MOBILE', patch: { failNextSync: false } });
+          dispatch({ type: 'SYNC_STATE', id: p.id, state: 'failed' });
+          return;
+        }
+        dispatch({ type: 'APPLY_INSPECTION', id: p.id });
+        toast('Inspection synced — awaiting manager verification', 'success');
+      }, 1600);
+    }
+  }, [state.pending, toast]);
+
+  const value = useMemo(() => ({ state, dispatch, toast, toasts, dismissToast }), [state, toast, toasts, dismissToast]);
+  return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>;
+}
+
+export function useStore() {
+  const c = useContext(StoreCtx);
+  if (!c) throw new Error('StoreProvider missing');
+  return c;
+}
+
+export function resetDemo() {
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    /* ignore */
+  }
+}

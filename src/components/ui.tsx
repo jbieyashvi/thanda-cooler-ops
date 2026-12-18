@@ -1,0 +1,280 @@
+import { useEffect, useRef, type ReactNode } from 'react';
+import {
+  AlertTriangle, CheckCircle2, Circle, CircleDot, Clock, HelpCircle, Power, Snowflake, Thermometer, WifiOff, X, Flame, Info,
+} from 'lucide-react';
+import type { Condition, Stage, TimelineEvent, Cooler } from '../data/types';
+import { CONDITION_LABEL, STAGES, TARGET_HOURS, stageLabel, type Tier } from '../data/derive';
+import { fmtDateTime, fmtDuration } from '../data/time';
+
+type Tone = 'success' | 'warning' | 'critical' | 'neutral' | 'info' | 'primary';
+
+export function Badge({ tone = 'neutral', icon, children, title }: { tone?: Tone; icon?: ReactNode; children: ReactNode; title?: string }) {
+  return (
+    <span className={`badge badge--${tone}`} title={title}>
+      {icon}
+      {children}
+    </span>
+  );
+}
+
+const condTone: Record<Condition, Tone> = {
+  cooling: 'success',
+  too_warm: 'critical',
+  switched_off: 'warning',
+  no_signal: 'neutral',
+  no_live_data: 'neutral',
+};
+const condIcon: Record<Condition, ReactNode> = {
+  cooling: <Snowflake size={13} aria-hidden />,
+  too_warm: <Thermometer size={13} aria-hidden />,
+  switched_off: <Power size={13} aria-hidden />,
+  no_signal: <WifiOff size={13} aria-hidden />,
+  no_live_data: <HelpCircle size={13} aria-hidden />,
+};
+
+export function ConditionBadge({ c, withSub }: { c: Cooler; withSub?: boolean }) {
+  const sub =
+    c.condition === 'too_warm' ? `${c.tempC}°C · ${c.hoursAbove8}h above 8°C`
+    : c.condition === 'cooling' ? `${c.tempC}°C`
+    : c.condition === 'switched_off' ? `No power ${c.hoursNoPower}h · cause unknown`
+    : c.condition === 'no_signal' ? 'No recent reporting'
+    : 'Condition unknown';
+  return (
+    <div className="cond">
+      <Badge tone={condTone[c.condition]} icon={condIcon[c.condition]}>
+        {CONDITION_LABEL[c.condition]}
+      </Badge>
+      {withSub && <span className="cond__sub">{sub}</span>}
+    </div>
+  );
+}
+
+export function TierBadge({ tier, overdue }: { tier: Tier; overdue?: boolean }) {
+  if (tier === 'confirmed')
+    return (
+      <Badge tone="critical" icon={<AlertTriangle size={12} aria-hidden />}>
+        {overdue ? 'Confirmed · overdue' : 'Confirmed issue'}
+      </Badge>
+    );
+  if (tier === 'verify') return <Badge tone="warning" icon={<HelpCircle size={12} aria-hidden />}>Needs verification</Badge>;
+  return <Badge tone="neutral">No flag</Badge>;
+}
+
+const stageTone: Record<Stage, Tone> = {
+  reported: 'neutral',
+  under_review: 'info',
+  assigned: 'info',
+  scheduled: 'primary',
+  in_progress: 'primary',
+  awaiting_verification: 'warning',
+  closed: 'success',
+};
+export function StageBadge({ stage, awaitingSchedule }: { stage: Stage; awaitingSchedule?: boolean }) {
+  return (
+    <Badge tone={stageTone[stage]}>
+      {stageLabel(stage)}
+      {awaitingSchedule && stage === 'assigned' ? ' · awaiting schedule' : ''}
+    </Badge>
+  );
+}
+
+export function ShareBar({ value, caption }: { value: number; caption?: string }) {
+  return (
+    <div className="share">
+      <div className="share__row">
+        <span className="share__val">{value}%</span>
+        <span className="share__track" aria-hidden>
+          <span className="share__fill" style={{ width: `${value}%` }} />
+        </span>
+      </div>
+      {caption && <span className="share__cap">{caption}</span>}
+    </div>
+  );
+}
+
+export function SlaBar({ hours, closed }: { hours: number; closed?: boolean }) {
+  const pct = Math.min(100, (hours / TARGET_HOURS) * 100);
+  const over = hours > TARGET_HOURS;
+  const near = !over && hours > TARGET_HOURS * 0.75;
+  return (
+    <div className={`sla ${over ? 'sla--over' : near ? 'sla--near' : ''}`}>
+      <div className="sla__head">
+        <span>
+          <Clock size={13} aria-hidden /> {fmtDuration(hours)} {closed ? 'to close' : 'elapsed'}
+        </span>
+        <span className="sla__target">{over ? `${fmtDuration(hours - TARGET_HOURS)} over 48h target` : `48h target · ${fmtDuration(TARGET_HOURS - hours)} left`}</span>
+      </div>
+      <div className="sla__track" role="progressbar" aria-valuemin={0} aria-valuemax={TARGET_HOURS} aria-valuenow={Math.round(hours)} aria-label="Time against 48 hour target">
+        <span className="sla__fill" style={{ width: `${pct}%` }} />
+      </div>
+    </div>
+  );
+}
+
+export function Stepper({ stage }: { stage: Stage }) {
+  const idx = STAGES.findIndex((s) => s.key === stage);
+  return (
+    <ol className="stepper" aria-label="Request stage">
+      {STAGES.map((s, i) => {
+        const state = i < idx || stage === 'closed' ? 'done' : i === idx ? 'current' : 'todo';
+        return (
+          <li key={s.key} className={`stepper__item stepper__item--${state}`} aria-current={state === 'current' ? 'step' : undefined}>
+            <span className="stepper__dot" aria-hidden>
+              {state === 'done' ? <CheckCircle2 size={16} /> : state === 'current' ? <CircleDot size={16} /> : <Circle size={16} />}
+            </span>
+            <span className="stepper__label">{s.label}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export function Timeline({ events }: { events: TimelineEvent[] }) {
+  const sorted = [...events].sort((a, b) => b.at.localeCompare(a.at));
+  return (
+    <ol className="timeline">
+      {sorted.map((e) => (
+        <li key={e.id} className={`timeline__item timeline__item--${e.tone ?? 'default'}`}>
+          <span className="timeline__dot" aria-hidden />
+          <div className="timeline__body">
+            <div className="timeline__title">{e.title}</div>
+            {e.detail && <div className="timeline__detail">{e.detail}</div>}
+            <div className="timeline__meta">
+              <time dateTime={e.at}>{fmtDateTime(e.at)}</time> · {e.actor}
+            </div>
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export function Card({ title, actions, children, className = '', subtitle }: { title?: ReactNode; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <section className={`card ${className}`}>
+      {(title || actions) && (
+        <header className="card__head">
+          <div>
+            {title && <h2 className="card__title">{title}</h2>}
+            {subtitle && <p className="card__sub">{subtitle}</p>}
+          </div>
+          {actions && <div className="card__actions">{actions}</div>}
+        </header>
+      )}
+      {children}
+    </section>
+  );
+}
+
+export function KV({ items }: { items: [ReactNode, ReactNode][] }) {
+  return (
+    <dl className="kv">
+      {items.map(([k, v], i) => (
+        <div className="kv__row" key={i}>
+          <dt>{k}</dt>
+          <dd>{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function useFocusTrap(open: boolean, onClose: () => void) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.activeElement as HTMLElement | null;
+    const el = ref.current;
+    const focusables = () => Array.from(el?.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])') ?? []).filter((x) => !x.hasAttribute('disabled'));
+    setTimeout(() => (el?.querySelector<HTMLElement>('[data-autofocus]') ?? focusables()[0])?.focus(), 30);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+      if (e.key === 'Tab') {
+        const f = focusables();
+        if (!f.length) return;
+        if (e.shiftKey && document.activeElement === f[0]) {
+          e.preventDefault();
+          f[f.length - 1].focus();
+        } else if (!e.shiftKey && document.activeElement === f[f.length - 1]) {
+          e.preventDefault();
+          f[0].focus();
+        }
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      prev?.focus?.();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  return ref;
+}
+
+export function Drawer({ open, onClose, title, children, footer, label }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode; label: string }) {
+  const ref = useFocusTrap(open, onClose);
+  if (!open) return null;
+  return (
+    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="drawer" role="dialog" aria-modal="true" aria-label={label} ref={ref}>
+        <header className="drawer__head">
+          <div className="drawer__title">{title}</div>
+          <button className="icon-btn" onClick={onClose} aria-label="Close panel">
+            <X size={18} />
+          </button>
+        </header>
+        <div className="drawer__body">{children}</div>
+        {footer && <footer className="drawer__foot">{footer}</footer>}
+      </div>
+    </div>
+  );
+}
+
+export function Modal({ open, onClose, title, children, footer, wide }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
+  const ref = useFocusTrap(open, onClose);
+  if (!open) return null;
+  return (
+    <div className="overlay overlay--center" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className={`modal ${wide ? 'modal--wide' : ''}`} role="dialog" aria-modal="true" aria-label={title} ref={ref}>
+        <header className="modal__head">
+          <h2>{title}</h2>
+          <button className="icon-btn" onClick={onClose} aria-label="Close dialog">
+            <X size={18} />
+          </button>
+        </header>
+        <div className="modal__body">{children}</div>
+        {footer && <footer className="modal__foot">{footer}</footer>}
+      </div>
+    </div>
+  );
+}
+
+export function EmptyState({ icon, title, body, action }: { icon?: ReactNode; title: string; body: string; action?: ReactNode }) {
+  return (
+    <div className="empty">
+      <div className="empty__icon" aria-hidden>{icon ?? <Info size={20} />}</div>
+      <h3>{title}</h3>
+      <p>{body}</p>
+      {action}
+    </div>
+  );
+}
+
+export function SimTag({ children = 'Simulated' }: { children?: ReactNode }) {
+  return <span className="simtag">{children}</span>;
+}
+
+export function Callout({ tone = 'info', title, children, icon }: { tone?: 'info' | 'warning' | 'critical' | 'success' | 'neutral'; title?: ReactNode; children?: ReactNode; icon?: ReactNode }) {
+  const defaultIcon =
+    tone === 'critical' ? <Flame size={16} /> : tone === 'warning' ? <AlertTriangle size={16} /> : tone === 'success' ? <CheckCircle2 size={16} /> : <Info size={16} />;
+  return (
+    <div className={`callout callout--${tone}`} role={tone === 'critical' ? 'alert' : undefined}>
+      <span className="callout__icon" aria-hidden>{icon ?? defaultIcon}</span>
+      <div>
+        {title && <div className="callout__title">{title}</div>}
+        {children && <div className="callout__body">{children}</div>}
+      </div>
+    </div>
+  );
+}

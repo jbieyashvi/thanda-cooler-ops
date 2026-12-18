@@ -1,0 +1,254 @@
+import { useMemo, useState, useEffect } from 'react';
+import { Search, X, ChevronLeft, ChevronRight, SearchX, Info } from 'lucide-react';
+import { useStore } from '../state/store';
+import { useViews } from '../state/selectors';
+import { useRoute, setQuery } from '../state/router';
+import { AREAS, ZONES } from '../data/seed';
+import { CONDITION_LABEL, STALE_VISIT_DAYS, type CoolerView } from '../data/derive';
+import { fmtDate, fmtDateTime, fmtDuration } from '../data/time';
+import { issueAgeHours, issueTargetState } from '../data/derive';
+import { ConditionBadge, EmptyState, ShareBar, TierBadge, Callout, SimTag } from '../components/ui';
+import type { Condition, ZoneFilter } from '../data/types';
+
+const PAGE = 15;
+
+const ATTENTION: Record<string, string> = {
+  needs: 'Needs attention',
+  confirmed: 'Confirmed issues',
+  overdue: 'Repairs overdue',
+  verify: 'Needs verification',
+  all: 'All coolers',
+};
+
+const PRESETS = [
+  { label: 'Confirmed issues', q: { attention: 'confirmed' } },
+  { label: 'Repairs overdue', q: { attention: 'overdue' } },
+  { label: 'Basic · last visit 14+ days', q: { attention: 'all', type: 'Basic', visit: '14' } },
+  { label: 'No signal', q: { attention: 'all', cond: 'no_signal' } },
+];
+
+export function Coolers() {
+  const { state, dispatch } = useStore();
+  const views = useViews();
+  const { query } = useRoute();
+  const q = query.get('q') ?? '';
+  const area = query.get('area') ?? '';
+  const type = query.get('type') ?? '';
+  const cond = (query.get('cond') ?? '') as Condition | '';
+  const attention = query.get('attention') ?? 'needs';
+  const visit = query.get('visit') ?? '';
+  const sort = query.get('sort') ?? 'priority';
+  const page = Math.max(1, Number(query.get('page') ?? 1));
+  const [search, setSearch] = useState(q);
+  useEffect(() => setSearch(q), [q]);
+
+  useEffect(() => {
+    // Keep the area filter valid when the zone changes.
+    if (area && !views.some((v) => v.cooler.area === area)) setQuery({ area: null });
+  }, [state.zone, area, views]);
+
+  const filtered = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    let list = views.filter((v) => {
+      const c = v.cooler;
+      if (s && !`${c.id} ${c.shop} ${c.area} ${c.city} ${c.owner}`.toLowerCase().includes(s)) return false;
+      if (area && c.area !== area) return false;
+      if (type && c.type !== type) return false;
+      if (cond && c.condition !== cond) return false;
+      if (visit && v.visitDays < Number(visit)) return false;
+      if (attention === 'needs' && v.tier === 'none') return false;
+      if (attention === 'confirmed' && v.tier !== 'confirmed') return false;
+      if (attention === 'overdue' && !v.overdue) return false;
+      if (attention === 'verify' && v.tier !== 'verify') return false;
+      return true;
+    });
+    list = [...list].sort((a, b) => (sort === 'visit' ? b.visitDays - a.visitDays : b.score - a.score || b.visitDays - a.visitDays));
+    return list;
+  }, [views, q, area, type, cond, attention, visit, sort]);
+
+  const pages = Math.max(1, Math.ceil(filtered.length / PAGE));
+  const cur = Math.min(page, pages);
+  const rows = filtered.slice((cur - 1) * PAGE, cur * PAGE);
+
+  const chips: { key: string; label: string; clear: Record<string, null> }[] = [];
+  if (attention !== 'needs') chips.push({ key: 'attention', label: `Status: ${ATTENTION[attention]}`, clear: { attention: null } });
+  if (q) chips.push({ key: 'q', label: `Search: “${q}”`, clear: { q: null } });
+  if (area) chips.push({ key: 'area', label: `Area: ${area}`, clear: { area: null } });
+  if (type) chips.push({ key: 'type', label: `Type: ${type}`, clear: { type: null } });
+  if (cond) chips.push({ key: 'cond', label: `Condition: ${CONDITION_LABEL[cond]}`, clear: { cond: null } });
+  if (visit) chips.push({ key: 'visit', label: `Last visit ${visit}+ days ago`, clear: { visit: null } });
+
+  const clearAll = () => setQuery({ q: null, area: null, type: null, cond: null, attention: null, visit: null, page: null }, false);
+  const basicOnly = type === 'Basic';
+  const areas = (state.zone === 'All' ? ZONES : [state.zone]).flatMap((z) => AREAS[z]);
+
+  return (
+    <div className="page">
+      <div className="page-head">
+        <div>
+          <h1>{attention === 'all' ? 'All coolers' : 'Attention queue'}</h1>
+          <p className="page-head__sub">
+            Confirmed issues are ranked above coolers that need verification. Condition and Thanda share are shown separately.
+          </p>
+        </div>
+      </div>
+
+      <div className="presets" role="group" aria-label="Saved views">
+        <span className="presets__label">Saved views</span>
+        {PRESETS.map((p) => {
+          const on = Object.entries(p.q).every(([k, v]) => (query.get(k) ?? (k === 'attention' ? 'needs' : '')) === v) && (p.q.type ? true : !type) && (p.q.visit ? true : !visit);
+          return (
+            <button key={p.label} className={`chip-btn ${on ? 'is-on' : ''}`} aria-pressed={on} onClick={() => setQuery({ q: null, area: null, type: null, cond: null, visit: null, page: null, ...p.q }, false)}>
+              {p.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="filters" role="search">
+        <label className="search">
+          <Search size={16} aria-hidden />
+          <span className="sr-only">Search coolers</span>
+          <input
+            type="search"
+            placeholder="Search cooler ID, shop or area"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setQuery({ q: e.target.value || null, page: null });
+            }}
+          />
+        </label>
+        <Select label="Zone" value={state.zone} onChange={(v) => dispatch({ type: 'SET_ZONE', zone: v as ZoneFilter })} options={[['All', 'All zones'], ...ZONES.map((z) => [z, z] as [string, string])]} />
+        <Select label="Area" value={area} onChange={(v) => setQuery({ area: v || null, page: null })} options={[['', 'All areas'], ...areas.map((a) => [a.area, a.area] as [string, string])]} />
+        <Select label="Cooler type" value={type} onChange={(v) => setQuery({ type: v || null, page: null })} options={[['', 'All types'], ['Smart', 'Smart'], ['Basic', 'Basic']]} />
+        <Select label="Status" value={attention} onChange={(v) => setQuery({ attention: v === 'needs' ? null : v, page: null })} options={Object.entries(ATTENTION)} />
+        <Select label="Condition" value={cond} onChange={(v) => setQuery({ cond: v || null, page: null })} options={[['', 'Any condition'], ...Object.entries(CONDITION_LABEL)]} />
+        <Select label="Last visit" value={visit} onChange={(v) => setQuery({ visit: v || null, page: null })} options={[['', 'Any time'], ['14', '14+ days ago'], ['30', '30+ days ago']]} />
+      </div>
+
+      <div className="resultbar">
+        <span className="resultbar__count" aria-live="polite">
+          <strong>{filtered.length}</strong> {filtered.length === 1 ? 'cooler' : 'coolers'}
+          <span className="muted"> · {state.zone === 'All' ? 'all zones' : `${state.zone} zone`} demo dataset</span>
+        </span>
+        {chips.length > 0 && (
+          <div className="chips">
+            {chips.map((c) => (
+              <span className="chip" key={c.key}>
+                {c.label}
+                <button onClick={() => setQuery({ ...c.clear, page: null })} aria-label={`Remove filter ${c.label}`}><X size={12} /></button>
+              </span>
+            ))}
+            <button className="link-btn" onClick={clearAll}>Clear filters</button>
+          </div>
+        )}
+        <label className="field--inline resultbar__sort">
+          Sort by
+          <select value={sort} onChange={(e) => setQuery({ sort: e.target.value === 'priority' ? null : e.target.value })}>
+            <option value="priority">Priority</option>
+            <option value="visit">Last visit (oldest first)</option>
+          </select>
+        </label>
+      </div>
+
+      {basicOnly && filtered.length > 0 && (
+        <Callout tone="neutral" icon={<Info size={16} />} title="Basic coolers have no live monitoring">
+          Current condition is <strong>unknown</strong>. What you see is the last rep visit and the shelf share recorded then. Request an inspection to verify.
+        </Callout>
+      )}
+
+      <div className="table-card">
+        {filtered.length === 0 ? (
+          <EmptyState
+            icon={<SearchX size={20} />}
+            title="No coolers match these filters"
+            body={`Nothing in the ${state.zone === 'All' ? 'selected zones' : `${state.zone} zone`} matches. Try removing a filter or switching zone.`}
+            action={<button className="btn" onClick={clearAll}>Clear filters</button>}
+          />
+        ) : (
+          <div className="table-wrap">
+            <table className="table table--queue">
+              <thead>
+                <tr>
+                  <th scope="col">Cooler ID</th>
+                  <th scope="col">Shop name</th>
+                  <th scope="col">Area</th>
+                  <th scope="col">Type</th>
+                  <th scope="col">Condition</th>
+                  <th scope="col">Evidence freshness</th>
+                  <th scope="col">Thanda share</th>
+                  <th scope="col">Open issue</th>
+                  <th scope="col">Next action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((v) => <Row key={v.cooler.id} v={v} />)}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {filtered.length > PAGE && (
+          <div className="pager">
+            <span className="muted">
+              {(cur - 1) * PAGE + 1}–{Math.min(cur * PAGE, filtered.length)} of {filtered.length}
+            </span>
+            <div className="pager__btns">
+              <button className="btn btn--sm" disabled={cur <= 1} onClick={() => setQuery({ page: String(cur - 1) })}><ChevronLeft size={14} aria-hidden /> Previous</button>
+              <span className="pager__page">Page {cur} of {pages}</span>
+              <button className="btn btn--sm" disabled={cur >= pages} onClick={() => setQuery({ page: String(cur + 1) })}>Next <ChevronRight size={14} aria-hidden /></button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Row({ v }: { v: CoolerView }) {
+  const { state: { requests } } = useStore();
+  const c = v.cooler;
+  const open = () => setQuery({ cooler: c.id }, false);
+  return (
+    <tr className={`row-link row--${v.tier}`} onClick={open}>
+      <td>
+        <button className="cell-link mono" onClick={(e) => { e.stopPropagation(); open(); }}>{c.id}</button>
+        <div className="cell-sub"><TierBadge tier={v.tier} overdue={v.overdue} /></div>
+      </td>
+      <td>
+        <div className="cell-strong">{c.shop}</div>
+        <div className="cell-sub nowrap">{c.city}{c.simulated ? <> <SimTag /></> : ''}</div>
+      </td>
+      <td>{c.area}</td>
+      <td>{c.type}</td>
+      <td><ConditionBadge c={c} withSub /></td>
+      <td>
+        <span className={`nowrap ${v.freshness.stale ? 'stale' : ''}`}>{v.freshness.text}</span>
+        <div className="cell-sub">{c.type === 'Basic' ? `Last rep visit ${fmtDate(c.lastVisit)}` : c.lastSignal ? `Last reading ${fmtDateTime(c.lastSignal)}` : ''}</div>
+      </td>
+      <td><ShareBar value={c.share} caption={`at visit ${fmtDate(c.lastVisit)}`} /></td>
+      <td>
+        {v.issue ? (
+          <>
+            {(() => { const t = issueTargetState(v.issue, requests); return <span className={t.tone === 'critical' ? 'text-critical' : t.tone === 'warning' ? 'text-warning' : ''} title={t.label}>{fmtDuration(issueAgeHours(v.issue))}</span>; })()}
+            <div className="cell-sub">{v.issue.confirmation === 'confirmed' ? 'Confirmed' : v.issue.confirmation === 'suspected' ? 'Suspected' : 'Unverified'}</div>
+          </>
+        ) : (
+          <span className="muted">None</span>
+        )}
+      </td>
+      <td className="next-cell">{v.nextAction}{v.visitDays >= STALE_VISIT_DAYS && c.type === 'Basic' && !v.issue ? <div className="cell-sub">Not visited {v.visitDays} days</div> : null}</td>
+    </tr>
+  );
+}
+
+function Select({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: [string, string][] }) {
+  return (
+    <label className="select">
+      <span className="select__label">{label}</span>
+      <select value={value} onChange={(e) => onChange(e.target.value)}>
+        {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+      </select>
+    </label>
+  );
+}

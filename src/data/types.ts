@@ -1,0 +1,166 @@
+export type Zone = 'North' | 'South' | 'East' | 'West';
+export type ZoneFilter = Zone | 'All';
+export type CoolerType = 'Smart' | 'Basic';
+
+/** Technical condition. Basic coolers are always `no_live_data` — we never infer their state. */
+export type Condition = 'cooling' | 'too_warm' | 'switched_off' | 'no_signal' | 'no_live_data';
+
+export type Role = 'manager' | 'desk';
+
+export interface Inspection {
+  at: string; // when the rep captured it (device time)
+  syncedAt?: string; // when it reached the server
+  by: string;
+  cooling: 'cold' | 'not_cold' | 'not_running' | 'not_checked';
+  tempC?: number | null;
+  share: number;
+  otherProducts: string[];
+  finding: string;
+  notes?: string;
+  photo?: string | null;
+}
+
+export interface Cooler {
+  id: string;
+  shop: string;
+  owner: string;
+  area: string;
+  city: string;
+  zone: Zone;
+  type: CoolerType;
+  condition: Condition;
+  /** Smart only. null when no current reading. */
+  tempC: number | null;
+  hoursAbove8: number;
+  hoursNoPower: number;
+  /** Smart only: last time the device reported anything. */
+  lastSignal: string | null;
+  /** Thanda shelf share estimated at last rep visit (0–100). */
+  share: number;
+  casesMonthly: number;
+  lastVisit: string;
+  rep: string;
+  route: string;
+  contactPref: ContactPref;
+  consent: boolean;
+  lastInspection?: Inspection;
+  simulated: boolean;
+}
+
+export type ContactPref = 'whatsapp' | 'sms' | 'call' | 'none';
+
+export type IssueSource = 'Sensor alert' | 'Helpline complaint' | 'Rep report' | 'Manager request';
+export type Confirmation = 'confirmed' | 'suspected' | 'unverified';
+export type IssueCategory = 'cooling_fault' | 'power' | 'no_signal' | 'condition_unknown' | 'stocking' | 'low_sales';
+export type IssueStatus = 'reported' | 'under_review' | 'actioned' | 'closed';
+
+export interface TimelineEvent {
+  id: string;
+  at: string;
+  title: string;
+  detail?: string;
+  actor: string;
+  tone?: 'default' | 'success' | 'warning' | 'critical' | 'info';
+}
+
+export interface Evidence {
+  id: string;
+  kind: 'sensor' | 'complaint' | 'inspection' | 'system';
+  label: string;
+  value: string;
+  source: string;
+  at: string;
+}
+
+export interface Issue {
+  id: string;
+  coolerId: string;
+  title: string;
+  category: IssueCategory;
+  confirmation: Confirmation;
+  source: IssueSource;
+  reportedAt: string;
+  reportedBy: string;
+  complaint?: string;
+  status: IssueStatus;
+  evidence: Evidence[];
+  events: TimelineEvent[];
+  reopenCount: number;
+  closedAt?: string;
+  verification?: Verification;
+  shopkeeper?: { working: boolean; at: string };
+  followUpVisit?: string | null;
+}
+
+export interface Verification {
+  source: 'Rep inspection' | 'Sensor reading' | 'Technician report';
+  at: string;
+  detail: string;
+}
+
+export type ActionType = 'technician' | 'inspection' | 'conversation' | 'manager_review';
+
+export type Stage =
+  | 'reported'
+  | 'under_review'
+  | 'assigned'
+  | 'scheduled'
+  | 'in_progress'
+  | 'awaiting_verification'
+  | 'closed';
+
+export interface ServiceRequest {
+  id: string;
+  issueId: string;
+  coolerId: string;
+  actionType: ActionType;
+  team: string;
+  assignee: string;
+  windowDate: string; // yyyy-mm-dd requested
+  windowSlot: string; // e.g. "10:00–13:00"
+  scheduleConfirmed: boolean;
+  priority: 'High' | 'Medium' | 'Low';
+  reason: string;
+  notes: string;
+  shopkeeperPref: ContactPref;
+  stage: Stage;
+  createdAt: string;
+  createdBy: string;
+  escalations: { at: string; to: string; reason: string }[];
+  outcome?: string;
+  inspection?: Inspection;
+  events: TimelineEvent[];
+}
+
+export interface ShopMessage {
+  id: string;
+  requestId: string;
+  coolerId: string;
+  kind: 'ack' | 'visit' | 'delay' | 'done' | 'confirm' | 'reply';
+  at: string;
+  channel: ContactPref;
+  fromShop?: boolean;
+}
+
+export interface PendingInspection {
+  id: string;
+  requestId: string;
+  data: Inspection;
+  state: 'saved' | 'syncing' | 'failed' | 'synced';
+  attempts: number;
+}
+
+export interface Draft {
+  actionType?: ActionType;
+  team?: string;
+  assignee?: string;
+  windowDate?: string;
+  windowSlot?: string;
+  priority?: 'High' | 'Medium' | 'Low' | '';
+  reason?: string;
+  notes?: string;
+  shopkeeperPref?: ContactPref;
+  consent?: boolean;
+  /** Idempotency key — the same key is reused on retry, so a retry can never create a second request. */
+  requestKey?: string;
+}
