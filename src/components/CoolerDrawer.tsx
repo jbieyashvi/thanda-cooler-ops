@@ -6,6 +6,7 @@ import { fmtDate, fmtDateTime, fmtAgo, fmtDuration, daysSince, fmtDaysAgo } from
 import { ACTION_LABEL, issueAgeHours, windowText, visitPlanText, stageLabel, symptomState } from '../data/derive';
 import { Drawer, ConditionBadge, TierBadge, ShareBar, KV, Callout, SlaBar, StageBadge, SimTag, Badge, DiagnosisBadge, Disclosure } from './ui';
 import { TempChart } from './TempChart';
+import { CoolerGlyph, coolerSignal } from './CoolerGlyph';
 
 /** S4 (smart) / S5 (unknown condition) cooler detail drawer. Opened from any page via ?cooler=ID. */
 export function CoolerDrawer() {
@@ -19,6 +20,7 @@ export function CoolerDrawer() {
   const issue = v.issue;
   const req = v.request;
   const smart = c.type === 'Smart';
+  const sig = coolerSignal(c);
   const unknown = !smart || c.condition === 'no_signal' || c.condition === 'switched_off';
 
   const requestInspection = () => {
@@ -76,10 +78,15 @@ export function CoolerDrawer() {
       label={`Cooler ${c.id} details`}
       title={
         <div>
-          <div className="drawer__eyebrow">
-            <span className="mono">{c.id}</span> · {c.type} cooler {c.simulated && <SimTag />}
+          <div className="drawer__ident">
+            <CoolerGlyph kind={sig.kind} state={sig.state} size={40} title={sig.detail} />
+            <div>
+              <div className="drawer__eyebrow">
+                <span className="mono">{c.id}</span> · <span className={`ctag-text ctag-text--${sig.state}`}>{sig.label}</span> {c.simulated && <SimTag />}
+              </div>
+              <h2 className="drawer__h">{c.shop}</h2>
+            </div>
           </div>
-          <h2 className="drawer__h">{c.shop}</h2>
           <div className="drawer__badges">
             <ConditionBadge c={c} />
             <TierBadge tier={v.tier} overdue={v.overdue} />

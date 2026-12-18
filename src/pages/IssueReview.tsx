@@ -1,3 +1,4 @@
+import { CoolerTag } from '../components/CoolerGlyph';
 import { ArrowRight, Radio, MessageSquare, ClipboardCheck, Server, ShieldCheck, Wrench, ArrowLeft } from 'lucide-react';
 import { useStore } from '../state/store';
 import { navigate } from '../state/router';
@@ -54,7 +55,7 @@ export function IssueReview({ issueId }: { issueId: string }) {
           <div className="eyebrow"><span className="mono">{issue.id}</span> · {issue.source}</div>
           <h1>{issue.title}</h1>
           <p className="page-head__sub">
-            <button className="link-btn" onClick={() => navigate(`coolers?cooler=${cooler.id}`)}>{cooler.shop}</button> · <span className="mono">{cooler.id}</span> · {cooler.type} cooler · {cooler.area}, {cooler.city} {cooler.simulated && <SimTag />}
+            <button className="link-btn" onClick={() => navigate(`coolers?cooler=${cooler.id}`)}>{cooler.shop}</button> · <span className="mono">{cooler.id}</span> · <CoolerTag c={cooler} /> · {cooler.area}, {cooler.city} {cooler.simulated && <SimTag />}
           </p>
         </div>
         <div className="page-head__actions">{primary}</div>

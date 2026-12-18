@@ -1,9 +1,10 @@
 import { useMemo } from 'react';
-import { ArrowRight, AlertTriangle, Clock, HelpCircle, Radio, WifiOff, CalendarClock, ChevronRight } from 'lucide-react';
+import { ArrowRight, AlertTriangle, Clock, HelpCircle, WifiOff, ChevronRight } from 'lucide-react';
+import { CoolerGlyph, CoolerTag, lastVerified } from '../components/CoolerGlyph';
 import { useStore } from '../state/store';
 import { useViews } from '../state/selectors';
 import { NETWORK, ZONES, AREAS } from '../data/seed';
-import { DATA_AS_OF, fmtDateYear, fmtTime } from '../data/time';
+import { DATA_AS_OF, fmtDateYear, fmtTime, fmtDate as fmtDateShort, daysSince } from '../data/time';
 import { VERY_STALE_VISIT_DAYS } from '../data/derive';
 import { navigate } from '../state/router';
 import { Card, ConditionBadge, SimTag, InfoTip } from '../components/ui';
@@ -63,7 +64,30 @@ export function Overview() {
     });
   }, [views, zones]);
 
-  const smartPct = m.total ? Math.round((m.smart / m.total) * 100) : 0;
+  const netSmartPct = network.total ? Math.round((network.smart / network.total) * 100) : 0;
+
+  const cov = useMemo(() => {
+    const smart = views.filter((v) => v.cooler.type === 'Smart');
+    const basic = views.filter((v) => v.cooler.type === 'Basic');
+    const live = smart.filter((v) => v.cooler.condition === 'cooling' || v.cooler.condition === 'too_warm');
+    const noSig = smart.filter((v) => v.cooler.condition === 'no_signal').length;
+    const noPow = smart.filter((v) => v.cooler.condition === 'switched_off').length;
+    const stale = basic.filter((v) => v.visitDays > VERY_STALE_VISIT_DAYS).length;
+    const ages = basic.map((v) => daysSince(lastVerified(v.cooler))).sort((x, y) => x - y);
+    const latest = live.map((v) => v.cooler.lastSignal).filter(Boolean).sort().pop() as string | undefined;
+    return {
+      latest,
+      offline: noSig + noPow,
+      basicMedian: ages.length ? ages[Math.floor(ages.length / 2)] : 0,
+      segs: [
+        { key: 'live', label: 'Smart · reporting', n: live.length, href: 'coolers?attention=all&type=Smart&signal=live' },
+        { key: 'offline', label: 'Smart · no signal', n: noSig, href: 'coolers?attention=all&cond=no_signal', warn: true },
+        { key: 'nopower', label: 'Smart · no power', n: noPow, href: 'coolers?attention=all&cond=switched_off', warn: true },
+        { key: 'checked', label: 'Basic · checked in 30 days', n: basic.length - stale, href: 'coolers?attention=all&type=Basic&visit=within30' },
+        { key: 'stale', label: 'Basic · not checked 30+ days', n: stale, href: 'coolers?attention=all&type=Basic&visit=30', warn: true },
+      ],
+    };
+  }, [views]);
   const zoneLabel = state.zone === 'All' ? 'All zones' : `${state.zone} zone`;
 
   return (
@@ -124,48 +148,45 @@ export function Overview() {
 
       <Card
         title="Monitoring coverage"
-        info={<>Working status is only known for smart coolers that are reporting. Basic cooler condition is unknown between rep visits, so this page does not show a “% working” figure.</>}
-        className="coverage"
+        info={<>Working status is only known for smart coolers that are reporting. Basic cooler condition is unknown between rep visits, so this page does not show a “% working” figure. Segments are calculated from the {m.total} demo records; network totals are simulated aggregates.</>}
+        className="coverage coverage--v2"
+        actions={<span className="coverage__scope">{nf.format(network.total)} coolers · {zoneLabel}</span>}
       >
-        <div className="coverage__bar" role="img" aria-label={`${smartPct}% smart coolers with live data, ${100 - smartPct}% basic coolers with no live data`}>
-          <span className="coverage__seg coverage__seg--smart" style={{ width: `${smartPct}%` }} />
-          <span className="coverage__seg coverage__seg--basic" style={{ width: `${100 - smartPct}%` }} />
-        </div>
-        <div className="coverage__grid">
-          <div className="coverage__item">
-            <span className="legend legend--smart" aria-hidden />
-            <div>
-              <div className="coverage__label"><Radio size={14} aria-hidden /> Smart · live</div>
-              <div className="coverage__value">{nf.format(network.smart)} <span className="muted">({smartPct}%)</span></div>
-              <div className="coverage__hint">{m.cooling} of {m.smart} demo coolers cooling</div>
+        <div className="cov-sum">
+          <div className="cov-sum__col">
+            <CoolerGlyph kind="smart" state="live" size={30} />
+            <div className="cov-sum__body">
+              <div className="cov-sum__title">Smart <span className="cov-sum__how">sensor every 15 min</span></div>
+              <div className="cov-sum__value">{nf.format(network.smart)}<span className="cov-sum__pct">{netSmartPct}%</span></div>
+              <div className="cov-sum__fresh">Latest reading {cov.latest ? `${fmtDateShort(cov.latest)}, ${fmtTime(cov.latest)}` : '—'} · <span className={cov.offline ? 'text-warning' : ''}>{cov.offline} of {m.smart} not reporting</span></div>
             </div>
           </div>
-          <div className="coverage__item">
-            <span className="legend legend--basic" aria-hidden />
-            <div>
-              <div className="coverage__label"><HelpCircle size={14} aria-hidden /> Basic · unknown</div>
-              <div className="coverage__value">{nf.format(network.basic)} <span className="muted">({100 - smartPct}%)</span></div>
-              <div className="coverage__hint">No sensor · known only at rep visits</div>
-            </div>
-          </div>
-          <div className="coverage__item">
-            <span className="legend legend--none" aria-hidden />
-            <div>
-              <div className="coverage__label"><WifiOff size={14} aria-hidden /> Smart · no signal or power</div>
-              <div className="coverage__value">{m.noSignal} <span className="muted">of {m.smart} demo</span></div>
-              <div className="coverage__hint">Not reporting now · cause unknown</div>
-            </div>
-          </div>
-          <div className="coverage__item">
-            <span className="legend legend--visit" aria-hidden />
-            <div>
-              <div className="coverage__label"><CalendarClock size={14} aria-hidden /> Last rep visit</div>
-              <div className="coverage__value">{m.median} days <span className="muted">median</span></div>
-              <div className="coverage__hint">{m.staleBasic} basic not visited in 30+ days</div>
+          <div className="cov-sum__col cov-sum__col--basic">
+            <CoolerGlyph kind="basic" state="checked" size={30} />
+            <div className="cov-sum__body">
+              <div className="cov-sum__title">Basic <span className="cov-sum__how">field inspection only</span></div>
+              <div className="cov-sum__value">{nf.format(network.basic)}<span className="cov-sum__pct">{100 - netSmartPct}%</span></div>
+              <div className="cov-sum__fresh">Last check median {cov.basicMedian} days old · condition unknown between visits</div>
             </div>
           </div>
         </div>
-        <p className="coverage__note">No “% working” figure: basic cooler condition is unknown between visits.</p>
+
+        <div className="cov-bar" role="group" aria-label="Coverage by evidence source. Each segment opens the matching coolers.">
+          {cov.segs.map((sg) => (
+            <button key={sg.key} className={`cov-bar__seg cov-bar__seg--${sg.key}`} style={{ flexGrow: sg.n }} hidden={!sg.n} onClick={() => navigate(sg.href)} title={`${sg.label}: ${sg.n} of ${m.total} demo coolers`} aria-label={`${sg.label}: ${sg.n} of ${m.total} demo coolers. Show these coolers`} />
+          ))}
+        </div>
+        <ul className="cov-legend">
+          {cov.segs.map((sg, i) => (
+            <li key={sg.key} className={i === 3 ? 'cov-legend__split' : ''}>
+              <button className="cov-legend__item" onClick={() => navigate(sg.href)}>
+                <span className={`cov-legend__sw cov-bar__seg--${sg.key}`} aria-hidden />
+                <span className="cov-legend__label">{sg.label}</span>
+                <span className={`cov-legend__n ${sg.warn && sg.n ? 'text-warning' : ''}`}>{sg.n}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
       </Card>
 
       <div className="grid-2 grid-2--overview">
@@ -182,7 +203,7 @@ export function Overview() {
                   <span className={`prio-dot prio-dot--${v.tier}`} aria-hidden />
                   <span className="mini-queue__main">
                     <span className="mini-queue__shop">{v.cooler.shop}</span>
-                    <span className="mini-queue__meta">{v.cooler.id} · {v.cooler.type} · {v.cooler.area}{v.cooler.simulated ? ' · simulated' : ''}</span>
+                    <span className="mini-queue__meta"><CoolerTag c={v.cooler} /> · {v.cooler.id} · {v.cooler.area}{v.cooler.simulated ? ' · simulated' : ''}</span>
                   </span>
                   <span className="mini-queue__tier">
                     <ConditionBadge c={v.cooler} />

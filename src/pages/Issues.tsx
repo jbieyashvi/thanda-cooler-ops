@@ -1,3 +1,4 @@
+import { CoolerTag } from '../components/CoolerGlyph';
 import { useMemo, useState, useEffect } from 'react';
 import { Inbox } from 'lucide-react';
 import { Search, X, Stethoscope } from 'lucide-react';
@@ -102,7 +103,7 @@ export function Issues() {
                       </td>
                       <td>
                         <div className="cell-strong">{cooler.shop}</div>
-                        <div className="cell-sub">{cooler.id} · {cooler.type} · {cooler.area} {cooler.simulated && <SimTag />}</div>
+                        <div className="cell-sub"><CoolerTag c={cooler} /> · {cooler.id} · {cooler.area} {cooler.simulated && <SimTag />}</div>
                       </td>
                       <td data-label="Symptom & cause">
                         <Conf i={i} withCategory={false} />

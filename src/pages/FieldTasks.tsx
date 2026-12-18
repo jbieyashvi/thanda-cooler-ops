@@ -2,6 +2,7 @@ import { ClipboardList, Smartphone, CloudOff, RefreshCw, CheckCircle2, AlertTria
 import { useStore } from '../state/store';
 import { navigate } from '../state/router';
 import { ACTION_LABEL, windowText, visitPlanText } from '../data/derive';
+import { CoolerTag } from '../components/CoolerGlyph';
 import { Badge, StageBadge, EmptyState, Callout } from '../components/ui';
 
 export function FieldTasks() {
@@ -43,7 +44,7 @@ export function FieldTasks() {
                 {tasks.map(({ r, cooler, pending }) => (
                   <tr key={r.id} className="row-link" onClick={() => navigate(`requests/${r.id}`)}>
                     <td><a className="cell-link mono" href={`#/requests/${r.id}`} onClick={(e) => e.stopPropagation()}>{r.id}</a><div className="cell-sub">{ACTION_LABEL[r.actionType]}</div></td>
-                    <td><div className="cell-strong">{cooler.shop}</div><div className="cell-sub">{cooler.area} · {cooler.type}</div></td>
+                    <td><div className="cell-strong">{cooler.shop}</div><div className="cell-sub"><CoolerTag c={cooler} /> · {cooler.area}</div></td>
                     <td data-label="Rep" className="small">{r.assignee}</td>
                     <td data-label="Visit" className="small">{r.scheduleConfirmed ? visitPlanText(r) : <>Awaiting schedule<div className="cell-sub">requested {windowText(r)}</div></>}</td>
                     <td data-label="Stage"><StageBadge stage={r.stage} awaitingSchedule={!r.scheduleConfirmed} /></td>

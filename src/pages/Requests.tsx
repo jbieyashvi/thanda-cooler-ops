@@ -5,6 +5,7 @@ import { useStore } from '../state/store';
 import { useRoute, setQuery, navigate } from '../state/router';
 import { ACTION_LABEL, issueAgeHours, isRepairOverdue, windowText, visitPlanText, nextUpdateDue } from '../data/derive';
 import { fmtDateTime, fmtDuration } from '../data/time';
+import { CoolerTag } from '../components/CoolerGlyph';
 import { StageBadge, EmptyState, Pagination, usePaged } from '../components/ui';
 
 const TABS = [
@@ -85,7 +86,7 @@ export function Requests() {
                       </td>
                       <td>
                         <div className="cell-strong">{cooler.shop}</div>
-                        <div className="cell-sub">{cooler.id} · {cooler.area}</div>
+                        <div className="cell-sub"><CoolerTag c={cooler} /> · {cooler.id} · {cooler.area}</div>
                       </td>
                       <td data-label="Stage">
                         <StageBadge stage={r.stage} awaitingSchedule={!r.scheduleConfirmed} compact />

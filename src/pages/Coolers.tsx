@@ -7,6 +7,7 @@ import { AREAS, ZONES } from '../data/seed';
 import { CONDITION_LABEL, STALE_VISIT_DAYS, type CoolerView } from '../data/derive';
 import { fmtDate, fmtDateTime, fmtDuration } from '../data/time';
 import { issueAgeHours, issueTargetState, diagnosisOf, DIAGNOSIS_LABEL, symptomState } from '../data/derive';
+import { CoolerGlyph, coolerSignal } from '../components/CoolerGlyph';
 import { ConditionBadge, EmptyState, Callout, SimTag, Pagination, usePaged } from '../components/ui';
 import type { Condition, ZoneFilter } from '../data/types';
 
@@ -36,6 +37,7 @@ export function Coolers() {
   const cond = (query.get('cond') ?? '') as Condition | '';
   const attention = query.get('attention') ?? 'needs';
   const visit = query.get('visit') ?? '';
+  const signal = query.get('signal') ?? '';
   const sort = query.get('sort') ?? 'priority';
   const [search, setSearch] = useState(q);
   useEffect(() => setSearch(q), [q]);
@@ -53,7 +55,8 @@ export function Coolers() {
       if (area && c.area !== area) return false;
       if (type && c.type !== type) return false;
       if (cond && c.condition !== cond) return false;
-      if (visit && v.visitDays < Number(visit)) return false;
+      if (visit === 'within30' ? v.visitDays > 30 : visit && v.visitDays < Number(visit)) return false;
+      if (signal === 'live' && !(c.type === 'Smart' && (c.condition === 'cooling' || c.condition === 'too_warm'))) return false;
       if (attention === 'needs' && v.tier === 'none') return false;
       if (attention === 'confirmed' && v.tier !== 'confirmed') return false;
       if (attention === 'overdue' && !v.overdue) return false;
@@ -63,10 +66,10 @@ export function Coolers() {
     });
     list = [...list].sort((a, b) => (sort === 'visit' ? b.visitDays - a.visitDays : b.score - a.score || b.visitDays - a.visitDays));
     return list;
-  }, [views, q, area, type, cond, attention, visit, sort]);
+  }, [views, q, area, type, cond, attention, visit, signal, sort]);
 
   const pg = usePaged(filtered, query);
-  const moreActive = [cond, visit].filter(Boolean).length;
+  const moreActive = [cond, visit, signal].filter(Boolean).length;
 
   const chips: { key: string; label: string; clear: Record<string, null> }[] = [];
   if (attention !== 'needs') chips.push({ key: 'attention', label: `Status: ${ATTENTION[attention]}`, clear: { attention: null } });
@@ -74,9 +77,10 @@ export function Coolers() {
   if (area) chips.push({ key: 'area', label: `Area: ${area}`, clear: { area: null } });
   if (type) chips.push({ key: 'type', label: `Type: ${type}`, clear: { type: null } });
   if (cond) chips.push({ key: 'cond', label: `Condition: ${CONDITION_LABEL[cond]}`, clear: { cond: null } });
-  if (visit) chips.push({ key: 'visit', label: `Last visit ${visit}+ days ago`, clear: { visit: null } });
+  if (visit) chips.push({ key: 'visit', label: visit === 'within30' ? 'Checked in last 30 days' : `Last visit ${visit}+ days ago`, clear: { visit: null } });
+  if (signal) chips.push({ key: 'signal', label: 'Sensor: reporting live', clear: { signal: null } });
 
-  const clearAll = () => { setSearch(''); setQuery({ q: null, area: null, type: null, cond: null, attention: null, visit: null, page: null }, false); };
+  const clearAll = () => { setSearch(''); setQuery({ q: null, area: null, type: null, cond: null, attention: null, visit: null, signal: null, page: null }, false); };
   const basicOnly = type === 'Basic';
   const areas = (state.zone === 'All' ? ZONES : [state.zone]).flatMap((z) => AREAS[z]);
 
@@ -92,9 +96,9 @@ export function Coolers() {
       <div className="presets" role="group" aria-label="Saved views">
         <span className="presets__label">Saved views</span>
         {PRESETS.map((p) => {
-          const on = Object.entries(p.q).every(([k, v]) => (query.get(k) ?? (k === 'attention' ? 'needs' : '')) === v) && (p.q.type ? true : !type) && (p.q.visit ? true : !visit);
+          const on = Object.entries(p.q).every(([k, v]) => (query.get(k) ?? (k === 'attention' ? 'needs' : '')) === v) && (p.q.type ? true : !type) && (p.q.visit ? true : !visit) && !signal;
           return (
-            <button key={p.label} className={`chip-btn ${on ? 'is-on' : ''}`} aria-pressed={on} onClick={() => { setSearch(''); setQuery({ q: null, area: null, type: null, cond: null, visit: null, page: null, ...p.q }, false); }}>
+            <button key={p.label} className={`chip-btn ${on ? 'is-on' : ''}`} aria-pressed={on} onClick={() => { setSearch(''); setQuery({ q: null, area: null, type: null, cond: null, visit: null, signal: null, page: null, ...p.q }, false); }}>
               {p.label}
             </button>
           );
@@ -118,10 +122,11 @@ export function Coolers() {
         <Select label="Status" value={attention} onChange={(v) => setQuery({ attention: v === 'needs' ? null : v, page: null })} options={Object.entries(ATTENTION)} />
         <Select label="Area" value={area} onChange={(v) => setQuery({ area: v || null, page: null })} options={[['', 'All areas'], ...areas.map((a) => [a.area, a.area] as [string, string])]} />
         <Select label="Cooler type" value={type} onChange={(v) => setQuery({ type: v || null, page: null })} options={[['', 'All types'], ['Smart', 'Smart'], ['Basic', 'Basic']]} />
-        <MoreFilters count={moreActive} onReset={() => setQuery({ cond: null, visit: null, page: null })}>
+        <MoreFilters count={moreActive} onReset={() => setQuery({ cond: null, visit: null, signal: null, page: null })}>
           <Select label="Zone" visibleLabel value={state.zone} onChange={(v) => { dispatch({ type: 'SET_ZONE', zone: v as ZoneFilter }); setQuery({ page: null }); }} options={[['All', 'All zones'], ...ZONES.map((z) => [z, `${z} zone`] as [string, string])]} />
+          <Select label="Sensor" visibleLabel value={signal} onChange={(v) => setQuery({ signal: v || null, page: null })} options={[['', 'Any sensor state'], ['live', 'Smart · reporting live']]} />
           <Select label="Condition" visibleLabel value={cond} onChange={(v) => setQuery({ cond: v || null, page: null })} options={[['', 'Any condition'], ...Object.entries(CONDITION_LABEL)]} />
-          <Select label="Last visit" visibleLabel value={visit} onChange={(v) => setQuery({ visit: v || null, page: null })} options={[['', 'Any last visit'], ['14', 'Visited 14+ days ago'], ['30', 'Visited 30+ days ago']]} />
+          <Select label="Last visit" visibleLabel value={visit} onChange={(v) => setQuery({ visit: v || null, page: null })} options={[['', 'Any last visit'], ['within30', 'Checked in last 30 days'], ['14', 'Visited 14+ days ago'], ['30', 'Visited 30+ days ago']]} />
         </MoreFilters>
       </div>
 
@@ -191,11 +196,17 @@ function Row({ v }: { v: CoolerView }) {
   const { state: { requests } } = useStore();
   const c = v.cooler;
   const open = () => setQuery({ cooler: c.id }, false);
+  const sig = coolerSignal(c);
   return (
     <tr className={`row-link row--${v.tier}`} onClick={open}>
       <td>
-        <button className="cell-link mono" onClick={(e) => { e.stopPropagation(); open(); }} aria-label={`Open ${c.id}, ${c.shop}`}>{c.id}</button>
-        <div className="cell-sub">{c.type} cooler</div>
+        <div className="cid">
+          <CoolerGlyph kind={sig.kind} state={sig.state} size={26} title={sig.detail} />
+          <div>
+            <button className="cell-link mono" onClick={(e) => { e.stopPropagation(); open(); }} aria-label={`Open ${c.id}, ${c.shop}`}>{c.id}</button>
+            <div className={`cell-sub ctag-text ctag-text--${sig.state}`}>{sig.kind === 'smart' ? sig.label : 'Basic · no sensor'}</div>
+          </div>
+        </div>
       </td>
       <td>
         <div className="cell-strong">{c.shop}</div>

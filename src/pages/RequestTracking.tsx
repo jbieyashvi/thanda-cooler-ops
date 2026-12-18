@@ -1,3 +1,4 @@
+import { CoolerTag } from '../components/CoolerGlyph';
 import { useEffect, useState } from 'react';
 import { ArrowLeft, CheckCircle2, AlertTriangle, MessageSquare, Smartphone, ShieldCheck, Clock } from 'lucide-react';
 import { useStore } from '../state/store';
@@ -52,7 +53,7 @@ export function RequestTracking({ requestId }: { requestId: string }) {
         <div>
           <div className="eyebrow">{ACTION_LABEL[req.actionType]} · <span className="mono">{issue.id}</span></div>
           <h1><span className="mono">{req.id}</span> · {cooler.shop}</h1>
-          <p className="page-head__sub">{cooler.id} · {cooler.type} · {cooler.area}, {cooler.city}</p>
+          <p className="page-head__sub"><CoolerTag c={cooler} /> · {cooler.id} · {cooler.area}, {cooler.city}</p>
         </div>
         <div className="page-head__actions">
           {!closed && req.actionType === 'technician' && (
