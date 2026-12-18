@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { Play, X, CheckCircle2, BookOpen } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Play, X, CheckCircle2, BookOpen, Minus, ChevronUp } from 'lucide-react';
 import { useStore, freshState, resetDemo, type AppState } from '../state/store';
 import { useRoute, navigate, type Route } from '../state/router';
 import { Modal } from './ui';
@@ -19,7 +19,7 @@ const WT: Record<1 | 2, { title: string; who: string; start: string; zone: AppSt
     role: 'manager',
     steps: [
       { title: 'Open the attention queue', body: 'On the overview, choose “View attention queue” (or the Overdue card).', advance: (r) => r.path[0] === 'coolers' },
-      { title: 'Open Gupta Kirana (TC-10232)', body: 'Select the Gupta Kirana row. It is at the top: confirmed fault and overdue.', advance: (r) => r.query.get('cooler') === 'TC-10232' },
+      { title: 'Open Gupta Kirana (TC-10232)', body: 'Select the Gupta Kirana row. It is at the top: cooling issue detected, repair overdue.', advance: (r) => r.query.get('cooler') === 'TC-10232' },
       { title: 'Review the existing repair', body: 'A repair already exists, so the drawer offers “Review existing repair” instead of creating a new one.', advance: (r) => r.path[0] === 'issues' && r.path[1] === 'ISS-10232' && !r.path[2] },
       { title: 'Choose next action', body: 'Check the evidence and the 48-hour bar, then choose “Choose next action”.', advance: (r) => r.path[0] === 'issues' && r.path[2] === 'act' },
       { title: 'Track the open repair', body: 'Technician is disabled because TH-10232 is open. Choose “Track repair” (or “Escalate repair”).', advance: (r) => r.path[0] === 'requests' && r.path[1] === 'TH-10232' },
@@ -83,12 +83,16 @@ export function GuideModal({ open, onClose }: { open: boolean; onClose: () => vo
   );
 }
 
+const MIN_KEY = 'thanda-wt-minimised';
+
 export function WalkthroughTracker({ onOpenGuide }: { onOpenGuide: () => void }) {
   const { state, dispatch } = useStore();
   const route = useRoute();
   const wt = state.walkthrough;
   const def = wt ? WT[wt.id] : null;
   const step = def && wt ? def.steps[wt.step] : null;
+  const [min, setMin] = useState(() => { try { return localStorage.getItem(MIN_KEY) === '1'; } catch { return false; } });
+  const setMinPersist = (v: boolean) => { setMin(v); try { localStorage.setItem(MIN_KEY, v ? '1' : '0'); } catch { /* ignore */ } };
 
   useEffect(() => {
     if (!wt || !def || !step) return;
@@ -103,11 +107,26 @@ export function WalkthroughTracker({ onOpenGuide }: { onOpenGuide: () => void })
     );
   }
   const done = wt.step === def.steps.length - 1;
+  const progress = done ? 'complete' : `step ${wt.step + 1} of ${def.steps.length - 1}`;
+  if (min) {
+    return (
+      <aside className="wt wt--min" aria-label={`Walkthrough ${wt.id}`} aria-live="polite">
+        <button className="wt__expand" onClick={() => setMinPersist(false)} aria-label={`Expand walkthrough ${wt.id} hint, ${progress}: ${step.title}`}>
+          <span className="wt__tag">{wt.id} · {done ? 'done' : `${wt.step + 1}/${def.steps.length - 1}`}</span>
+          <span className="wt__mini-title">{step.title}</span>
+          <ChevronUp size={16} aria-hidden />
+        </button>
+      </aside>
+    );
+  }
   return (
     <aside className="wt" aria-label={`Walkthrough ${wt.id}`} aria-live="polite">
       <div className="wt__head">
-        <span className="wt__tag">Walkthrough {wt.id} · {done ? 'complete' : `step ${wt.step + 1} of ${def.steps.length - 1}`}</span>
-        <button className="icon-btn icon-btn--sm" onClick={() => dispatch({ type: 'WALKTHROUGH', value: null })} aria-label="Exit walkthrough"><X size={14} /></button>
+        <span className="wt__tag">Walkthrough {wt.id} · {progress}</span>
+        <span className="wt__head-btns">
+          <button className="icon-btn icon-btn--sm" onClick={() => setMinPersist(true)} aria-label="Minimise walkthrough"><Minus size={14} /></button>
+          <button className="icon-btn icon-btn--sm" onClick={() => dispatch({ type: 'WALKTHROUGH', value: null })} aria-label="Exit walkthrough"><X size={14} /></button>
+        </span>
       </div>
       <div className="wt__progress" aria-hidden><span style={{ width: `${(wt.step / (def.steps.length - 1)) * 100}%` }} /></div>
       <div className="wt__title">{done && <CheckCircle2 size={16} aria-hidden />} {step.title}</div>

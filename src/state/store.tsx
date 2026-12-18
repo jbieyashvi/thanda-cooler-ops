@@ -4,7 +4,9 @@ import type {
 } from '../data/types';
 import { sampleCoolers, simulatedCoolers, seedState, MANAGERS } from '../data/seed';
 import { nowIso, setClockOffset } from '../data/time';
-import { activeRequestForCooler } from '../data/derive';
+import { activeRequestForCooler, diagnosisFromInspection } from '../data/derive';
+
+const POWER_FINDINGS = ['Power cut in area', 'Cooler switched off by shop'];
 
 export type Lang = 'en' | 'hi' | 'kn';
 
@@ -24,7 +26,7 @@ export interface AppState {
 }
 
 const VERSION = 3;
-const KEY = 'thanda-cooler-ops-demo';
+const KEY = 'thanda-cooler-ops-demo-v2';
 
 export function freshState(): AppState {
   setClockOffset(0);
@@ -222,6 +224,7 @@ function reducer(state: AppState, a: Action): AppState {
         events: [...r.events, ev('Technician reports repair done', r.assignee, `${a.outcome} Not closed until verified.`, 'info')],
       }));
       if (notifies(req)) s = { ...s, messages: [...s.messages, msg(req, 'done')] };
+      s = mapIssue(s, req.issueId, (i) => ({ ...i, diagnosis: { status: 'confirmed', detail: `Diagnosed by technician: ${a.outcome}`, source: `Technician report · ${req.assignee}`, at: nowIso() } }));
       return s;
     }
     case 'QUEUE_INSPECTION': {
@@ -252,8 +255,10 @@ function reducer(state: AppState, a: Action): AppState {
       s = { ...s, coolers: s.coolers.map((c) => (c.id === req.coolerId ? { ...c, lastVisit: data.at, share: data.share, lastInspection: data } : c)) };
       s = mapIssue(s, req.issueId, (i) => ({
         ...i,
-        confirmation: data.cooling === 'not_cold' || data.cooling === 'not_running' ? (data.finding === 'Power cut in area' ? 'suspected' : 'confirmed') : i.confirmation,
-        category: data.cooling === 'not_cold' && i.category === 'condition_unknown' ? 'cooling_fault' : i.category,
+        // Power cut / switched off at the shop is a power issue, not a cooling fault — keep it distinct.
+        confirmation: data.cooling === 'not_cold' || data.cooling === 'not_running' ? (POWER_FINDINGS.includes(data.finding) ? 'suspected' : 'confirmed') : i.confirmation,
+        category: (data.cooling === 'not_cold' || data.cooling === 'not_running') && i.category === 'condition_unknown' ? (POWER_FINDINGS.includes(data.finding) ? 'power' : 'cooling_fault') : i.category,
+        diagnosis: diagnosisFromInspection(data.finding, data.cooling, data.by, data.at) ?? i.diagnosis,
         evidence: [
           ...i.evidence,
           { id: `ins-${a.id}`, kind: 'inspection', label: 'Rep inspection', value: `${inspectionSummary(data)} · Thanda share ${data.share}%`, source: `${data.by} · field app (synced ${fmtT(syncedAt)})`, at: data.at },

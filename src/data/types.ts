@@ -90,6 +90,20 @@ export interface Issue {
   verification?: Verification;
   shopkeeper?: { working: boolean; at: string };
   followUpVisit?: string | null;
+  diagnosis?: Diagnosis;
+}
+
+/**
+ * Diagnosis is kept apart from the symptom. A sensor reading above 8°C shows a cooling issue
+ * but not its cause; a technical fault is only "confirmed" by a rep inspection that saw it
+ * or a technician's diagnostic report.
+ */
+export type DiagnosisStatus = 'not_diagnosed' | 'suspected' | 'confirmed';
+export interface Diagnosis {
+  status: DiagnosisStatus;
+  detail: string;
+  source?: string;
+  at?: string;
 }
 
 export interface Verification {

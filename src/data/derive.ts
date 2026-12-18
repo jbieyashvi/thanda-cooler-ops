@@ -1,4 +1,4 @@
-import type { Cooler, Issue, ServiceRequest, ActionType, Stage, Condition } from './types';
+import type { Cooler, Issue, ServiceRequest, ActionType, Stage, Condition, IssueCategory, Diagnosis, DiagnosisStatus } from './types';
 import { hoursSince, daysSince, fmtAgo, nowMs, addHours, fmtDate } from './time';
 
 export const TARGET_HOURS = 48;
@@ -26,10 +26,56 @@ export const ACTION_LABEL: Record<ActionType, string> = {
 export const CONDITION_LABEL: Record<Condition, string> = {
   cooling: 'Cooling',
   too_warm: 'Too warm',
-  switched_off: 'Switched off',
+  switched_off: 'No power',
   no_signal: 'No signal',
   no_live_data: 'No live data',
 };
+
+export const CATEGORY_LABEL: Record<IssueCategory, string> = {
+  cooling_fault: 'Cooling issue',
+  power: 'Power loss',
+  no_signal: 'No signal',
+  condition_unknown: 'Condition unknown',
+  stocking: 'Stocking concern',
+  low_sales: 'Low sales',
+};
+
+/** What we know about the symptom (is something wrong?) — separate from the cause. */
+export function symptomState(i: Issue): { tone: 'critical' | 'warning' | 'neutral'; label: string; help: string } {
+  if (i.confirmation === 'confirmed') {
+    if (i.category === 'cooling_fault')
+      return { tone: 'critical', label: 'Cooling issue detected', help: 'Sensor above 8°C for 2h+, or a rep found the cooler not cold. This shows a problem, not its cause.' };
+    return { tone: 'neutral', label: 'Seen by rep', help: 'Recorded by a rep at a visit.' };
+  }
+  if (i.confirmation === 'suspected') {
+    if (i.category === 'power') return { tone: 'warning', label: 'Power loss · cause unknown', help: 'Could be an area power cut or the cooler switched off. Not treated as misuse.' };
+    return { tone: 'warning', label: 'Suspected', help: 'Likely explanation, not verified.' };
+  }
+  return { tone: 'neutral', label: 'Unverified report', help: 'Reported, not yet checked by anyone from Thanda.' };
+}
+
+export const DIAGNOSIS_LABEL: Record<DiagnosisStatus, string> = {
+  not_diagnosed: 'Cause not diagnosed',
+  suspected: 'Fault suspected',
+  confirmed: 'Technical fault confirmed',
+};
+
+/** Diagnosis only applies to cooling issues. A sensor alert alone never confirms a fault. */
+export function diagnosisOf(i: Issue): Diagnosis | null {
+  if (i.category !== 'cooling_fault') return null;
+  return i.diagnosis ?? { status: 'not_diagnosed', detail: 'No inspection or technician report yet. A temperature above 8°C does not show the cause.' };
+}
+
+/** Map a rep's recorded finding to a diagnosis. Only what the rep saw on site counts as confirmed. */
+export function diagnosisFromInspection(finding: string, cooling: string, by: string, at: string): Diagnosis | undefined {
+  const src = `Rep inspection · ${by}`;
+  if (cooling === 'cold') return undefined;
+  if (/door seal|सील/i.test(finding)) return { status: 'confirmed', detail: 'Door seal damaged — seen on site by the rep.', source: src, at };
+  if (/compressor|कंप्रेसर/i.test(finding)) return { status: 'suspected', detail: 'Rep suspects a compressor fault. Needs a technician to diagnose.', source: src, at };
+  if (/overloaded|vents|वेंट/i.test(finding)) return { status: 'suspected', detail: 'Blocked vents or overloading seen; may explain poor cooling. Not an equipment fault yet.', source: src, at };
+  if (cooling === 'not_cold' || cooling === 'not_running') return { status: 'not_diagnosed', detail: 'Rep found the cooler not cold. Cause not identified on site.', source: src, at };
+  return undefined;
+}
 
 export const isActive = (r: ServiceRequest) => r.stage !== 'closed';
 
@@ -70,6 +116,7 @@ export function issueTargetState(issue: Issue, requests: ServiceRequest[]): Targ
   return { tone: 'neutral', label: 'Within target' };
 }
 
+/** 'confirmed' = a cooling issue is detected (sensor or rep). It says nothing about the cause. */
 export type Tier = 'confirmed' | 'verify' | 'none';
 
 export interface CoolerView {
@@ -138,7 +185,7 @@ function nextAction(c: Cooler, issue: Issue | undefined, r: ServiceRequest | und
     return 'Track shopkeeper visit';
   }
   if (issue) {
-    if (issue.category === 'cooling_fault' && issue.confirmation === 'confirmed') return 'Assign technician';
+    if (issue.category === 'cooling_fault' && issue.confirmation === 'confirmed') return 'Send technician to diagnose';
     if (issue.category === 'power') return 'Check power cause';
     if (issue.category === 'stocking') return 'Arrange conversation';
     if (issue.category === 'low_sales') return 'Review relocation';

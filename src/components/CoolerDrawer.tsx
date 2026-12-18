@@ -3,8 +3,8 @@ import { useStore } from '../state/store';
 import { useCooler } from '../state/selectors';
 import { useRoute, setQuery, navigate } from '../state/router';
 import { fmtDate, fmtDateTime, fmtAgo, fmtDuration, daysSince } from '../data/time';
-import { ACTION_LABEL, issueAgeHours, windowText, stageLabel } from '../data/derive';
-import { Drawer, ConditionBadge, TierBadge, ShareBar, KV, Callout, SlaBar, StageBadge, SimTag, Badge } from './ui';
+import { ACTION_LABEL, issueAgeHours, windowText, stageLabel, symptomState } from '../data/derive';
+import { Drawer, ConditionBadge, TierBadge, ShareBar, KV, Callout, SlaBar, StageBadge, SimTag, Badge, DiagnosisBadge, Disclosure } from './ui';
 import { TempChart } from './TempChart';
 
 /** S4 (smart) / S5 (unknown condition) cooler detail drawer. Opened from any page via ?cooler=ID. */
@@ -56,7 +56,7 @@ export function CoolerDrawer() {
     if (issue?.complaint) known.push(`Complaint ${fmtDate(issue.reportedAt)}: “${issue.complaint}”`);
     toVerify.push('Is the cooler cooling now (below 8°C)?');
     toVerify.push('Current Thanda shelf share and other products in the cooler');
-    if (issue) toVerify.push('Cause of the complaint — technical fault or usage');
+    if (issue) toVerify.push('Cause of the complaint — technical fault, power or usage');
   } else if (c.condition === 'no_signal') {
     known.push(`Last sensor report ${c.lastSignal ? fmtDateTime(c.lastSignal) : '—'}`);
     known.push(`Last rep visit ${fmtDate(c.lastVisit)} · share ${c.share}%`);
@@ -107,14 +107,19 @@ export function CoolerDrawer() {
         />
       }
     >
-      <section className="dsec">
-        <KV
-          items={[
-            [<><MapPin size={14} aria-hidden /> Location</>, `${c.area}, ${c.city} · ${c.zone} zone`],
-            [<><User size={14} aria-hidden /> Shop owner</>, <>{c.owner} <span className="muted">· prefers {c.contactPref === 'whatsapp' ? 'WhatsApp' : c.contactPref === 'sms' ? 'SMS' : c.contactPref === 'call' ? 'phone call' : 'no updates'}{c.consent ? '' : ' (no consent on file)'}</span></>],
-            [<><Users size={14} aria-hidden /> Field rep</>, `${c.rep} · ${c.route}`],
-          ]}
-        />
+      <section className="dsec dsec--next" aria-label="Summary and next action">
+        {issue && (
+          <div className="next-sum">
+            <Badge tone={symptomState(issue).tone}>{symptomState(issue).label}</Badge>
+            <DiagnosisBadge issue={issue} />
+            <span className="small muted">{issue.source} · <time dateTime={issue.reportedAt}>{fmtDateTime(issue.reportedAt)}</time></span>
+          </div>
+        )}
+        <div className="label-sm">Next action</div>
+        <div className="next-action">
+          <ArrowRight size={16} aria-hidden /> <strong>{v.nextAction}</strong>
+        </div>
+        <div className="small muted"><Phone size={12} aria-hidden /> Owner: {req ? `${req.assignee} · ${req.team} · ${stageLabel(req.stage)}` : issue ? 'Service Desk queue — not yet assigned' : `${c.rep} (route owner)`}</div>
       </section>
 
       {smart && c.condition !== 'no_signal' && (
@@ -183,9 +188,10 @@ export function CoolerDrawer() {
             <div className="issue-mini__head">
               <a href={`#/issues/${issue.id}`} className="cell-link mono">{issue.id}</a>
               <span>{issue.title}</span>
-              <Badge tone={issue.confirmation === 'confirmed' ? 'critical' : 'warning'}>{issue.confirmation === 'confirmed' ? 'Confirmed' : issue.confirmation === 'suspected' ? 'Suspected' : 'Unverified'}</Badge>
+              <Badge tone={symptomState(issue).tone}>{symptomState(issue).label}</Badge>
             </div>
             <div className="muted small">{issue.source} · reported {fmtDateTime(issue.reportedAt)} · open {fmtDuration(issueAgeHours(issue))}</div>
+            <DiagnosisBadge issue={issue} withDetail />
             <SlaBar hours={issueAgeHours(issue)} />
             {req ? (
               <KV
@@ -209,13 +215,16 @@ export function CoolerDrawer() {
         )}
       </section>
 
-      <section className="dsec dsec--next">
-        <div className="label-sm">Next action</div>
-        <div className="next-action">
-          <ArrowRight size={16} aria-hidden /> <strong>{v.nextAction}</strong>
-          {req && <span className="muted"> · {stageLabel(req.stage)} with {req.assignee}</span>}
-        </div>
-        <div className="small muted"><Phone size={12} aria-hidden /> Responsible: {req ? req.team : issue ? 'Service Desk' : `${c.rep} (route owner)`}</div>
+      <section className="dsec">
+        <Disclosure summary="Shop, owner and field rep">
+        <KV
+          items={[
+            [<><MapPin size={14} aria-hidden /> Location</>, `${c.area}, ${c.city} · ${c.zone} zone`],
+            [<><User size={14} aria-hidden /> Shop owner</>, <>{c.owner} <span className="muted">· prefers {c.contactPref === 'whatsapp' ? 'WhatsApp' : c.contactPref === 'sms' ? 'SMS' : c.contactPref === 'call' ? 'phone call' : 'no updates'}{c.consent ? '' : ' (no consent on file)'}</span></>],
+            [<><Users size={14} aria-hidden /> Field rep</>, `${c.rep} · ${c.route}`],
+          ]}
+        />
+        </Disclosure>
       </section>
     </Drawer>
   );

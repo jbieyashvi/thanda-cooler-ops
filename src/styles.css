@@ -544,6 +544,15 @@ pre { margin: 0; }
 .wt__body { font-size: 13px; color: #d6ddee; margin: 0; }
 .wt__actions { display: flex; gap: 16px; flex-wrap: wrap; }
 .wt .link-btn { color: #9fb4ff; font-size: 13px; }
+.wt__head-btns { display: inline-flex; gap: 2px; }
+.wt--min { padding: 0; width: auto; max-width: min(360px, calc(100vw - 32px)); }
+.wt__expand { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 14px; color: #fff; background: none; border: 0; border-radius: inherit; text-align: left; width: 100%; font-size: 13px; }
+.wt__expand:hover { background: rgba(255, 255, 255, 0.08); }
+.wt__mini-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+/* With the cooler drawer open on wide screens, keep the hint visible to the left of the drawer instead of over its footer. */
+@media (min-width: 1100px) {
+  body:has(.overlay:not(.overlay--center)) .wt { right: auto; left: 24px; z-index: 61; }
+}
 
 /* ---------- Toasts ---------- */
 .toasts { position: fixed; top: 72px; right: 24px; z-index: 80; display: flex; flex-direction: column; gap: 8px; max-width: calc(100vw - 32px); }
@@ -735,3 +744,53 @@ pre { margin: 0; }
 /* Keep page actions reachable above the floating walkthrough panel / guide button */
 .content { padding-bottom: 96px; }
 body:has(.wt) .content { padding-bottom: 300px; }
+body:has(.wt--min) .content { padding-bottom: 96px; }
+@media (max-width: 720px) {
+  .wt:not(.wt--min) { padding: 12px 14px; gap: 6px; max-height: 45vh; overflow-y: auto; }
+  .wt--min { left: auto; }
+}
+
+/* ---------- Info tooltip ---------- */
+.tip { position: relative; display: inline-flex; vertical-align: middle; margin-left: 4px; }
+.tip__btn { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 999px; border: 0; background: none; color: var(--text-2); cursor: help; padding: 0; }
+.tip__btn:hover, .tip.is-open .tip__btn { color: var(--primary); background: var(--primary-soft, rgba(59, 91, 219, 0.08)); }
+.tip__pop { position: absolute; top: calc(100% + 6px); z-index: 70; width: max-content; max-width: min(300px, calc(100vw - 48px)); background: var(--text); color: #fff; font-size: 12.5px; font-weight: 400; line-height: 1.45; letter-spacing: normal; text-transform: none; padding: 10px 12px; border-radius: var(--r); box-shadow: var(--shadow-lg); white-space: normal; }
+.tip__pop--left { left: -8px; }
+.tip__pop--right { right: -8px; }
+
+/* ---------- Disclosure ---------- */
+.disc { border-top: 1px solid var(--border); }
+.disc__btn { display: flex; align-items: center; gap: 8px; width: 100%; padding: 12px 0; background: none; border: 0; font-weight: 600; font-size: 14px; color: var(--text); text-align: left; }
+.disc__btn:hover { color: var(--primary); }
+.disc__chev { transition: transform 0.15s; transform: rotate(-90deg); color: var(--text-2); }
+.disc.is-open .disc__chev { transform: none; }
+.disc__count { font-size: 12px; font-weight: 500; color: var(--text-2); background: var(--surface-2, #f1f3f8); border-radius: 999px; padding: 1px 8px; }
+.disc__body { padding-bottom: 8px; }
+
+/* ---------- Diagnosis ---------- */
+.diag { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.diag__detail { font-size: 13px; color: var(--text); }
+.diag__meta { font-size: 12px; color: var(--text-2); margin-top: 2px; }
+.stack-xs { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.card__title { display: inline-flex; align-items: center; }
+.metric__arrow { margin-left: auto; color: var(--text-2); opacity: 0; transition: opacity 0.15s; }
+.metric:hover .metric__arrow, .metric:focus-visible .metric__arrow { opacity: 1; color: var(--primary); }
+.coverage__note { font-size: 12px; color: var(--text-2); margin: 12px 0 0; }
+
+/* ---------- Issue summary ---------- */
+.summary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.summary-grid > div { min-width: 0; }
+.summary__label { font-size: 12px; font-weight: 600; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px; }
+.summary__value { font-size: 14px; font-weight: 500; }
+.summary__sub { font-size: 12px; color: var(--text-2); margin-top: 4px; }
+@media (max-width: 1100px) { .summary-grid { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 560px) { .summary-grid { grid-template-columns: 1fr; gap: 12px; } }
+
+.issue-summary { margin-bottom: 16px; }
+.assess-note { margin: -4px 0 12px; }
+.card--disc { padding-top: 4px; padding-bottom: 4px; }
+.card--disc .disc { border-top: 0; }
+.next-sum { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-bottom: 12px; }
+.next-sum .diag { flex-direction: row; }
+.btn--danger-ghost { color: var(--critical); border-color: currentColor; background: var(--surface); }
+.btn--danger-ghost:hover { background: #fdf0f0; }

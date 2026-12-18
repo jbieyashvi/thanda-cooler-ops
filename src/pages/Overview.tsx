@@ -1,12 +1,12 @@
 import { useMemo } from 'react';
-import { ArrowRight, Refrigerator, AlertTriangle, Clock, HelpCircle, Radio, WifiOff, CalendarClock, ChevronRight } from 'lucide-react';
+import { ArrowRight, AlertTriangle, Clock, HelpCircle, Radio, WifiOff, CalendarClock, ChevronRight } from 'lucide-react';
 import { useStore } from '../state/store';
 import { useViews } from '../state/selectors';
 import { NETWORK, ZONES, AREAS } from '../data/seed';
-import { DATA_AS_OF, fmtDateYear, fmtTime, fmtDate, daysSince } from '../data/time';
+import { DATA_AS_OF, fmtDateYear, fmtTime, daysSince } from '../data/time';
 import { VERY_STALE_VISIT_DAYS } from '../data/derive';
 import { navigate } from '../state/router';
-import { Card, ConditionBadge, SimTag, TierBadge, Callout } from '../components/ui';
+import { Card, ConditionBadge, SimTag, TierBadge, InfoTip } from '../components/ui';
 import type { Zone } from '../data/types';
 
 const nf = new Intl.NumberFormat('en-IN');
@@ -35,6 +35,7 @@ export function Overview() {
       median,
       oldest,
       confirmed: views.filter((v) => v.tier === 'confirmed').length,
+      faults: views.filter((v) => v.tier === 'confirmed' && v.issue?.diagnosis?.status === 'confirmed').length,
       overdue: views.filter((v) => v.overdue).length,
       verify: views.filter((v) => v.tier === 'verify').length,
       cooling: smart.filter((v) => v.cooler.condition === 'cooling').length,
@@ -70,7 +71,13 @@ export function Overview() {
         <div>
           <h1>Zone overview</h1>
           <p className="page-head__sub">
-            {zoneLabel} · Data as of {fmtDateYear(DATA_AS_OF)}, {fmtTime(DATA_AS_OF)} IST
+            {zoneLabel} · Data as of {fmtDateYear(DATA_AS_OF)}, {fmtTime(DATA_AS_OF)} IST ·{' '}
+            <span className="nowrap">
+              <SimTag>Prototype data</SimTag>
+              <InfoTip label="About the prototype dataset">
+                {zoneLabel} has {nf.format(network.total)} coolers in the network (simulated aggregate). Counts and queues are calculated from {m.total} demo records: 8 sample records from the brief plus simulated records.
+              </InfoTip>
+            </span>
           </p>
         </div>
         <div className="page-head__actions">
@@ -80,17 +87,43 @@ export function Overview() {
         </div>
       </div>
 
-      <div className="dataset-note">
-        <SimTag>Prototype dataset</SimTag>
-        <span>
-          {zoneLabel} has <strong>{nf.format(network.total)}</strong> coolers in the network (simulated aggregate). Counts and queues below are calculated from{' '}
-          <strong>{m.total}</strong> demo records — 8 sample records from the brief plus simulated records.
-        </span>
+      <div className="metrics">
+        <Metric
+          tone="critical"
+          icon={<AlertTriangle size={16} />}
+          label="Cooling issues"
+          value={m.confirmed}
+          hint={`Detected · cause confirmed for ${m.faults}`}
+          onClick={() => navigate('coolers?attention=confirmed')}
+        />
+        <Metric
+          tone="critical"
+          icon={<Clock size={16} />}
+          label="Repairs overdue"
+          value={m.overdue}
+          hint="Past the 48-hour target"
+          onClick={() => navigate('coolers?attention=overdue')}
+        />
+        <Metric
+          tone="warning"
+          icon={<HelpCircle size={16} />}
+          label="Needs verification"
+          value={m.verify}
+          hint="Unknown, suspected or commercial"
+          onClick={() => navigate('coolers?attention=verify')}
+        />
+        <Metric
+          icon={<WifiOff size={16} />}
+          label="No live data now"
+          value={m.basic + m.noSignal}
+          hint={`Condition unknown · of ${m.total} coolers`}
+          onClick={() => navigate('coolers?attention=unknown')}
+        />
       </div>
 
       <Card
         title="Monitoring coverage"
-        subtitle="What we can see live, and what we only know from the last rep visit."
+        info={<>Working status is only known for smart coolers that are reporting. Basic cooler condition is unknown between rep visits, so this page does not show a “% working” figure.</>}
         className="coverage"
       >
         <div className="coverage__bar" role="img" aria-label={`${smartPct}% smart coolers with live data, ${100 - smartPct}% basic coolers with no live data`}>
@@ -101,86 +134,44 @@ export function Overview() {
           <div className="coverage__item">
             <span className="legend legend--smart" aria-hidden />
             <div>
-              <div className="coverage__label"><Radio size={14} aria-hidden /> Smart coolers</div>
+              <div className="coverage__label"><Radio size={14} aria-hidden /> Smart · live</div>
               <div className="coverage__value">{nf.format(network.smart)} <span className="muted">({smartPct}%)</span></div>
-              <div className="coverage__hint">Report temperature, door and power every 15 min · {m.smart} in demo, {m.cooling} cooling</div>
+              <div className="coverage__hint">{m.cooling} of {m.smart} demo coolers cooling</div>
             </div>
           </div>
           <div className="coverage__item">
             <span className="legend legend--basic" aria-hidden />
             <div>
-              <div className="coverage__label"><HelpCircle size={14} aria-hidden /> Basic coolers</div>
+              <div className="coverage__label"><HelpCircle size={14} aria-hidden /> Basic · unknown</div>
               <div className="coverage__value">{nf.format(network.basic)} <span className="muted">({100 - smartPct}%)</span></div>
-              <div className="coverage__hint">No sensor · condition known only at rep visits · {m.basic} in demo</div>
+              <div className="coverage__hint">No sensor · known only at rep visits</div>
             </div>
           </div>
           <div className="coverage__item">
             <span className="legend legend--none" aria-hidden />
             <div>
-              <div className="coverage__label"><WifiOff size={14} aria-hidden /> No live data right now</div>
-              <div className="coverage__value">{m.basic + m.noSignal} <span className="muted">of {m.total} demo coolers</span></div>
-              <div className="coverage__hint">{m.basic} basic + {m.noSignal} smart with no signal or no power</div>
+              <div className="coverage__label"><WifiOff size={14} aria-hidden /> Smart · no signal or power</div>
+              <div className="coverage__value">{m.noSignal} <span className="muted">of {m.smart} demo</span></div>
+              <div className="coverage__hint">Not reporting now · cause unknown</div>
             </div>
           </div>
           <div className="coverage__item">
             <span className="legend legend--visit" aria-hidden />
             <div>
-              <div className="coverage__label"><CalendarClock size={14} aria-hidden /> Last verified</div>
-              <div className="coverage__value">{m.median} days <span className="muted">median since rep visit</span></div>
-              <div className="coverage__hint">
-                Oldest: {m.oldest ? `${m.oldest.cooler.shop}, ${fmtDate(m.oldest.cooler.lastVisit)}` : '—'} · {m.staleBasic} basic not visited in 30+ days
-              </div>
+              <div className="coverage__label"><CalendarClock size={14} aria-hidden /> Last rep visit</div>
+              <div className="coverage__value">{m.median} days <span className="muted">median</span></div>
+              <div className="coverage__hint">{m.staleBasic} basic not visited in 30+ days</div>
             </div>
           </div>
         </div>
-        <Callout tone="neutral">
-          Working status is only confirmed for smart coolers that are reporting. Basic cooler condition is <strong>unknown</strong> between visits, so this page does not report a “% working” figure.
-        </Callout>
+        <p className="coverage__note">No “% working” figure: basic cooler condition is unknown between visits.</p>
       </Card>
-
-      <div className="metrics">
-        <Metric
-          icon={<Refrigerator size={16} />}
-          label="Total coolers"
-          value={m.total}
-          hint={`In demo dataset · ${nf.format(network.total)} in network`}
-          onClick={() => navigate('coolers?attention=all')}
-          cta="View all coolers"
-        />
-        <Metric
-          tone="critical"
-          icon={<AlertTriangle size={16} />}
-          label="Confirmed issues"
-          value={m.confirmed}
-          hint="Sensor or verified report of a cooling fault"
-          onClick={() => navigate('coolers?attention=confirmed')}
-          cta="Filter queue"
-        />
-        <Metric
-          tone="critical"
-          icon={<Clock size={16} />}
-          label="Repairs overdue"
-          value={m.overdue}
-          hint="Open longer than the 48-hour target"
-          onClick={() => navigate('coolers?attention=overdue')}
-          cta="Filter queue"
-        />
-        <Metric
-          tone="warning"
-          icon={<HelpCircle size={16} />}
-          label="Needs verification"
-          value={m.verify}
-          hint="Unknown, suspected or commercial concerns"
-          onClick={() => navigate('coolers?attention=verify')}
-          cta="Filter queue"
-        />
-      </div>
 
       <div className="grid-2">
         <Card
           title="Attention queue"
-          subtitle="Highest priority first. Confirmed issues before verification needs."
-          actions={<button className="btn btn--ghost btn--sm" onClick={() => navigate('coolers')}>View attention queue <ChevronRight size={14} aria-hidden /></button>}
+          info="Highest priority first. Detected cooling issues rank above coolers that need a check. A cooling issue shows a problem, not its cause."
+          actions={<button className="btn btn--ghost btn--sm" onClick={() => navigate('coolers')}>View all <ChevronRight size={14} aria-hidden /></button>}
           className="card--flush"
         >
           <ul className="mini-queue">
@@ -190,7 +181,7 @@ export function Overview() {
                   <span className={`prio-dot prio-dot--${v.tier}`} aria-hidden />
                   <span className="mini-queue__main">
                     <span className="mini-queue__shop">{v.cooler.shop}</span>
-                    <span className="mini-queue__meta">{v.cooler.id} · {v.cooler.area} · {v.cooler.type}{v.cooler.simulated ? ' · simulated' : ''}</span>
+                    <span className="mini-queue__meta">{v.cooler.id} · {v.cooler.area} · {v.cooler.type}{v.cooler.simulated ? ' · sim' : ''}</span>
                   </span>
                   <span className="mini-queue__tier"><ConditionBadge c={v.cooler} /><TierBadge tier={v.tier} overdue={v.overdue} /></span>
                   <span className="mini-queue__next">{v.nextAction}</span>
@@ -201,14 +192,14 @@ export function Overview() {
           </ul>
         </Card>
 
-        <Card title="Area breakdown" subtitle="Demo records by area. Thanda share is the average at last rep visit." className="card--flush">
+        <Card title="Area breakdown" info="Demo records by area. Thanda share is a commercial figure: the average at each cooler's last rep visit, not a measure of cooling." className="card--flush">
           <div className="table-wrap">
             <table className="table table--compact">
               <thead>
                 <tr>
                   <th scope="col">Area</th>
                   <th scope="col" className="num">Coolers</th>
-                  <th scope="col" className="num">Confirmed</th>
+                  <th scope="col" className="num">Cooling</th>
                   <th scope="col" className="num">Overdue</th>
                   <th scope="col" className="num">Verify</th>
                   <th scope="col" className="num">Avg share</th>
@@ -238,16 +229,16 @@ export function Overview() {
   );
 }
 
-function Metric({ icon, label, value, hint, onClick, tone, cta }: { icon: React.ReactNode; label: string; value: number; hint: string; onClick: () => void; tone?: 'critical' | 'warning'; cta: string }) {
+function Metric({ icon, label, value, hint, onClick, tone }: { icon: React.ReactNode; label: string; value: number; hint: string; onClick: () => void; tone?: 'critical' | 'warning' }) {
   return (
-    <button className={`metric ${tone ? `metric--${tone}` : ''}`} onClick={onClick}>
+    <button className={`metric ${tone ? `metric--${tone}` : ''}`} onClick={onClick} aria-label={`${label}: ${value}. ${hint}. Filter queue`}>
       <span className="metric__label">
         <span className="metric__icon" aria-hidden>{icon}</span>
         {label}
+        <ArrowRight size={14} aria-hidden className="metric__arrow" />
       </span>
       <span className="metric__value">{value}</span>
       <span className="metric__hint">{hint}</span>
-      <span className="metric__cta">{cta} <ArrowRight size={13} aria-hidden /></span>
     </button>
   );
 }

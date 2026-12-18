@@ -1,12 +1,84 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  AlertTriangle, CheckCircle2, Circle, CircleDot, Clock, HelpCircle, Power, Snowflake, Thermometer, WifiOff, X, Flame, Info,
+  AlertTriangle, CheckCircle2, Circle, CircleDot, Clock, HelpCircle, Power, Snowflake, Thermometer, WifiOff, X, Flame, Info, ChevronDown, Stethoscope,
 } from 'lucide-react';
-import type { Condition, Stage, TimelineEvent, Cooler } from '../data/types';
-import { CONDITION_LABEL, STAGES, TARGET_HOURS, stageLabel, type Tier } from '../data/derive';
+import type { Condition, Stage, TimelineEvent, Cooler, Issue } from '../data/types';
+import { CONDITION_LABEL, STAGES, TARGET_HOURS, stageLabel, diagnosisOf, DIAGNOSIS_LABEL, type Tier } from '../data/derive';
 import { fmtDateTime, fmtDuration } from '../data/time';
 
 type Tone = 'success' | 'warning' | 'critical' | 'neutral' | 'info' | 'primary';
+
+/** Cause of a cooling issue, kept separate from the symptom. Renders nothing for non-cooling issues. */
+export function DiagnosisBadge({ issue, withDetail }: { issue: Issue; withDetail?: boolean }) {
+  const d = diagnosisOf(issue);
+  if (!d) return null;
+  const tone: Tone = d.status === 'confirmed' ? 'critical' : d.status === 'suspected' ? 'warning' : 'neutral';
+  return (
+    <div className="diag">
+      <Badge tone={tone} icon={<Stethoscope size={12} aria-hidden />}>{DIAGNOSIS_LABEL[d.status]}</Badge>
+      {withDetail && (
+        <div className="diag__detail">
+          {d.detail}
+          {d.source && <div className="diag__meta">{d.source}{d.at ? <> · <time dateTime={d.at}>{fmtDateTime(d.at)}</time></> : null}</div>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Small "i" button that reveals a secondary explanation on hover, focus or tap. */
+export function InfoTip({ label, children, align = 'left' }: { label: string; children: ReactNode; align?: 'left' | 'right' }) {
+  const [hover, setHover] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const open = hover || pinned;
+  const setOpen = (v: boolean) => { setPinned(v); if (!v) setHover(false); };
+  const id = useId();
+  const ref = useRef<HTMLSpanElement>(null);
+  const popRef = useRef<HTMLSpanElement>(null);
+  const [shift, setShift] = useState(0);
+  // Keep the popover inside the viewport (e.g. an icon near the right edge on a 360px phone).
+  useLayoutEffect(() => {
+    if (!open || !popRef.current) { setShift(0); return; }
+    const r = popRef.current.getBoundingClientRect();
+    const vw = document.documentElement.clientWidth;
+    const base = r.left - shift;
+    const right = base + r.width;
+    setShift(right > vw - 8 ? vw - 8 - right : base < 8 ? 8 - base : 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) { setPinned(false); setHover(false); } };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setPinned(false); setHover(false); } };
+    document.addEventListener('mousedown', onDoc);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onDoc); document.removeEventListener('keydown', onKey); };
+  }, [open]);
+  return (
+    <span className={`tip ${open ? 'is-open' : ''}`} ref={ref} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
+      <button type="button" className="tip__btn" aria-label={label} aria-expanded={open} aria-describedby={open ? id : undefined} onClick={(e) => { e.stopPropagation(); setOpen(!pinned); }}>
+        <Info size={14} aria-hidden />
+      </button>
+      {open && <span role="tooltip" id={id} ref={popRef} className={`tip__pop tip__pop--${align}`} style={shift ? { transform: `translateX(${shift}px)` } : undefined}>{children}</span>}
+    </span>
+  );
+}
+
+/** Collapsible section for supporting detail (history, older evidence). */
+export function Disclosure({ summary, count, children, defaultOpen = false }: { summary: ReactNode; count?: number; children: ReactNode; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
+  const id = useId();
+  return (
+    <div className={`disc ${open ? 'is-open' : ''}`}>
+      <button type="button" className="disc__btn" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}>
+        <ChevronDown size={16} aria-hidden className="disc__chev" />
+        <span>{summary}</span>
+        {count != null && <span className="disc__count">{count}</span>}
+      </button>
+      <div id={id} hidden={!open} className="disc__body">{children}</div>
+    </div>
+  );
+}
 
 export function Badge({ tone = 'neutral', icon, children, title }: { tone?: Tone; icon?: ReactNode; children: ReactNode; title?: string }) {
   return (
@@ -53,7 +125,7 @@ export function TierBadge({ tier, overdue }: { tier: Tier; overdue?: boolean }) 
   if (tier === 'confirmed')
     return (
       <Badge tone="critical" icon={<AlertTriangle size={12} aria-hidden />}>
-        {overdue ? 'Confirmed · overdue' : 'Confirmed issue'}
+        {overdue ? 'Cooling issue · overdue' : 'Cooling issue'}
       </Badge>
     );
   if (tier === 'verify') return <Badge tone="warning" icon={<HelpCircle size={12} aria-hidden />}>Needs verification</Badge>;
@@ -150,13 +222,13 @@ export function Timeline({ events }: { events: TimelineEvent[] }) {
   );
 }
 
-export function Card({ title, actions, children, className = '', subtitle }: { title?: ReactNode; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
+export function Card({ title, actions, children, className = '', subtitle, info }: { title?: ReactNode; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; info?: ReactNode }) {
   return (
     <section className={`card ${className}`}>
       {(title || actions) && (
         <header className="card__head">
           <div>
-            {title && <h2 className="card__title">{title}</h2>}
+            {title && <h2 className="card__title">{title}{info && <InfoTip label={`About ${typeof title === 'string' ? title : 'this section'}`}>{info}</InfoTip>}</h2>}
             {subtitle && <p className="card__sub">{subtitle}</p>}
           </div>
           {actions && <div className="card__actions">{actions}</div>}

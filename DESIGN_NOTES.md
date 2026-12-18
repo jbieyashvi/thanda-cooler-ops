@@ -51,6 +51,6 @@ This note explains how six references shaped the prototype. Each section says **
 ## Cross-cutting principles applied
 - **Don't overstate what we know.** Basic coolers show "No live data · condition unknown", and there is no network-wide "% working" figure.
 - **Separate condition from commerce.** Shelf share never stands in for cooler health.
-- **Confirmed before suspected.** Queue tiers and badges keep the two apart, and power loss is never labelled misuse.
+- **Symptom before cause.** "Too warm" (above 8°C) is a detected cooling issue, not a confirmed fault. The cause is shown separately as not diagnosed, suspected or confirmed, and only an on-site rep finding or a technician report confirms a technical fault. Power loss, no signal and unknown condition are kept apart, and power loss is never labelled misuse.
 - **Prevent duplicates by design.** The UI blocks a duplicate request instead of only warning about it.
 - **Accessible by default.** Semantic HTML, labelled controls, an error summary linked to its fields, focus-trapped dialogs, a visible focus ring, reduced-motion support, and layouts at 1440px and 360px.

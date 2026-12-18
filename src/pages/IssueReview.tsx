@@ -1,10 +1,9 @@
 import { ArrowRight, Radio, MessageSquare, ClipboardCheck, Server, ShieldCheck, Wrench, ArrowLeft } from 'lucide-react';
 import { useStore } from '../state/store';
 import { navigate } from '../state/router';
-import { activeRequestsFor, issueAgeHours, isRepairOverdue, ACTION_LABEL, windowText, TARGET_HOURS, nextUpdateDue, CONDITION_LABEL } from '../data/derive';
+import { activeRequestsFor, issueAgeHours, isRepairOverdue, ACTION_LABEL, windowText, TARGET_HOURS, nextUpdateDue, CONDITION_LABEL, symptomState, CATEGORY_LABEL, diagnosisOf, stageLabel } from '../data/derive';
 import { fmtDateTime, fmtDuration, fmtDate, fmtAgo } from '../data/time';
-import { Card, KV, SlaBar, StageBadge, Timeline, Callout, Badge, ConditionBadge, ShareBar, SimTag, EmptyState } from '../components/ui';
-import { Conf } from './Issues';
+import { Card, KV, SlaBar, StageBadge, Timeline, Callout, Badge, ConditionBadge, ShareBar, SimTag, EmptyState, DiagnosisBadge, Disclosure } from '../components/ui';
 import type { Evidence } from '../data/types';
 
 const EV_ICON: Record<Evidence['kind'], typeof Radio> = { sensor: Radio, complaint: MessageSquare, inspection: ClipboardCheck, system: Server };
@@ -24,6 +23,28 @@ export function IssueReview({ issueId }: { issueId: string }) {
   const awaitingVerification = req?.stage === 'awaiting_verification';
   const owner = req ? `${req.assignee} (${req.team})` : closed ? '—' : 'Service Desk queue — not yet assigned';
   const due = req ? nextUpdateDue(req) : null;
+  const sym = symptomState(issue);
+  const latest = [...issue.evidence].sort((a, b) => b.at.localeCompare(a.at))[0];
+  const diag = diagnosisOf(issue);
+  const nextStep = closed
+    ? { text: 'None — issue closed', sub: issue.followUpVisit ? `Follow-up visit ${fmtDate(issue.followUpVisit)}` : undefined }
+    : awaitingVerification
+      ? { text: 'Verify the cooler is cold, then close', sub: 'Closure needs a rep inspection or sensor reading' }
+      : overdue && req
+        ? { text: `Escalate ${req.id}`, sub: 'Past the 48-hour target with no confirmed visit' }
+        : req
+          ? { text: `Track ${req.id}`, sub: due ? `${due.label} · ${fmtDateTime(due.at)}` : undefined }
+          : { text: 'Choose and assign the next action', sub: 'No work assigned yet' };
+  const primary = closed ? (
+    <a className="btn" href={`#/flows/w4?issue=${issue.id}`}>View closure</a>
+  ) : awaitingVerification ? (
+    <a className="btn btn--primary" href={`#/flows/w4?issue=${issue.id}`}>Verify and close <ArrowRight size={16} aria-hidden /></a>
+  ) : (
+    <>
+      {overdue && req && <a className="btn btn--danger-ghost" href={`#/requests/${req.id}?escalate=1`}>Escalate repair</a>}
+      <button className="btn btn--primary" onClick={() => navigate(`issues/${issue.id}/act`)}>Choose next action <ArrowRight size={16} aria-hidden /></button>
+    </>
+  );
 
   return (
     <div className="page">
@@ -36,15 +57,7 @@ export function IssueReview({ issueId }: { issueId: string }) {
             <button className="link-btn" onClick={() => navigate(`coolers?cooler=${cooler.id}`)}>{cooler.shop}</button> · <span className="mono">{cooler.id}</span> · {cooler.type} cooler · {cooler.area}, {cooler.city} {cooler.simulated && <SimTag />}
           </p>
         </div>
-        <div className="page-head__actions">
-          {closed ? (
-            <a className="btn" href={`#/flows/w4?issue=${issue.id}`}>View closure</a>
-          ) : awaitingVerification ? (
-            <a className="btn btn--primary" href={`#/flows/w4?issue=${issue.id}`}>Verify and close <ArrowRight size={16} aria-hidden /></a>
-          ) : (
-            <button className="btn btn--primary" onClick={() => navigate(`issues/${issue.id}/act`)}>Choose next action <ArrowRight size={16} aria-hidden /></button>
-          )}
-        </div>
+        <div className="page-head__actions">{primary}</div>
       </div>
 
       {overdue && req && (
@@ -55,20 +68,39 @@ export function IssueReview({ issueId }: { issueId: string }) {
       {closed && <Callout tone="success" title={`Closed ${issue.closedAt ? fmtDateTime(issue.closedAt) : ''}`}>{issue.verification ? `Verified by ${issue.verification.source.toLowerCase()} · ${fmtDateTime(issue.verification.at)}` : 'Closed after verification.'}</Callout>}
       {issue.reopenCount > 0 && !closed && <Callout tone="warning">This issue has been reopened {issue.reopenCount} time{issue.reopenCount > 1 ? 's' : ''}. Check whether the previous fix addressed the cause.</Callout>}
 
+      <section className="card issue-summary" aria-label="Issue summary">
+        <div className="summary-grid">
+          <div>
+            <div className="summary__label">What is wrong</div>
+            <Badge tone={sym.tone}>{sym.label}</Badge>
+            <div className="summary__sub">{issue.category !== 'cooling_fault' && <>{CATEGORY_LABEL[issue.category]} · </>}{latest ? <>Latest: {latest.label.toLowerCase()} · {latest.source}, <time dateTime={latest.at}>{fmtDateTime(latest.at)}</time></> : null}</div>
+          </div>
+          <div>
+            <div className="summary__label">Cause</div>
+            {diag ? <DiagnosisBadge issue={issue} withDetail /> : (
+              <div className="summary__value">
+                {issue.category === 'power' ? 'Power lost — reason unknown' : issue.category === 'no_signal' ? 'Not reporting — condition unknown' : issue.category === 'condition_unknown' ? 'Not checked yet' : 'Commercial concern, not a fault'}
+                <div className="summary__sub">{issue.category === 'power' ? 'Could be a supply cut or the shop switching it off. Not treated as a fault or misuse.' : issue.category === 'no_signal' ? 'Could be power, network or sensor. Needs a check.' : issue.category === 'condition_unknown' ? 'Basic cooler: no sensor data until a rep inspects.' : 'Based on shelf share at last visit.'}</div>
+              </div>
+            )}
+          </div>
+          <div>
+            <div className="summary__label">Current owner</div>
+            <div className="summary__value">{req ? req.assignee : closed ? '—' : 'Service Desk queue'}</div>
+            <div className="summary__sub">{req ? `${req.team} · ${stageLabel(req.stage)}${req.scheduleConfirmed ? '' : ' · awaiting schedule'}` : closed ? 'Closed' : 'Not yet assigned'}</div>
+          </div>
+          <div>
+            <div className="summary__label">Next action</div>
+            <div className={`summary__value ${overdue ? 'text-critical' : ''}`}>{nextStep.text}</div>
+            {nextStep.sub && <div className="summary__sub">{nextStep.sub}</div>}
+          </div>
+        </div>
+      </section>
+
       <div className="grid-main">
         <div className="stack">
-          <Card title="Evidence" subtitle="Every item shows where it came from and when. Confirmed and suspected findings are kept separate.">
-            <div className="assess-row">
-              <span className="label-sm">Current assessment</span>
-              <Conf i={issue} />
-              <span className="small muted">
-                {issue.confirmation === 'confirmed'
-                  ? 'Backed by sensor data or a verified report.'
-                  : issue.confirmation === 'suspected'
-                    ? 'Likely cause identified but not verified — do not act on it as fact.'
-                    : 'Reported but not yet checked by anyone from Thanda.'}
-              </span>
-            </div>
+          <Card title="Evidence" info="Each item shows its source and time. A detected symptom (for example, above 8°C) is not proof of its cause: a technical fault is confirmed only by a rep who saw it on site or a technician report.">
+            <p className="small muted assess-note">{sym.help}</p>
             <ol className="evidence">
               {issue.evidence.map((e) => {
                 const Icon = EV_ICON[e.kind];
@@ -89,8 +121,10 @@ export function IssueReview({ issueId }: { issueId: string }) {
             )}
           </Card>
 
-          <Card title="Activity" subtitle="Issue history, newest last.">
-            <Timeline events={issue.events} />
+          <Card className="card--disc">
+            <Disclosure summary="Activity history" count={issue.events.length}>
+              <Timeline events={issue.events} />
+            </Disclosure>
           </Card>
         </div>
 

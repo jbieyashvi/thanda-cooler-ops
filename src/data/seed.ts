@@ -234,6 +234,7 @@ export function seedState(coolers: Cooler[]) {
     complaint: 'Drinks are not cold and the compressor is making a loud noise.',
     status: 'actioned',
     reopenCount: 0,
+    diagnosis: { status: 'suspected', detail: 'Owner reports compressor noise. Not inspected — a technician needs to diagnose the cause.', source: 'Helpline complaint · shop owner', at: guptaReported },
     evidence: [
       { id: 'ev1', kind: 'complaint', label: 'Helpline complaint', value: '“Drinks are not cold, compressor making noise.”', source: 'Helpline · call logged by Service Desk', at: guptaReported },
       { id: 'ev2', kind: 'sensor', label: 'Sensor alert', value: 'Above 8°C for more than 2 hours — marked Too warm', source: 'Smart sensor · automatic', at: hoursAgo(9) },
@@ -242,7 +243,7 @@ export function seedState(coolers: Cooler[]) {
     ],
     events: [
       e(guptaReported, 'Issue reported', 'Helpline', 'Shop owner reported drinks not cold and compressor noise.'),
-      e(addHours(guptaReported, 0.6), 'Under review', 'Service Desk · Rahul Menon', 'Sensor showed intermittent readings above 8°C. Treated as a confirmed cooling fault.'),
+      e(addHours(guptaReported, 0.6), 'Under review', 'Service Desk · Rahul Menon', 'Sensor showed readings above 8°C — cooling issue detected. Cause not diagnosed; technician to inspect.'),
       e(addHours(guptaReported, 1.1), 'Technician request TH-10232 created', 'Service Desk · Rahul Menon', `Assigned to ${TECH_PARTNER}. Requested window 15 Dec, 10:00–13:00.`, 'info'),
       e(hoursAgo(9), 'Sensor alert: Too warm', 'Smart sensor', 'Temperature above 8°C for more than 2 hours.', 'critical'),
     ],
@@ -258,8 +259,8 @@ export function seedState(coolers: Cooler[]) {
     windowSlot: '10:00–13:00',
     scheduleConfirmed: false,
     priority: 'High',
-    reason: 'Confirmed cooling fault: helpline complaint plus sensor readings above 8°C.',
-    notes: 'Compressor noise reported. Smart cooler — sensor will confirm recovery.',
+    reason: 'Cooling issue detected: helpline complaint plus sensor readings above 8°C. Cause not yet diagnosed.',
+    notes: 'Owner reports compressor noise (unverified). Smart cooler — sensor will confirm recovery.',
     shopkeeperPref: 'whatsapp',
     stage: 'assigned',
     createdAt: addHours(guptaReported, 1.1),
@@ -315,7 +316,7 @@ export function seedState(coolers: Cooler[]) {
       { id: 'ev2', kind: 'sensor', label: 'Last temperature', value: '5.2°C before power loss', source: 'Smart sensor', at: hoursAgo(9) },
       { id: 'ev3', kind: 'inspection', label: 'Last rep inspection', value: 'Cooling OK · Thanda share 60%', source: 'Kiran Rao · field app', at: daysAgo(2, 12, 15) },
     ],
-    events: [e(hoursAgo(7), 'Sensor alert: Switched off', 'Smart sensor', 'No power for 2 hours. Cause not known.', 'warning')],
+    events: [e(hoursAgo(7), 'Sensor alert: No power', 'Smart sensor', 'No power for 2 hours. Cause not known.', 'warning')],
   });
 
   // --- Patel Kirana: too warm 6h, no action yet ---
@@ -356,9 +357,10 @@ export function seedState(coolers: Cooler[]) {
       { id: 'ev1', kind: 'complaint', label: 'Helpline complaint', value: '“Door does not close fully, rubber seal is torn.”', source: 'Helpline', at: sgReported },
       { id: 'ev2', kind: 'complaint', label: 'Photo from shopkeeper', value: 'Torn gasket visible on lower edge of door', source: 'WhatsApp reply', at: addHours(sgReported, 0.5) },
     ],
+    diagnosis: { status: 'suspected', detail: 'Shopkeeper photo shows a torn door gasket. Not yet inspected on site — technician to confirm.', source: 'Photo from shopkeeper · WhatsApp', at: addHours(sgReported, 0.5) },
     events: [
       e(sgReported, 'Issue reported', 'Helpline'),
-      e(addHours(sgReported, 0.5), 'Photo received — physical fault confirmed', 'Service Desk · Rahul Menon'),
+      e(addHours(sgReported, 0.5), 'Photo received — door seal damage likely', 'Service Desk · Rahul Menon'),
       e(addHours(sgReported, 0.8), 'Technician request TH-40557 created', 'Service Desk · Rahul Menon', undefined, 'info'),
       e(addHours(sgReported, 5), 'Visit scheduled', TECH_PARTNER, 'Confirmed 17 Dec, 10:00–13:00.', 'success'),
     ],
@@ -374,7 +376,7 @@ export function seedState(coolers: Cooler[]) {
     windowSlot: '10:00–13:00',
     scheduleConfirmed: true,
     priority: 'Medium',
-    reason: 'Physical damage confirmed by photo: door gasket torn.',
+    reason: 'Shopkeeper photo shows a torn door gasket. Technician to confirm and replace.',
     notes: 'Carry replacement gasket (model TB-350).',
     shopkeeperPref: 'whatsapp',
     stage: 'scheduled',
@@ -420,7 +422,7 @@ export function seedState(coolers: Cooler[]) {
       windowSlot: '14:00–17:00',
       scheduleConfirmed: stage !== 'assigned',
       priority: 'High',
-      reason: 'Sensor confirms temperature above 8°C for more than 2 hours.',
+      reason: 'Cooling issue detected: sensor above 8°C for more than 2 hours. Cause not yet diagnosed.',
       notes: '',
       shopkeeperPref: warm.contactPref,
       stage,
@@ -473,9 +475,10 @@ export function seedState(coolers: Cooler[]) {
     if (zone === 'North') {
       const c = z.find((x) => x.type === 'Smart' && x.condition === 'cooling' && x.area === 'Karol Bagh')!;
       const rep = daysAgo(3, 9, 0);
-      const vi = mkIssue(c.id, 'Not cooling — compressor fault', 'cooling_fault', 'confirmed', 'Sensor alert', rep, 'actioned', [
+      const vi = mkIssue(c.id, 'Too warm — not cooling', 'cooling_fault', 'confirmed', 'Sensor alert', rep, 'actioned', [
         { id: 'x1', kind: 'sensor', label: 'Sensor alert', value: '13°C · above 8°C for 4h', source: 'Smart sensor', at: rep },
       ]);
+      vi.diagnosis = { status: 'confirmed', detail: 'Compressor relay failed — found and replaced on site.', source: 'Technician report · CoolServe', at: daysAgo(1, 15, 40) };
       issues.push(vi);
       const rid = `TH-${c.id.slice(3)}`;
       requests.push({
@@ -489,7 +492,7 @@ export function seedState(coolers: Cooler[]) {
         windowSlot: '14:00–17:00',
         scheduleConfirmed: true,
         priority: 'High',
-        reason: 'Sensor confirms temperature above 8°C for more than 2 hours.',
+        reason: 'Cooling issue detected: sensor above 8°C for more than 2 hours. Cause not yet diagnosed.',
         notes: '',
         shopkeeperPref: 'whatsapp',
         stage: 'awaiting_verification',

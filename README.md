@@ -17,16 +17,16 @@ npm run build && npm run preview   # production build
 npm run typecheck
 ```
 
-Demo state is saved in `localStorage` (key `thanda-cooler-ops-demo`). **Reset demo** at the bottom of the sidebar restores the seed data, and starting a walkthrough resets it too.
+Demo state is saved in `localStorage` (key `thanda-cooler-ops-demo-v2`). **Reset demo** at the bottom of the sidebar restores the seed data, and starting a walkthrough resets it too.
 
 ## What's in it
 
 | Area | Route | Notes |
 |---|---|---|
-| Zone overview | `#/overview` | Monitoring coverage (smart vs basic). Metric cards act as queue filters, followed by a mini attention queue and a breakdown by area. |
+| Zone overview | `#/overview` | Four metric cards (cooling issues, overdue, needs verification, no live data) act as queue filters, then monitoring coverage (smart vs basic), the attention queue and a breakdown by area. Secondary explanations sit behind ⓘ tooltips. |
 | Attention queue | `#/coolers` | Saved views, filters and sort; all filter state lives in the URL. Row → cooler drawer. |
 | Cooler drawer | `?cooler=TC-…` | Separates what is known from what needs verification. Shows the temperature chart for smart coolers only and shelf share "at last visit". The next action is never a duplicate. |
-| Issues / issue review | `#/issues`, `#/issues/:id` | Evidence with its source and time, a timeline, and the 48-hour target bar. |
+| Issues / issue review | `#/issues`, `#/issues/:id` | Summary first (what is wrong, cause, current owner, next action), then evidence with its source and time, the 48-hour target bar, and a collapsible activity history. |
 | Choose → assign → review | `#/issues/:id/act` | A recommended action with the reason for it. Routing, validation (error summary plus inline errors), "Awaiting schedule", and a simulated failure where Retry reuses the same reference. |
 | Service request tracking | `#/requests/:id` | Stage stepper, overdue banner, next update due, escalation (same request, priority raised) and partner/rep simulation controls. |
 | Field tasks | `#/field` | Inspections and visits by rep. |
@@ -37,11 +37,11 @@ The top bar switches zone (North / South) and role (Manager / Service desk).
 
 ## Walkthroughs
 
-Open **Guide** (bottom-right) and start one. A dark tracker panel moves forward as you complete each step. It offers Restart, Previous hint and Skip step.
+Open **Guide** (bottom-right) and start one. A dark tracker panel moves forward as you complete each step. It offers Restart, Previous hint and Skip step, and can be minimised to a one-line pill (remembered across reloads). While the cooler drawer is open on wide screens it moves to the left so it never covers the drawer's buttons.
 
 **WT1 — Overdue repair, Gupta Kirana (North, Manager)**
 1. Overview → *View attention queue*.
-2. Open **TC-10232 Gupta Kirana**: smart cooler at 14°C, 11 h above 8°C, confirmed fault, overdue.
+2. Open **TC-10232 Gupta Kirana**: smart cooler at 14°C, 11 h above 8°C: a cooling issue is detected and the repair is overdue. The cause (owner reports compressor noise) is only *suspected* until a technician diagnoses it.
 3. The drawer offers **Review existing repair** because TH-10232 is already open, so it does not offer a new request.
 4. *Choose next action*: "Send technician" is disabled while TH-10232 is active.
 5. *Track repair* → the request is past its 48-hour target and the partner never confirmed a slot.
@@ -60,7 +60,8 @@ Open **Guide** (bottom-right) and start one. A dark tracker panel moves forward 
 
 - **Condition and commercial data are separate.** Cooling condition comes from the sensor or the rep. Thanda shelf share is a commercial signal, always labelled "at last visit" with its date, and never used as evidence that the cooler is cooling.
 - **Unknown stays unknown.** Basic coolers (70%) never show a temperature or a "working" state. The overview reports coverage instead of a "% working" figure, because that figure can't be measured for most of the fleet.
-- **Confirmed vs needs verification.** Queue tiers separate faults confirmed by a sensor or report from suspected or commercial concerns. Loss of power is never treated as misuse, and the recommendation engine and W1 both warn about this.
+- **Symptom vs cause.** A reading above 8°C for 2 h+ (or a rep finding the cooler not cold) marks a *cooling issue* — "Too warm" — but does not confirm a technical fault. Each cooling issue carries a separate diagnosis: *not diagnosed*, *suspected* (complaint, photo, rep's guess) or *technical fault confirmed* (seen on site by a rep, or a technician report). Power loss, no signal and unknown condition stay separate categories; power loss is never treated as a fault or as misuse.
+- **Detected vs needs verification.** Queue tiers rank detected cooling issues above suspected, unknown or commercial concerns.
 - **One request per problem.** An active request blocks a duplicate of the same type. Escalation changes the existing request. Retrying a failed submit reuses an idempotency key.
 - **Honest scheduling.** A visit is "Awaiting schedule" until the partner or rep confirms it. The shopkeeper is told a time only once it is confirmed.
 - **Nothing closes without verification.** That can be a rep inspection that found the cooler cold, or a smart-sensor reading. A shopkeeper's "it's fine" counts as supporting evidence only.

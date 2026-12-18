@@ -6,7 +6,7 @@ import { useRoute, setQuery } from '../state/router';
 import { AREAS, ZONES } from '../data/seed';
 import { CONDITION_LABEL, STALE_VISIT_DAYS, type CoolerView } from '../data/derive';
 import { fmtDate, fmtDateTime, fmtDuration } from '../data/time';
-import { issueAgeHours, issueTargetState } from '../data/derive';
+import { issueAgeHours, issueTargetState, diagnosisOf, DIAGNOSIS_LABEL, symptomState } from '../data/derive';
 import { ConditionBadge, EmptyState, ShareBar, TierBadge, Callout, SimTag } from '../components/ui';
 import type { Condition, ZoneFilter } from '../data/types';
 
@@ -14,14 +14,15 @@ const PAGE = 15;
 
 const ATTENTION: Record<string, string> = {
   needs: 'Needs attention',
-  confirmed: 'Confirmed issues',
+  confirmed: 'Cooling issues',
   overdue: 'Repairs overdue',
   verify: 'Needs verification',
+  unknown: 'No live data',
   all: 'All coolers',
 };
 
 const PRESETS = [
-  { label: 'Confirmed issues', q: { attention: 'confirmed' } },
+  { label: 'Cooling issues', q: { attention: 'confirmed' } },
   { label: 'Repairs overdue', q: { attention: 'overdue' } },
   { label: 'Basic · last visit 14+ days', q: { attention: 'all', type: 'Basic', visit: '14' } },
   { label: 'No signal', q: { attention: 'all', cond: 'no_signal' } },
@@ -60,6 +61,7 @@ export function Coolers() {
       if (attention === 'confirmed' && v.tier !== 'confirmed') return false;
       if (attention === 'overdue' && !v.overdue) return false;
       if (attention === 'verify' && v.tier !== 'verify') return false;
+      if (attention === 'unknown' && !(c.type === 'Basic' || c.condition === 'no_signal' || c.condition === 'switched_off')) return false;
       return true;
     });
     list = [...list].sort((a, b) => (sort === 'visit' ? b.visitDays - a.visitDays : b.score - a.score || b.visitDays - a.visitDays));
@@ -88,7 +90,7 @@ export function Coolers() {
         <div>
           <h1>{attention === 'all' ? 'All coolers' : 'Attention queue'}</h1>
           <p className="page-head__sub">
-            Confirmed issues are ranked above coolers that need verification. Condition and Thanda share are shown separately.
+            Detected cooling issues first, then coolers that need a check. Condition and Thanda share are kept separate.
           </p>
         </div>
       </div>
@@ -231,7 +233,7 @@ function Row({ v }: { v: CoolerView }) {
         {v.issue ? (
           <>
             {(() => { const t = issueTargetState(v.issue, requests); return <span className={t.tone === 'critical' ? 'text-critical' : t.tone === 'warning' ? 'text-warning' : ''} title={t.label}>{fmtDuration(issueAgeHours(v.issue))}</span>; })()}
-            <div className="cell-sub">{v.issue.confirmation === 'confirmed' ? 'Confirmed' : v.issue.confirmation === 'suspected' ? 'Suspected' : 'Unverified'}</div>
+            <div className="cell-sub">{(() => { const d = diagnosisOf(v.issue); return d ? DIAGNOSIS_LABEL[d.status] : symptomState(v.issue).label; })()}</div>
           </>
         ) : (
           <span className="muted">None</span>

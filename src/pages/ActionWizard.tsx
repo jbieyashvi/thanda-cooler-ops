@@ -38,7 +38,7 @@ interface Option {
   when: string;
 }
 const OPTIONS: Option[] = [
-  { type: 'technician', icon: Wrench, title: 'Send technician', what: 'Book a repair visit with CoolServe Technicians.', when: 'Use when a cooling fault is confirmed by sensor data or a rep inspection.' },
+  { type: 'technician', icon: Wrench, title: 'Send technician', what: 'Book a repair visit with CoolServe Technicians.', when: 'Use when a cooling issue is detected by the sensor or a rep. The technician diagnoses the cause on site.' },
   { type: 'inspection', icon: ClipboardCheck, title: 'Request rep inspection', what: 'Ask the route rep to check the cooler and record what they find.', when: 'Use when condition is unknown or the cause is not yet clear.' },
   { type: 'conversation', icon: MessageCircle, title: 'Shopkeeper conversation', what: 'Rep discusses stocking or usage with the owner on the next visit.', when: 'Use for commercial concerns once the cooler is known to be working.' },
   { type: 'manager_review', icon: UserCheck, title: 'Manager review', what: 'Zonal manager decides on relocation or a placement change.', when: 'Use for repeated low sales or a placement that is not working.' },
@@ -46,7 +46,7 @@ const OPTIONS: Option[] = [
 
 function recommend(issue: Issue, c: Cooler): { type: ActionType; because: string } {
   if (issue.category === 'cooling_fault' && issue.confirmation === 'confirmed')
-    return { type: 'technician', because: c.type === 'Smart' ? `Sensor shows ${c.tempC ?? '—'}°C, ${c.hoursAbove8}h above 8°C — a confirmed cooling fault.` : 'A rep inspection confirmed the cooler is not cooling.' };
+    return { type: 'technician', because: (c.type === 'Smart' && c.condition === 'too_warm' ? `Sensor shows ${c.tempC ?? '—'}°C, ${c.hoursAbove8}h above 8°C — a cooling issue is detected.` : 'A rep inspection found the cooler not cooling.') + (issue.diagnosis?.status === 'confirmed' ? ' Cause already diagnosed.' : ' The cause is not diagnosed yet — the technician confirms it on site.') };
   if (issue.category === 'power')
     return { type: 'inspection', because: `No power for ${c.hoursNoPower}h. This could be a local power cut or the cooler being switched off — a rep should check before anything else. It is not treated as misuse.` };
   if (issue.category === 'stocking')

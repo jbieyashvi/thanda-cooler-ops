@@ -89,7 +89,7 @@ function W1() {
           <fieldset className="wf-radios">
             <legend className="sr-only">Assessment</legend>
             {[
-              ['fault', 'Technical fault', 'Cooler is not cooling or not running because of equipment.'],
+              ['fault', 'Technical fault', 'Equipment problem. Confirmed only by a rep who saw it on site or a technician report — a high temperature alone is not enough.'],
               ['misuse', 'Suspected misuse', 'Evidence suggests switched off, overloaded or used for other products. Stays “suspected” until a rep confirms.'],
               ['unknown', 'Unknown — needs a check', 'Not enough evidence. Default for basic coolers and no-signal smart coolers.'],
             ].map(([v, l, d]) => (
@@ -113,7 +113,7 @@ function W1() {
             <button className="btn" disabled={!a.v || needReason} onClick={() => setAssess((x) => ({ ...x, [issue.id]: { ...a, saved: true } }))}>Save assessment</button>
             <button className="btn btn--primary" onClick={() => navigate(`issues/${issue.id}/act`)}>Choose next action</button>
           </div>
-          {a.saved && <p className="small text-success" role="status">Assessment recorded as {a.v === 'misuse' ? '“suspected misuse” (not confirmed)' : a.v === 'fault' ? '“technical fault”' : '“unknown”'} (prototype — local only).</p>}
+          {a.saved && <p className="small text-success" role="status">Assessment recorded as {a.v === 'misuse' ? '“suspected misuse” (not confirmed)' : a.v === 'fault' ? '“technical fault” (pending on-site confirmation unless a rep or technician has seen it)' : '“unknown”'} (prototype — local only).</p>}
           <Note n={2}>Misuse is always “suspected” until verified on site; it is never assigned automatically.</Note>
         </div>
       </div>

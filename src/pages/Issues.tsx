@@ -2,9 +2,9 @@ import { useMemo } from 'react';
 import { Inbox } from 'lucide-react';
 import { useStore } from '../state/store';
 import { useRoute, setQuery, navigate } from '../state/router';
-import { activeRequestsFor, issueAgeHours, isRepairOverdue, issueTargetState, ACTION_LABEL } from '../data/derive';
+import { activeRequestsFor, issueAgeHours, isRepairOverdue, issueTargetState, ACTION_LABEL, symptomState, CATEGORY_LABEL } from '../data/derive';
 import { fmtDateTime, fmtDuration } from '../data/time';
-import { Badge, StageBadge, EmptyState, SimTag } from '../components/ui';
+import { Badge, StageBadge, EmptyState, SimTag, DiagnosisBadge } from '../components/ui';
 import type { Issue } from '../data/types';
 
 const TABS = [
@@ -67,7 +67,7 @@ export function Issues() {
                 <tr>
                   <th scope="col">Issue</th>
                   <th scope="col">Cooler and shop</th>
-                  <th scope="col">Assessment</th>
+                  <th scope="col">Symptom · cause</th>
                   <th scope="col">Source</th>
                   <th scope="col">Age vs 48h</th>
                   <th scope="col">Current work</th>
@@ -87,7 +87,7 @@ export function Issues() {
                         <div className="cell-strong">{cooler.shop}</div>
                         <div className="cell-sub mono-sub">{cooler.id} · {cooler.type} · {cooler.area} {cooler.simulated && <SimTag />}</div>
                       </td>
-                      <td><Conf i={i} /></td>
+                      <td><div className="stack-xs"><Conf i={i} /><DiagnosisBadge issue={i} /></div></td>
                       <td>
                         {i.source}
                         <div className="cell-sub">{fmtDateTime(i.reportedAt)}</div>
@@ -120,14 +120,12 @@ export function Issues() {
   );
 }
 
-export function Conf({ i }: { i: Issue }) {
-  const cat = { cooling_fault: 'Cooling fault', power: 'Power loss', no_signal: 'No signal', condition_unknown: 'Condition unknown', stocking: 'Stocking concern', low_sales: 'Low sales' }[i.category];
+export function Conf({ i, withCategory = true }: { i: Issue; withCategory?: boolean }) {
+  const sym = symptomState(i);
   return (
     <div>
-      <Badge tone={i.confirmation === 'confirmed' ? 'critical' : i.confirmation === 'suspected' ? 'warning' : 'neutral'}>
-        {i.confirmation === 'confirmed' ? 'Confirmed' : i.confirmation === 'suspected' ? 'Suspected' : 'Unverified'}
-      </Badge>
-      <div className="cell-sub">{cat}</div>
+      <Badge tone={sym.tone} title={sym.help}>{sym.label}</Badge>
+      {withCategory && <div className="cell-sub">{CATEGORY_LABEL[i.category]}</div>}
     </div>
   );
 }
