@@ -118,7 +118,7 @@ export function Coolers() {
         <Select label="Status" value={attention} onChange={(v) => setQuery({ attention: v === 'needs' ? null : v, page: null })} options={Object.entries(ATTENTION)} />
         <Select label="Area" value={area} onChange={(v) => setQuery({ area: v || null, page: null })} options={[['', 'All areas'], ...areas.map((a) => [a.area, a.area] as [string, string])]} />
         <Select label="Cooler type" value={type} onChange={(v) => setQuery({ type: v || null, page: null })} options={[['', 'All types'], ['Smart', 'Smart'], ['Basic', 'Basic']]} />
-        <MoreFilters count={moreActive}>
+        <MoreFilters count={moreActive} onReset={() => setQuery({ cond: null, visit: null, page: null })}>
           <Select label="Zone" visibleLabel value={state.zone} onChange={(v) => { dispatch({ type: 'SET_ZONE', zone: v as ZoneFilter }); setQuery({ page: null }); }} options={[['All', 'All zones'], ...ZONES.map((z) => [z, `${z} zone`] as [string, string])]} />
           <Select label="Condition" visibleLabel value={cond} onChange={(v) => setQuery({ cond: v || null, page: null })} options={[['', 'Any condition'], ...Object.entries(CONDITION_LABEL)]} />
           <Select label="Last visit" visibleLabel value={visit} onChange={(v) => setQuery({ visit: v || null, page: null })} options={[['', 'Any last visit'], ['14', 'Visited 14+ days ago'], ['30', 'Visited 30+ days ago']]} />
@@ -235,7 +235,7 @@ function Select({ label, value, onChange, options, visibleLabel }: { label: stri
   );
 }
 
-function MoreFilters({ count, children }: { count: number; children: React.ReactNode }) {
+function MoreFilters({ count, children, onReset }: { count: number; children: React.ReactNode; onReset?: () => void }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -253,8 +253,12 @@ function MoreFilters({ count, children }: { count: number; children: React.React
       </button>
       {open && (
         <div className="more-filters__panel" id="more-filters-panel" role="group" aria-label="More filters">
+          <div className="more-filters__head">More filters</div>
           {children}
-          <button type="button" className="btn btn--sm more-filters__done" onClick={() => setOpen(false)}>Done</button>
+          <div className="more-filters__foot">
+            {onReset && count ? <button type="button" className="link-btn" onClick={onReset}>Reset</button> : <span />}
+            <button type="button" className="btn btn--sm btn--primary" onClick={() => setOpen(false)}>Done</button>
+          </div>
         </div>
       )}
     </div>

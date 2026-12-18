@@ -99,11 +99,10 @@ function Shell() {
               </a>
             );
           })}
-          <div className="nav__group nav__group--sep" aria-hidden>Prototype</div>
+          <div className="nav__group nav__group--sep" aria-hidden>Prototype · wireframes</div>
           <a href="#/flows/w1" className={`nav__item nav__item--muted ${page === 'flows' ? 'nav__item--active' : ''}`}>
             <Layers size={18} aria-hidden />
             <span>Supporting flows</span>
-            <span className="nav__tag">Wireframes</span>
           </a>
         </nav>
         <div className="sidebar__foot">

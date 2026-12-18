@@ -88,7 +88,7 @@ export function Requests() {
                         <div className="cell-sub">{cooler.id} · {cooler.area}</div>
                       </td>
                       <td data-label="Stage">
-                        <StageBadge stage={r.stage} awaitingSchedule={!r.scheduleConfirmed} />
+                        <StageBadge stage={r.stage} awaitingSchedule={!r.scheduleConfirmed} compact />
                         <div className="cell-sub">{overdue ? <span className="text-critical">Overdue · past 48h</span> : `${r.priority} priority`}</div>
                       </td>
                       <td data-label="Visit">{r.scheduleConfirmed ? <>Confirmed<div className="cell-sub">{visitPlanText(r)}</div></> : <>Awaiting schedule<div className="cell-sub">Requested {windowText(r)}</div></>}</td>

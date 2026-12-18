@@ -98,7 +98,7 @@ export function Issues() {
                     <tr key={i.id} className="row-link" onClick={() => navigate(`issues/${i.id}`)}>
                       <td>
                         <a href={`#/issues/${i.id}`} className="cell-link mono" title={i.title} onClick={(e) => e.stopPropagation()}>{i.id}</a>
-                        <div className="cell-sub">{i.source} · {fmtDateTime(i.reportedAt)}</div>
+                        <div className="cell-sub" title={`Reported ${fmtDateTime(i.reportedAt)}`}>{i.source}</div>
                       </td>
                       <td>
                         <div className="cell-strong">{cooler.shop}</div>
@@ -116,8 +116,8 @@ export function Issues() {
                       <td data-label="Current work">
                         {req ? (
                           <>
-                            <StageBadge stage={req.stage} awaitingSchedule={!req.scheduleConfirmed} />
-                            <div className="cell-sub">{ACTION_LABEL[req.actionType]} · <span className="mono">{req.id}</span></div>
+                            <StageBadge stage={req.stage} awaitingSchedule={!req.scheduleConfirmed} compact />
+                            <div className="cell-sub">{req.stage === 'assigned' && !req.scheduleConfirmed ? <span className="text-warning">Awaiting schedule</span> : ACTION_LABEL[req.actionType]} · <span className="mono">{req.id}</span></div>
                           </>
                         ) : i.status === 'closed' ? (
                           <Badge tone="success">Closed</Badge>

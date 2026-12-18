@@ -141,11 +141,11 @@ const stageTone: Record<Stage, Tone> = {
   awaiting_verification: 'warning',
   closed: 'success',
 };
-export function StageBadge({ stage, awaitingSchedule }: { stage: Stage; awaitingSchedule?: boolean }) {
+export function StageBadge({ stage, awaitingSchedule, compact }: { stage: Stage; awaitingSchedule?: boolean; compact?: boolean }) {
   return (
     <Badge tone={stageTone[stage]}>
       {stageLabel(stage)}
-      {awaitingSchedule && stage === 'assigned' ? ' · awaiting schedule' : ''}
+      {awaitingSchedule && stage === 'assigned' && !compact ? ' · awaiting schedule' : ''}
     </Badge>
   );
 }

@@ -106,12 +106,12 @@ export type TargetState = { tone: 'critical' | 'warning' | 'neutral'; label: str
 export function issueTargetState(issue: Issue, requests: ServiceRequest[]): TargetState {
   const age = issueAgeHours(issue);
   if (issue.status === 'closed') return { tone: 'neutral', label: 'Closed' };
-  if (issue.category === 'stocking' || issue.category === 'low_sales') return { tone: 'neutral', label: 'Commercial · no repair target' };
+  if (issue.category === 'stocking' || issue.category === 'low_sales') return { tone: 'neutral', label: 'No repair target' };
   const active = activeRequestsFor(issue.id, requests);
   const tech = active.find((r) => r.actionType === 'technician');
   if (tech && isRepairOverdue(tech, issue)) return { tone: 'critical', label: 'Repair overdue' };
   if (tech?.stage === 'awaiting_verification') return { tone: 'neutral', label: 'Repair done · verify' };
-  if (age > TARGET_HOURS && !tech) return { tone: 'warning', label: active.length ? '48h passed · checking first' : '48h passed · no repair yet' };
+  if (age > TARGET_HOURS && !tech) return { tone: 'warning', label: active.length ? '48h passed · checking' : '48h passed · no repair' };
   if (age > TARGET_HOURS - 12) return { tone: 'warning', label: `${Math.max(0, Math.round(TARGET_HOURS - age))}h to target` };
   return { tone: 'neutral', label: 'Within target' };
 }

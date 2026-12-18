@@ -1422,3 +1422,38 @@ h3 { font-size: 14px; }
   .table-card .table--clean .badge { line-height: 16px; }
   .table-card .table--clean .tier-text { margin-top: 1px; line-height: 18px; }
 }
+
+/* ── Polish pass: breathing room, popover fields, IDs ── */
+/* More filters popover: plain stacked fields, not inline toolbar pills */
+.more-filters__panel { gap: 14px; padding: 16px; width: 280px; }
+.more-filters__panel .select.select--labelled { flex-direction: column; align-items: stretch; gap: 6px; height: auto; padding: 0; border: 0; background: none; box-shadow: none; }
+.more-filters__panel .select.select--labelled:focus-within { box-shadow: none; }
+.more-filters__panel .select--labelled .select__label { font-size: 12px; font-weight: 500; color: var(--text-2); text-align: left; }
+.more-filters__panel .select--labelled .select__label::after { content: none; }
+.filters .more-filters__panel .select--labelled select { width: 100%; height: 36px; min-height: 36px; padding: 0 32px 0 10px; border: 1px solid var(--border); border-radius: var(--r); background-color: var(--surface); font-weight: 400; }
+.filters .more-filters__panel .select--labelled select:hover { border-color: var(--border-strong); }
+.filters .more-filters__panel .select--labelled select:focus { border-color: var(--primary); box-shadow: var(--focus) !important; }
+.more-filters__head { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 600; color: var(--text); }
+.more-filters__foot { display: flex; justify-content: space-between; align-items: center; padding-top: 12px; border-top: 1px solid var(--border); }
+
+/* IDs: tabular sans instead of wide monospace */
+.mono, .mono-sub { font-family: inherit; font-variant-numeric: tabular-nums; letter-spacing: 0; font-size: inherit; }
+.cell-link.mono { font-weight: 500; }
+
+/* Sidebar */
+.nav__item { white-space: nowrap; }
+
+@media (min-width: 721px) {
+  .table-card .table--clean td { padding: 10px 12px; }
+  .table-card .table--clean th { padding-left: 12px; padding-right: 12px; }
+  .table-card .table--clean td:first-child, .table-card .table--clean th:first-child { padding-left: 20px; }
+  .table-card .table--clean td:last-child, .table-card .table--clean th:last-child { padding-right: 20px; }
+  .table-card .table--clean td .cell-sub { margin-top: 3px; }
+  .table-card .table--clean tbody tr { transition: background-color .12s; }
+  .table--issues .col-id { width: 12%; } .table--issues .col-shop { width: 21%; } .table--issues .col-sym { width: 19%; } .table--issues .col-age { width: 14%; } .table--issues .col-work { width: 18%; } .table--issues .col-owner { width: 16%; }
+  .table-toolbar, .pager { padding-left: 20px; padding-right: 20px; }
+}
+.mono, .mono-sub { font-variant-numeric: normal; }
+@media (min-width: 721px) {
+  .table--issues .col-id { width: 13%; } .table--issues .col-shop { width: 21%; } .table--issues .col-sym { width: 18%; } .table--issues .col-age { width: 13%; } .table--issues .col-work { width: 18%; } .table--issues .col-owner { width: 17%; }
+}
