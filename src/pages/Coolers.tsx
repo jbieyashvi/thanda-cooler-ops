@@ -121,12 +121,12 @@ export function Coolers() {
             }}
           />
         </label>
-        <Select label="Zone" value={state.zone} onChange={(v) => dispatch({ type: 'SET_ZONE', zone: v as ZoneFilter })} options={[['All', 'All zones'], ...ZONES.map((z) => [z, z] as [string, string])]} />
+        <Select label="Zone" value={state.zone} onChange={(v) => dispatch({ type: 'SET_ZONE', zone: v as ZoneFilter })} options={[['All', 'All zones'], ...ZONES.map((z) => [z, `${z} zone`] as [string, string])]} />
         <Select label="Area" value={area} onChange={(v) => setQuery({ area: v || null, page: null })} options={[['', 'All areas'], ...areas.map((a) => [a.area, a.area] as [string, string])]} />
         <Select label="Cooler type" value={type} onChange={(v) => setQuery({ type: v || null, page: null })} options={[['', 'All types'], ['Smart', 'Smart'], ['Basic', 'Basic']]} />
         <Select label="Status" value={attention} onChange={(v) => setQuery({ attention: v === 'needs' ? null : v, page: null })} options={Object.entries(ATTENTION)} />
         <Select label="Condition" value={cond} onChange={(v) => setQuery({ cond: v || null, page: null })} options={[['', 'Any condition'], ...Object.entries(CONDITION_LABEL)]} />
-        <Select label="Last visit" value={visit} onChange={(v) => setQuery({ visit: v || null, page: null })} options={[['', 'Any time'], ['14', '14+ days ago'], ['30', '30+ days ago']]} />
+        <Select label="Last visit" value={visit} onChange={(v) => setQuery({ visit: v || null, page: null })} options={[['', 'Any last visit'], ['14', 'Visited 14+ days ago'], ['30', 'Visited 30+ days ago']]} />
       </div>
 
       <div className="resultbar">
@@ -247,7 +247,7 @@ function Row({ v }: { v: CoolerView }) {
 function Select({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: [string, string][] }) {
   return (
     <label className="select">
-      <span className="select__label">{label}</span>
+      <span className="select__label sr-only">{label}</span>
       <select value={value} onChange={(e) => onChange(e.target.value)}>
         {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
       </select>

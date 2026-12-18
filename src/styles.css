@@ -1200,3 +1200,74 @@ h3 { font-size: 14px; }
 }
 .table--queue td, .table--queue th { padding-left: 10px; padding-right: 10px; }
 @media (max-width: 720px) { .table--queue td { padding: 0; } }
+
+/* =========================================================
+   Inspiration pass — compact SaaS tables, segmented tabs,
+   inline filter toolbar, metric footer strip, sectioned nav
+   ========================================================= */
+/* Sidebar groups */
+.nav__group { font-size: 11px; font-weight: 500; color: var(--text-3); letter-spacing: .04em; text-transform: uppercase; padding: 4px 10px 6px; }
+.nav__group--sep { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
+.nav__item--active { background: var(--neutral-soft); color: var(--text); font-weight: 600; }
+
+/* Segmented tabs (Issues, flows, etc.) */
+.tabs { display: inline-flex; align-self: flex-start; max-width: 100%; gap: 2px; padding: 3px; background: var(--neutral-soft); border: 1px solid var(--border); border-bottom: 1px solid var(--border); border-radius: var(--r-lg); }
+.tab { padding: 5px 12px; min-height: 30px; border: 0; border-radius: var(--r-sm); margin: 0; font-size: 13px; font-weight: 500; color: var(--text-2); }
+.tab:hover { color: var(--text); }
+.tab.is-on { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(15,23,41,.08), 0 0 0 1px var(--border); border-bottom-color: transparent; }
+
+/* Saved views as a segmented group */
+.presets { gap: 6px; }
+.presets__label { font-weight: 500; color: var(--text-3); }
+.chip-btn { border-radius: var(--r); min-height: 30px; padding: 4px 11px; font-size: 13px; color: var(--text-2); background: var(--surface); }
+.chip-btn:hover { border-color: var(--border-strong); color: var(--text); }
+.chip-btn.is-on { background: var(--ink); border-color: var(--ink); color: #fff; }
+
+/* Filter toolbar: one compact row, label sits inside each control */
+.filters { background: none; border: 0; padding: 0; gap: 8px; align-items: center; }
+.search { flex: 1 1 240px; max-width: 340px; min-height: 34px; border-radius: var(--r); background: var(--surface); }
+.select { flex-direction: row; align-items: center; gap: 0; height: 34px; padding-left: 10px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); transition: border-color .12s; }
+.select:hover { border-color: var(--border-strong); }
+.select:focus-within { border-color: var(--primary); box-shadow: var(--focus); }
+.select__label { font-size: 13px; font-weight: 400; color: var(--text-3); white-space: nowrap; }
+.select__label::after { content: ':'; }
+.filters .select select { border: 0; background-color: transparent; box-shadow: none !important; height: 32px; min-height: 32px; padding: 0 28px 0 6px; font-size: 13px; font-weight: 500; color: var(--text); }
+.resultbar__sort select { height: 32px; padding-top: 0; padding-bottom: 0; font-size: 13px; }
+
+/* Tables: compact, single visual rhythm */
+.table { font-size: 13px; }
+.table th { font-size: 12px; font-weight: 500; letter-spacing: 0; color: var(--text-2); background: var(--surface-2); padding-top: 10px; padding-bottom: 10px; }
+.table td { padding-top: 11px; padding-bottom: 11px; }
+.table .cell-sub { font-size: 12px; color: var(--text-2); margin-top: 2px; }
+.table .cell-strong { font-weight: 500; }
+.table tbody tr:last-child td { border-bottom: 0; }
+
+/* Metric cards: value up top, context in a footer strip */
+.metric { padding: 0; gap: 0; overflow: hidden; text-align: left; }
+.metric__label { padding: 14px 16px 0; }
+.metric__value { padding: 4px 16px 14px; margin-top: 0; font-size: 26px; }
+.metric__hint { margin-top: auto; padding: 8px 16px; background: var(--surface-2); border-top: 1px solid var(--border); color: var(--text-2); }
+.metric__arrow { margin-right: 0; }
+
+/* Pager */
+.pager { background: var(--surface); }
+
+@media (max-width: 720px) {
+  .tabs { display: flex; overflow-x: auto; }
+  .filters { gap: 6px; }
+  .search { max-width: none; flex-basis: 100%; }
+  .select { flex: 1 1 calc(50% - 3px); min-width: 0; }
+  .filters .select select { flex: 1; min-width: 0; }
+  .metric { padding: 0; }
+  .metric__label { padding: 12px 12px 0; }
+  .metric__value { padding: 2px 12px 10px; font-size: 22px; }
+  .metric__hint { padding: 7px 12px; }
+  .table-card .table td { padding: 0; }
+}
+/* Toolbar fits one row: labels stay for screen readers, options are self-describing */
+.filters .select { padding-left: 0; }
+.filters .select select { padding-left: 10px; }
+.search { flex: 1 1 220px; max-width: none; }
+.metric { align-items: stretch; }
+.metric__hint { align-self: stretch; }
+.table .mono-sub { font-family: inherit; letter-spacing: 0; }

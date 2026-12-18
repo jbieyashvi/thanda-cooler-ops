@@ -80,6 +80,7 @@ function Shell() {
           <button className="icon-btn sidebar__close" onClick={() => setNavOpen(false)} aria-label="Close menu"><X size={18} /></button>
         </div>
         <nav className="nav">
+          <div className="nav__group" aria-hidden>Operations</div>
           {NAV.map((n) => {
             const Icon = n.icon;
             const active = page === n.key;
@@ -97,7 +98,7 @@ function Shell() {
               </a>
             );
           })}
-          <div className="nav__sep" role="separator" />
+          <div className="nav__group nav__group--sep" aria-hidden>Prototype</div>
           <a href="#/flows/w1" className={`nav__item nav__item--muted ${page === 'flows' ? 'nav__item--active' : ''}`}>
             <Layers size={18} aria-hidden />
             <span>Supporting flows</span>
