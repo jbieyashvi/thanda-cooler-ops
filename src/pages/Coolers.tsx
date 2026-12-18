@@ -81,7 +81,7 @@ export function Coolers() {
   const areas = (state.zone === 'All' ? ZONES : [state.zone]).flatMap((z) => AREAS[z]);
 
   return (
-    <div className="page">
+    <div className="page page--fill">
       <div className="page-head page-head--compact">
         <div>
           <h1>{attention === 'all' ? 'All coolers' : 'Attention queue'}</h1>

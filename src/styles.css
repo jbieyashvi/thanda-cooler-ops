@@ -1457,3 +1457,17 @@ h3 { font-size: 14px; }
 @media (min-width: 721px) {
   .table--issues .col-id { width: 13%; } .table--issues .col-shop { width: 21%; } .table--issues .col-sym { width: 18%; } .table--issues .col-age { width: 13%; } .table--issues .col-work { width: 18%; } .table--issues .col-owner { width: 17%; }
 }
+
+/* ── List pages fill the viewport: header + filters stay, rows scroll, pager always visible ── */
+@media (min-width: 721px) and (min-height: 640px) {
+  body:has(.page--fill) .main-col { height: 100vh; height: 100dvh; }
+  body:has(.page--fill) .content { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; padding-bottom: 72px; }
+  body:has(.wt:not(.wt--min)) .content:has(.page--fill) { padding-bottom: 260px; }
+  .page--fill { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .page--fill > * { flex-shrink: 0; }
+  .page--fill > .table-card { flex: 0 1 auto; min-height: 260px; display: flex; flex-direction: column; }
+  .page--fill .table-card > .table-toolbar, .page--fill .table-card > .pager { flex-shrink: 0; }
+  .page--fill .table-card > .table-wrap { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+  .page--fill .table-wrap thead th { position: sticky; top: 0; z-index: 2; box-shadow: inset 0 -1px 0 var(--border); }
+  .page--fill .table-card > .empty { flex: 1; }
+}

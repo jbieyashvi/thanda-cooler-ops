@@ -50,7 +50,7 @@ export function Issues() {
   const pg = usePaged(rows, query);
 
   return (
-    <div className="page">
+    <div className="page page--fill">
       <div className="page-head page-head--compact">
         <div>
           <h1>Issues</h1>

@@ -374,6 +374,8 @@ function pageList(cur: number, pages: number): (number | '…')[] {
 }
 
 export function Pagination({ page, size, pages, total, noun, onPage, onSize }: { page: number; size: number; pages: number; total: number; noun: string; onPage: (p: number) => void; onSize: (s: number) => void }) {
+  // New page / size / result set: bring the scrollable rows back to the top.
+  useEffect(() => { document.querySelectorAll<HTMLElement>('.page--fill .table-wrap').forEach((el) => { el.scrollTop = 0; }); }, [page, size, total]);
   if (total <= PAGE_SIZES[0]) return null;
   const from = (page - 1) * size + 1, to = Math.min(page * size, total);
   return (
