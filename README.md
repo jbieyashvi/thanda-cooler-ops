@@ -4,6 +4,10 @@ An interactive, clickable prototype for managing Thanda's network of shop cooler
 
 It runs entirely in the browser: React 18, TypeScript, Vite and Lucide icons. There is no backend. Nothing is sent to anyone.
 
+## Live prototype
+
+Every push to `main` is built and published to GitHub Pages by `.github/workflows/pages.yml` (a relative `base` in `vite.config.ts` plus hash routing make it work from any sub-path). `ci.yml` type-checks and builds every pull request.
+
 ## Run it
 
 ```bash
