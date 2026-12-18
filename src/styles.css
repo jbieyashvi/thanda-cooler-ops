@@ -1542,3 +1542,4 @@ h3 { font-size: 14px; }
   .table--areas th.num { white-space: normal; min-width: 56px; }
   .table--areas th, .table--areas td { padding-left: 10px; padding-right: 10px; }
 }
+.page { width: 100%; min-width: 0; }
