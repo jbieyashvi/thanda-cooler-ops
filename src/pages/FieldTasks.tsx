@@ -44,10 +44,10 @@ export function FieldTasks() {
                   <tr key={r.id} className="row-link" onClick={() => navigate(`requests/${r.id}`)}>
                     <td><a className="cell-link mono" href={`#/requests/${r.id}`} onClick={(e) => e.stopPropagation()}>{r.id}</a><div className="cell-sub">{ACTION_LABEL[r.actionType]}</div></td>
                     <td><div className="cell-strong">{cooler.shop}</div><div className="cell-sub">{cooler.area} · {cooler.type}</div></td>
-                    <td className="small">{r.assignee}</td>
-                    <td className="small">{r.scheduleConfirmed ? visitPlanText(r) : <>Awaiting schedule<div className="cell-sub">requested {windowText(r)}</div></>}</td>
-                    <td><StageBadge stage={r.stage} awaitingSchedule={!r.scheduleConfirmed} /></td>
-                    <td>
+                    <td data-label="Rep" className="small">{r.assignee}</td>
+                    <td data-label="Visit" className="small">{r.scheduleConfirmed ? visitPlanText(r) : <>Awaiting schedule<div className="cell-sub">requested {windowText(r)}</div></>}</td>
+                    <td data-label="Stage"><StageBadge stage={r.stage} awaitingSchedule={!r.scheduleConfirmed} /></td>
+                    <td data-label="Device sync">
                       {!pending ? (
                         r.stage === 'closed' || r.stage === 'awaiting_verification' ? <span className="muted small">—</span> : <span className="muted small">Not started</span>
                       ) : pending.state === 'synced' ? (

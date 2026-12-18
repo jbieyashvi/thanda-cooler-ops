@@ -1172,3 +1172,29 @@ h3 { font-size: 14px; }
 /* Narrow side column: give values more room */
 .grid-main > :last-child .kv__row { grid-template-columns: 104px minmax(0, 1fr); gap: 10px; }
 .msg-list + .btn, .msg-list + * { margin-top: 8px; }
+
+/* ---------- Senior UI pass: density + mobile record cards ---------- */
+/* Desktop: denser, calmer queue rows */
+.table--queue td { padding: 10px 12px; }
+.table .cell-sub .simtag { margin-left: 2px; }
+.simtag { color: var(--text-3); border-color: transparent; background: var(--neutral-soft); font-size: 9.5px; letter-spacing: .05em; }
+.table .badge + .cell-sub, .table .cell-sub { line-height: 1.4; }
+
+@media (max-width: 720px) {
+  /* Each row becomes a labelled record card: identity on top, facts in a 2-up grid */
+  .table-card .table tr { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); column-gap: 12px; row-gap: 10px; padding: 14px 16px; }
+  .table-card .table td, .table--queue td { padding: 0; min-width: 0; }
+  .table-card .table td:nth-child(1), .table-card .table td:nth-child(2), .table-card .table td.next-cell { grid-column: 1 / -1; }
+  .table-card .table td:nth-child(1) { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .table-card .table td:nth-child(1) .cell-sub { margin: 0; }
+  .table-card .table td:nth-child(2) .cell-strong { min-width: 0; font-size: 15px; }
+  .table-card .table td[data-label]::before { font-size: 10.5px; font-weight: 500; color: var(--text-3); margin-bottom: 3px; letter-spacing: .05em; }
+  .table-card .table td.next-cell { padding-top: 10px; border-top: 1px solid var(--border); font-weight: 500; }
+}
+@media (max-width: 720px) {
+  .table-card .table td:first-child { box-shadow: none !important; }
+  .table-card .table td:nth-child(1) { display: block; }
+  .table--queue td:nth-child(1) { display: flex !important; }
+  .table-card .table .badge { white-space: normal; max-width: 100%; }
+  .table-card .table td .mono { word-break: keep-all; }
+}

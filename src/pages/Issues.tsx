@@ -87,15 +87,15 @@ export function Issues() {
                         <div className="cell-strong">{cooler.shop}</div>
                         <div className="cell-sub mono-sub">{cooler.id} · {cooler.type} · {cooler.area} {cooler.simulated && <SimTag />}</div>
                       </td>
-                      <td><div className="stack-xs"><Conf i={i} /><DiagnosisBadge issue={i} /></div></td>
-                      <td>
+                      <td data-label="Symptom · cause"><div className="stack-xs"><Conf i={i} /><DiagnosisBadge issue={i} /></div></td>
+                      <td data-label="Source">
                         {i.source}
                         <div className="cell-sub">{fmtDateTime(i.reportedAt)}</div>
                       </td>
-                      <td>
+                      <td data-label="Age vs 48h">
                         {i.status === 'closed' ? <span className="muted">Closed in {fmtDuration(age)}</span> : (() => { const t = issueTargetState(i, state.requests); return <><span className={t.tone === 'critical' ? 'text-critical strong' : t.tone === 'warning' ? 'text-warning strong' : ''}>{fmtDuration(age)}</span><div className={`cell-sub ${t.tone === 'critical' ? 'text-critical' : t.tone === 'warning' ? 'text-warning' : ''}`}>{t.label}</div></>; })()}
                       </td>
-                      <td>
+                      <td data-label="Current work">
                         {req ? (
                           <>
                             <div className="cell-strong small">{ACTION_LABEL[req.actionType]} · <span className="mono">{req.id}</span></div>
@@ -107,7 +107,7 @@ export function Issues() {
                           <Badge tone="warning">No work assigned</Badge>
                         )}
                       </td>
-                      <td className="small">{req ? req.assignee : i.status === 'closed' ? '—' : 'Service Desk queue'}</td>
+                      <td data-label="Owner" className="small">{req ? req.assignee : i.status === 'closed' ? '—' : 'Service Desk queue'}</td>
                     </tr>
                   );
                 })}

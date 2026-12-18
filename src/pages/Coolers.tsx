@@ -221,15 +221,15 @@ function Row({ v }: { v: CoolerView }) {
         <div className="cell-strong">{c.shop}</div>
         <div className="cell-sub nowrap">{c.city}{c.simulated ? <> <SimTag /></> : ''}</div>
       </td>
-      <td>{c.area}</td>
-      <td>{c.type}</td>
-      <td><ConditionBadge c={c} withSub /></td>
-      <td>
+      <td data-label="Area">{c.area}</td>
+      <td data-label="Type">{c.type}</td>
+      <td data-label="Condition"><ConditionBadge c={c} withSub /></td>
+      <td data-label="Evidence">
         <span className={`nowrap ${v.freshness.stale ? 'stale' : ''}`}>{v.freshness.text}</span>
         <div className="cell-sub">{c.type === 'Basic' ? `Last rep visit ${fmtDate(c.lastVisit)}` : c.lastSignal ? `Last reading ${fmtDateTime(c.lastSignal)}` : ''}</div>
       </td>
-      <td><ShareBar value={c.share} caption={`at visit ${fmtDate(c.lastVisit)}`} /></td>
-      <td>
+      <td data-label="Thanda share"><ShareBar value={c.share} caption={`at visit ${fmtDate(c.lastVisit)}`} /></td>
+      <td data-label="Open issue">
         {v.issue ? (
           <>
             {(() => { const t = issueTargetState(v.issue, requests); return <span className={t.tone === 'critical' ? 'text-critical' : t.tone === 'warning' ? 'text-warning' : ''} title={t.label}>{fmtDuration(issueAgeHours(v.issue))}</span>; })()}
@@ -239,7 +239,7 @@ function Row({ v }: { v: CoolerView }) {
           <span className="muted">None</span>
         )}
       </td>
-      <td className="next-cell">{v.nextAction}{v.visitDays >= STALE_VISIT_DAYS && c.type === 'Basic' && !v.issue ? <div className="cell-sub">Not visited {v.visitDays} days</div> : null}</td>
+      <td data-label="Next action" className="next-cell">{v.nextAction}{v.visitDays >= STALE_VISIT_DAYS && c.type === 'Basic' && !v.issue ? <div className="cell-sub">Not visited {v.visitDays} days</div> : null}</td>
     </tr>
   );
 }

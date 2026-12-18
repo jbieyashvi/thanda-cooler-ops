@@ -70,14 +70,14 @@ export function Requests() {
                         <div className="cell-strong">{cooler.shop}</div>
                         <div className="cell-sub mono-sub">{cooler.id} · {cooler.area}</div>
                       </td>
-                      <td>
+                      <td data-label="Stage">
                         <StageBadge stage={r.stage} awaitingSchedule={!r.scheduleConfirmed} />
                         {overdue && <div><Badge tone="critical">Overdue</Badge></div>}
                       </td>
-                      <td className="small">{r.scheduleConfirmed ? <>Confirmed<div className="cell-sub">{visitPlanText(r)}</div></> : <>Awaiting schedule<div className="cell-sub">requested {windowText(r)}</div></>}</td>
-                      <td className={overdue ? 'text-critical strong' : ''}>{r.stage === 'closed' ? <span className="muted">Closed</span> : fmtDuration(issueAgeHours(issue))}</td>
-                      <td className="small">{due ? <>{fmtDateTime(due.at)}<div className="cell-sub">{due.label}</div></> : '—'}</td>
-                      <td className="small">{r.team}<div className="cell-sub">{r.assignee}</div></td>
+                      <td data-label="Visit" className="small">{r.scheduleConfirmed ? <>Confirmed<div className="cell-sub">{visitPlanText(r)}</div></> : <>Awaiting schedule<div className="cell-sub">requested {windowText(r)}</div></>}</td>
+                      <td data-label="Age vs 48h" className={overdue ? 'text-critical strong' : ''}>{r.stage === 'closed' ? <span className="muted">Closed</span> : fmtDuration(issueAgeHours(issue))}</td>
+                      <td data-label="Next update due" className="small">{due ? <>{fmtDateTime(due.at)}<div className="cell-sub">{due.label}</div></> : '—'}</td>
+                      <td data-label="Team" className="small">{r.team}<div className="cell-sub">{r.assignee}</div></td>
                     </tr>
                   );
                 })}
