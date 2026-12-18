@@ -1461,7 +1461,7 @@ h3 { font-size: 14px; }
 /* ── List pages fill the viewport: header + filters stay, rows scroll, pager always visible ── */
 @media (min-width: 721px) and (min-height: 640px) {
   body:has(.page--fill) .main-col { height: 100vh; height: 100dvh; }
-  body:has(.page--fill) .content { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; padding-bottom: 72px; }
+  body:has(.page--fill) .content { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; padding-bottom: 20px; }
   body:has(.wt:not(.wt--min)) .content:has(.page--fill) { padding-bottom: 260px; }
   .page--fill { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .page--fill > * { flex-shrink: 0; }
@@ -1470,4 +1470,10 @@ h3 { font-size: 14px; }
   .page--fill .table-card > .table-wrap { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
   .page--fill .table-wrap thead th { position: sticky; top: 0; z-index: 2; box-shadow: inset 0 -1px 0 var(--border); }
   .page--fill .table-card > .empty { flex: 1; }
+}
+@media (min-width: 721px) and (min-height: 640px) {
+  /* With a pager, the card runs to the bottom of the screen so pagination sits at the screen edge. */
+  .page--fill > .table-card:has(.pager) { flex: 1 1 auto; }
+  /* Keep the page buttons clear of the floating Guide button in the bottom-right corner. */
+  body:has(.guide-fab) .page--fill .pager { padding-right: 108px; }
 }
