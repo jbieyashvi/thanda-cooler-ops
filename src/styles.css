@@ -1352,3 +1352,73 @@ h3 { font-size: 14px; }
 @media (max-width: 720px) {
   .mini-queue__row { grid-template-columns: 8px minmax(0, 1fr) 16px; padding: 14px 16px; }
 }
+
+/* ── Dense tables: compact headers, toolbar, ~56px rows, shared pager ── */
+.page:has(.page-head--compact) { gap: 12px; }
+.page-head--compact { padding-bottom: 0; }
+.page-head--compact h1 { font-size: 22px; line-height: 28px; }
+.page-head--compact .page-head__sub { margin-top: 2px; font-size: 13px; }
+.filters--tabs { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.filters--tabs .search { flex: 0 1 320px; }
+
+.more-filters { position: relative; }
+.more-filters__btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.more-filters__btn:hover { border-color: var(--border-strong); }
+.more-filters__btn.is-active { border-color: var(--primary-line); color: var(--primary); }
+.more-filters__count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--primary); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
+.more-filters__panel { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; width: 260px; display: flex; flex-direction: column; gap: 12px; padding: 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: 0 8px 24px rgba(16, 24, 40, .08); }
+.more-filters__panel .select { flex: none; width: 100%; display: flex; flex-direction: column; gap: 4px; }
+.more-filters__panel .select__label { font-size: 12px; font-weight: 500; color: var(--text-2); }
+.more-filters__panel .select select { width: 100%; }
+.more-filters__done { align-self: flex-end; }
+
+.table-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-height: 48px; padding: 8px 16px; border-bottom: 1px solid var(--border); font-size: 13px; color: var(--text-2); }
+.table-toolbar__count { color: var(--text); white-space: nowrap; }
+.table-toolbar .chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.table-toolbar .resultbar__sort { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+
+.pager { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 10px 16px; border-top: 1px solid var(--border); background: var(--surface); font-size: 13px; color: var(--text-2); }
+.pager__count { font-variant-numeric: tabular-nums; }
+.pager__size { display: inline-flex; align-items: center; gap: 8px; }
+.pager__size select { height: 30px; padding: 0 26px 0 8px; border: 1px solid var(--border); border-radius: var(--r); background-color: var(--surface); font: inherit; color: var(--text); }
+.pager__btns { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+.pager__btn { min-width: 32px; height: 32px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: var(--r); background: none; color: var(--text-2); font: inherit; font-variant-numeric: tabular-nums; cursor: pointer; }
+.pager__btn:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+.pager__btn.is-on { border-color: var(--border); background: var(--surface); color: var(--text); font-weight: 600; }
+.pager__btn:disabled { opacity: .4; cursor: not-allowed; }
+.pager__gap { padding: 0 4px; color: var(--text-3); }
+
+.diag-text { display: flex; align-items: center; gap: 4px; }
+.diag-text--confirmed { color: var(--critical); }
+.diag-text--suspected { color: #a15c07; }
+
+@media (min-width: 721px) {
+  .table-card .table--clean td { padding-top: 9px; padding-bottom: 9px; }
+  .table-card .table--clean td .cell-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .table-card .table--clean td .cell-strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .table-card .table--clean .badge { white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; display: inline-block; vertical-align: top; min-height: 0; line-height: 18px; padding-top: 1px; padding-bottom: 1px; }
+  .table-card .table--clean .badge svg { vertical-align: -2px; margin-right: 4px; }
+  .table-card .table--clean .tier-text { margin-top: 2px; display: flex; }
+  .table-card .table--clean .issue-line { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
+  .table-card .table--clean .issue-line__diag { overflow: hidden; text-overflow: ellipsis; }
+  .table-card .table--clean td > .cell-sub:first-child { margin-top: 0; }
+  .table--coolers .col-id { width: 13%; } .table--coolers .col-shop { width: 24%; } .table--coolers .col-cond { width: 19%; } .table--coolers .col-ev { width: 19%; } .table--coolers .col-issue { width: 25%; }
+  .table--issues .col-id { width: 14%; } .table--issues .col-shop { width: 21%; } .table--issues .col-sym { width: 19%; } .table--issues .col-age { width: 12%; } .table--issues .col-work { width: 18%; } .table--issues .col-owner { width: 16%; }
+  .table--requests .col-id { width: 15%; } .table--requests .col-shop { width: 19%; } .table--requests .col-stage { width: 19%; } .table--requests .col-visit { width: 18%; } .table--requests .col-due { width: 14%; } .table--requests .col-team { width: 15%; }
+}
+@media (max-width: 720px) {
+  .table-toolbar .resultbar__sort { margin-left: 0; width: 100%; }
+  .table-toolbar .resultbar__sort select { flex: 1; }
+  .filters--tabs .search { flex: 1 1 100%; }
+  .more-filters { flex: 1 1 calc(50% - 3px); }
+  .more-filters__btn { width: 100%; justify-content: center; }
+  .more-filters__panel { left: auto; right: 0; width: min(280px, calc(100vw - 32px)); }
+  .pager { gap: 10px; }
+  .pager__btns { margin-left: 0; width: 100%; justify-content: center; }
+}
+@media (min-width: 721px) {
+  .table-card .table--clean td { padding-top: 7px; padding-bottom: 7px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .table-card .table--clean td .cell-sub { margin-top: 1px; line-height: 18px; }
+  .table-card .table--clean .badge { line-height: 16px; }
+  .table-card .table--clean .tier-text { margin-top: 1px; line-height: 18px; }
+}

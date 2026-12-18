@@ -1,10 +1,11 @@
-import { useMemo } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { Inbox } from 'lucide-react';
+import { Search, X, Stethoscope } from 'lucide-react';
 import { useStore } from '../state/store';
 import { useRoute, setQuery, navigate } from '../state/router';
-import { activeRequestsFor, issueAgeHours, isRepairOverdue, issueTargetState, ACTION_LABEL, symptomState, CATEGORY_LABEL } from '../data/derive';
+import { activeRequestsFor, issueAgeHours, isRepairOverdue, issueTargetState, ACTION_LABEL, symptomState, CATEGORY_LABEL, diagnosisOf, DIAGNOSIS_LABEL } from '../data/derive';
 import { fmtDateTime, fmtDuration } from '../data/time';
-import { Badge, StageBadge, EmptyState, SimTag, DiagnosisBadge } from '../components/ui';
+import { Badge, StageBadge, EmptyState, Pagination, usePaged, SimTag } from '../components/ui';
 import type { Issue } from '../data/types';
 
 const TABS = [
@@ -18,6 +19,9 @@ const TABS = [
 export function Issues() {
   const { state } = useStore();
   const { query } = useRoute();
+  const q = query.get('q') ?? '';
+  const [search, setSearch] = useState(q);
+  useEffect(() => setSearch(q), [q]);
   const tab = query.get('tab') ?? 'open';
 
   const rows = useMemo(() => {
@@ -28,6 +32,7 @@ export function Issues() {
         return { i, cooler, req };
       })
       .filter((r) => state.zone === 'All' || r.cooler.zone === state.zone)
+      .filter(({ i, cooler, req }) => !q.trim() || `${i.id} ${cooler.id} ${cooler.shop} ${cooler.area} ${req?.id ?? ''} ${req?.assignee ?? ''}`.toLowerCase().includes(q.trim().toLowerCase()))
       .filter(({ i, req }) => {
         if (tab === 'open') return i.status !== 'closed';
         if (tab === 'unassigned') return i.status !== 'closed' && !req;
@@ -40,26 +45,39 @@ export function Issues() {
         const ob = b.req && isRepairOverdue(b.req, b.i) ? 1 : 0;
         return ob - oa || (a.i.confirmation === 'confirmed' ? -1 : 0) - (b.i.confirmation === 'confirmed' ? -1 : 0) || issueAgeHours(b.i) - issueAgeHours(a.i);
       });
-  }, [state, tab]);
+  }, [state, tab, q]);
+
+  const pg = usePaged(rows, query);
 
   return (
     <div className="page">
-      <div className="page-head">
+      <div className="page-head page-head--compact">
         <div>
           <h1>Issues</h1>
           <p className="page-head__sub">Complaints, sensor alerts and rep reports. Each issue has at most one active request per action type.</p>
         </div>
       </div>
-      <div className="tabs" role="tablist" aria-label="Issue status">
-        {TABS.map(([k, l]) => (
-          <button key={k} role="tab" aria-selected={tab === k} className={`tab ${tab === k ? 'is-on' : ''}`} onClick={() => setQuery({ tab: k === 'open' ? null : k })}>
-            {l}
-          </button>
-        ))}
+      <div className="filters filters--tabs">
+        <div className="tabs" role="tablist" aria-label="Issue status">
+          {TABS.map(([k, l]) => (
+            <button key={k} role="tab" aria-selected={tab === k} className={`tab ${tab === k ? 'is-on' : ''}`} onClick={() => setQuery({ page: null, tab: k === 'open' ? null : k })}>
+              {l}
+            </button>
+          ))}
+        </div>
+        <label className="search">
+          <Search size={16} aria-hidden />
+          <span className="sr-only">Search issues</span>
+          <input type="search" placeholder="Search issue, cooler or shop" value={search} onChange={(e) => { setSearch(e.target.value); setQuery({ q: e.target.value || null, page: null }); }} />
+        </label>
       </div>
       <div className="table-card">
+        <div className="table-toolbar">
+          <span className="table-toolbar__count" aria-live="polite"><strong>{rows.length}</strong> {rows.length === 1 ? 'issue' : 'issues'}<span className="muted"> · {state.zone === 'All' ? 'all zones' : `${state.zone} zone`}</span></span>
+          {q && <div className="chips"><span className="chip">Search: “{q}”<button onClick={() => { setSearch(''); setQuery({ q: null, page: null }); }} aria-label={`Remove search ${q}`}><X size={12} /></button></span></div>}
+        </div>
         {rows.length === 0 ? (
-          <EmptyState icon={<Inbox size={20} />} title="No issues here" body="Nothing matches this view in the selected zone." />
+          <EmptyState icon={<Inbox size={20} />} title={q ? `No issues match “${q}”` : 'No issues here'} body={q ? 'Try a cooler ID, shop name or area, or clear the search.' : 'Nothing matches this view in the selected zone.'} action={q ? <button className="btn" onClick={() => { setSearch(''); setQuery({ q: null, page: null }); }}>Clear search</button> : undefined} />
         ) : (
           <div className="table-wrap">
             <table className="table table--clean table--issues">
@@ -74,7 +92,7 @@ export function Issues() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map(({ i, cooler, req }) => {
+                {pg.rows.map(({ i, cooler, req }) => {
                   const age = issueAgeHours(i);
                   return (
                     <tr key={i.id} className="row-link" onClick={() => navigate(`issues/${i.id}`)}>
@@ -86,7 +104,12 @@ export function Issues() {
                         <div className="cell-strong">{cooler.shop}</div>
                         <div className="cell-sub">{cooler.id} · {cooler.type} · {cooler.area} {cooler.simulated && <SimTag />}</div>
                       </td>
-                      <td data-label="Symptom & cause"><div className="badge-stack"><Conf i={i} withCategory={i.category !== 'cooling_fault'} /><DiagnosisBadge issue={i} /></div></td>
+                      <td data-label="Symptom & cause">
+                        <Conf i={i} withCategory={false} />
+                        {(() => { const d = diagnosisOf(i); return d
+                          ? <div className={`cell-sub diag-text diag-text--${d.status}`}><Stethoscope size={12} aria-hidden />{DIAGNOSIS_LABEL[d.status]}</div>
+                          : i.category !== 'cooling_fault' ? <div className="cell-sub">{CATEGORY_LABEL[i.category]}</div> : null; })()}
+                      </td>
                       <td data-label="Age">
                         {i.status === 'closed' ? <span className="muted">Closed in {fmtDuration(age)}</span> : (() => { const t = issueTargetState(i, state.requests); return <><span className={t.tone === 'critical' ? 'text-critical strong' : t.tone === 'warning' ? 'text-warning strong' : 'strong'}>{fmtDuration(age)}</span><div className={`cell-sub ${t.tone === 'critical' ? 'text-critical' : t.tone === 'warning' ? 'text-warning' : ''}`}>{t.label}</div></>; })()}
                       </td>
@@ -110,6 +133,7 @@ export function Issues() {
             </table>
           </div>
         )}
+        <Pagination {...pg} noun="Issues" onPage={(p) => setQuery({ page: p === 1 ? null : String(p) })} onSize={(n) => setQuery({ size: n === 10 ? null : String(n), page: null })} />
       </div>
     </div>
   );

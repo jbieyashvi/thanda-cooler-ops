@@ -20,7 +20,7 @@ import { SupportingFlows } from './flows/SupportingFlows';
 import { MobileStandalone } from './flows/MobileApp';
 import { GuideModal, WalkthroughTracker } from './components/Guide';
 import { CoolerDrawer } from './components/CoolerDrawer';
-import { Modal } from './components/ui';
+import { Modal, useTruncationTitles } from './components/ui';
 
 const NAV = [
   { key: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -37,6 +37,7 @@ export default function App() {
 }
 
 function Shell() {
+  useTruncationTitles();
   const { state, dispatch, toasts, dismissToast } = useStore();
   const route = useRoute();
   const [guideOpen, setGuideOpen] = useState(false);

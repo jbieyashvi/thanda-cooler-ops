@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  AlertTriangle, CheckCircle2, Circle, CircleDot, Clock, HelpCircle, Power, Snowflake, Thermometer, WifiOff, X, Flame, Info, ChevronDown, Stethoscope,
+  AlertTriangle, CheckCircle2, Circle, CircleDot, Clock, HelpCircle, Power, Snowflake, Thermometer, WifiOff, X, Flame, Info, ChevronDown, Stethoscope, ChevronLeft, ChevronRight,
 } from 'lucide-react';
 import type { Condition, Stage, TimelineEvent, Cooler, Issue } from '../data/types';
 import { CONDITION_LABEL, STAGES, TARGET_HOURS, stageLabel, diagnosisOf, DIAGNOSIS_LABEL, type Tier } from '../data/derive';
@@ -349,4 +349,67 @@ export function Callout({ tone = 'info', title, children, icon }: { tone?: 'info
       </div>
     </div>
   );
+}
+
+/* ── Shared pagination: URL-backed (?page, ?size) so back/forward and links keep position ── */
+export const PAGE_SIZES = [10, 25, 50] as const;
+
+export function usePaged<T>(list: T[], query: URLSearchParams) {
+  const sizeQ = Number(query.get('size'));
+  const size = (PAGE_SIZES as readonly number[]).includes(sizeQ) ? sizeQ : 10;
+  const pages = Math.max(1, Math.ceil(list.length / size));
+  const page = Math.min(Math.max(1, Number(query.get('page')) || 1), pages);
+  return { page, size, pages, total: list.length, rows: list.slice((page - 1) * size, page * size) };
+}
+
+function pageList(cur: number, pages: number): (number | '…')[] {
+  if (pages <= 7) return Array.from({ length: pages }, (_, i) => i + 1);
+  const out: (number | '…')[] = [1];
+  const lo = Math.max(2, cur - 1), hi = Math.min(pages - 1, cur + 1);
+  if (lo > 2) out.push('…');
+  for (let p = lo; p <= hi; p++) out.push(p);
+  if (hi < pages - 1) out.push('…');
+  out.push(pages);
+  return out;
+}
+
+export function Pagination({ page, size, pages, total, noun, onPage, onSize }: { page: number; size: number; pages: number; total: number; noun: string; onPage: (p: number) => void; onSize: (s: number) => void }) {
+  if (total <= PAGE_SIZES[0]) return null;
+  const from = (page - 1) * size + 1, to = Math.min(page * size, total);
+  return (
+    <nav className="pager" aria-label={`${noun} pages`}>
+      <span className="pager__count" aria-live="polite">Showing {from}–{to} of {total}</span>
+      <label className="pager__size">
+        Rows per page
+        <select value={size} onChange={(e) => onSize(Number(e.target.value))}>
+          {PAGE_SIZES.map((s) => <option key={s} value={s}>{s}</option>)}
+        </select>
+      </label>
+      {pages > 1 && (
+        <div className="pager__btns">
+          <button className="pager__btn" disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label="Previous page"><ChevronLeft size={16} aria-hidden /></button>
+          {pageList(page, pages).map((p, i) =>
+            p === '…' ? <span key={`e${i}`} className="pager__gap" aria-hidden>…</span> : (
+              <button key={p} className={`pager__btn ${p === page ? 'is-on' : ''}`} aria-current={p === page ? 'page' : undefined} aria-label={`Page ${p}`} onClick={() => onPage(p)}>{p}</button>
+            ),
+          )}
+          <button className="pager__btn" disabled={page >= pages} onClick={() => onPage(page + 1)} aria-label="Next page"><ChevronRight size={16} aria-hidden /></button>
+        </div>
+      )}
+    </nav>
+  );
+}
+
+/** Truncated table text reveals its full value on hover/focus via a native tooltip. */
+export function useTruncationTitles() {
+  useEffect(() => {
+    const on = (e: Event) => {
+      const el = (e.target as HTMLElement | null)?.closest?.('.table--clean .cell-sub, .table--clean td, .table--clean .badge') as HTMLElement | null;
+      if (!el || el.title) return;
+      if (el.scrollWidth > el.clientWidth + 1) el.title = el.textContent?.trim() ?? '';
+    };
+    document.addEventListener('mouseover', on);
+    document.addEventListener('focusin', on);
+    return () => { document.removeEventListener('mouseover', on); document.removeEventListener('focusin', on); };
+  }, []);
 }

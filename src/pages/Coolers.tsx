@@ -1,5 +1,5 @@
-import { useMemo, useState, useEffect } from 'react';
-import { Search, X, ChevronLeft, ChevronRight, SearchX, Info } from 'lucide-react';
+import { useMemo, useState, useEffect, useRef } from 'react';
+import { Search, X, SearchX, Info, SlidersHorizontal } from 'lucide-react';
 import { useStore } from '../state/store';
 import { useViews } from '../state/selectors';
 import { useRoute, setQuery } from '../state/router';
@@ -7,10 +7,8 @@ import { AREAS, ZONES } from '../data/seed';
 import { CONDITION_LABEL, STALE_VISIT_DAYS, type CoolerView } from '../data/derive';
 import { fmtDate, fmtDateTime, fmtDuration } from '../data/time';
 import { issueAgeHours, issueTargetState, diagnosisOf, DIAGNOSIS_LABEL, symptomState } from '../data/derive';
-import { ConditionBadge, EmptyState, Callout, SimTag } from '../components/ui';
+import { ConditionBadge, EmptyState, Callout, SimTag, Pagination, usePaged } from '../components/ui';
 import type { Condition, ZoneFilter } from '../data/types';
-
-const PAGE = 15;
 
 const ATTENTION: Record<string, string> = {
   needs: 'Needs attention',
@@ -39,7 +37,6 @@ export function Coolers() {
   const attention = query.get('attention') ?? 'needs';
   const visit = query.get('visit') ?? '';
   const sort = query.get('sort') ?? 'priority';
-  const page = Math.max(1, Number(query.get('page') ?? 1));
   const [search, setSearch] = useState(q);
   useEffect(() => setSearch(q), [q]);
 
@@ -68,9 +65,8 @@ export function Coolers() {
     return list;
   }, [views, q, area, type, cond, attention, visit, sort]);
 
-  const pages = Math.max(1, Math.ceil(filtered.length / PAGE));
-  const cur = Math.min(page, pages);
-  const rows = filtered.slice((cur - 1) * PAGE, cur * PAGE);
+  const pg = usePaged(filtered, query);
+  const moreActive = [cond, visit].filter(Boolean).length;
 
   const chips: { key: string; label: string; clear: Record<string, null> }[] = [];
   if (attention !== 'needs') chips.push({ key: 'attention', label: `Status: ${ATTENTION[attention]}`, clear: { attention: null } });
@@ -80,18 +76,16 @@ export function Coolers() {
   if (cond) chips.push({ key: 'cond', label: `Condition: ${CONDITION_LABEL[cond]}`, clear: { cond: null } });
   if (visit) chips.push({ key: 'visit', label: `Last visit ${visit}+ days ago`, clear: { visit: null } });
 
-  const clearAll = () => setQuery({ q: null, area: null, type: null, cond: null, attention: null, visit: null, page: null }, false);
+  const clearAll = () => { setSearch(''); setQuery({ q: null, area: null, type: null, cond: null, attention: null, visit: null, page: null }, false); };
   const basicOnly = type === 'Basic';
   const areas = (state.zone === 'All' ? ZONES : [state.zone]).flatMap((z) => AREAS[z]);
 
   return (
     <div className="page">
-      <div className="page-head">
+      <div className="page-head page-head--compact">
         <div>
           <h1>{attention === 'all' ? 'All coolers' : 'Attention queue'}</h1>
-          <p className="page-head__sub">
-            Detected cooling issues first, then coolers that need a check. Condition and Thanda share are kept separate.
-          </p>
+          <p className="page-head__sub">Detected cooling issues first, then coolers that need a check. Condition and Thanda share are kept separate.</p>
         </div>
       </div>
 
@@ -100,7 +94,7 @@ export function Coolers() {
         {PRESETS.map((p) => {
           const on = Object.entries(p.q).every(([k, v]) => (query.get(k) ?? (k === 'attention' ? 'needs' : '')) === v) && (p.q.type ? true : !type) && (p.q.visit ? true : !visit);
           return (
-            <button key={p.label} className={`chip-btn ${on ? 'is-on' : ''}`} aria-pressed={on} onClick={() => setQuery({ q: null, area: null, type: null, cond: null, visit: null, page: null, ...p.q }, false)}>
+            <button key={p.label} className={`chip-btn ${on ? 'is-on' : ''}`} aria-pressed={on} onClick={() => { setSearch(''); setQuery({ q: null, area: null, type: null, cond: null, visit: null, page: null, ...p.q }, false); }}>
               {p.label}
             </button>
           );
@@ -121,37 +115,14 @@ export function Coolers() {
             }}
           />
         </label>
-        <Select label="Zone" value={state.zone} onChange={(v) => dispatch({ type: 'SET_ZONE', zone: v as ZoneFilter })} options={[['All', 'All zones'], ...ZONES.map((z) => [z, `${z} zone`] as [string, string])]} />
+        <Select label="Status" value={attention} onChange={(v) => setQuery({ attention: v === 'needs' ? null : v, page: null })} options={Object.entries(ATTENTION)} />
         <Select label="Area" value={area} onChange={(v) => setQuery({ area: v || null, page: null })} options={[['', 'All areas'], ...areas.map((a) => [a.area, a.area] as [string, string])]} />
         <Select label="Cooler type" value={type} onChange={(v) => setQuery({ type: v || null, page: null })} options={[['', 'All types'], ['Smart', 'Smart'], ['Basic', 'Basic']]} />
-        <Select label="Status" value={attention} onChange={(v) => setQuery({ attention: v === 'needs' ? null : v, page: null })} options={Object.entries(ATTENTION)} />
-        <Select label="Condition" value={cond} onChange={(v) => setQuery({ cond: v || null, page: null })} options={[['', 'Any condition'], ...Object.entries(CONDITION_LABEL)]} />
-        <Select label="Last visit" value={visit} onChange={(v) => setQuery({ visit: v || null, page: null })} options={[['', 'Any last visit'], ['14', 'Visited 14+ days ago'], ['30', 'Visited 30+ days ago']]} />
-      </div>
-
-      <div className="resultbar">
-        <span className="resultbar__count" aria-live="polite">
-          <strong>{filtered.length}</strong> {filtered.length === 1 ? 'cooler' : 'coolers'}
-          <span className="muted"> · {state.zone === 'All' ? 'all zones' : `${state.zone} zone`} demo dataset</span>
-        </span>
-        {chips.length > 0 && (
-          <div className="chips">
-            {chips.map((c) => (
-              <span className="chip" key={c.key}>
-                {c.label}
-                <button onClick={() => setQuery({ ...c.clear, page: null })} aria-label={`Remove filter ${c.label}`}><X size={12} /></button>
-              </span>
-            ))}
-            <button className="link-btn" onClick={clearAll}>Clear filters</button>
-          </div>
-        )}
-        <label className="field--inline resultbar__sort">
-          Sort by
-          <select value={sort} onChange={(e) => setQuery({ sort: e.target.value === 'priority' ? null : e.target.value })}>
-            <option value="priority">Priority</option>
-            <option value="visit">Last visit (oldest first)</option>
-          </select>
-        </label>
+        <MoreFilters count={moreActive}>
+          <Select label="Zone" visibleLabel value={state.zone} onChange={(v) => { dispatch({ type: 'SET_ZONE', zone: v as ZoneFilter }); setQuery({ page: null }); }} options={[['All', 'All zones'], ...ZONES.map((z) => [z, `${z} zone`] as [string, string])]} />
+          <Select label="Condition" visibleLabel value={cond} onChange={(v) => setQuery({ cond: v || null, page: null })} options={[['', 'Any condition'], ...Object.entries(CONDITION_LABEL)]} />
+          <Select label="Last visit" visibleLabel value={visit} onChange={(v) => setQuery({ visit: v || null, page: null })} options={[['', 'Any last visit'], ['14', 'Visited 14+ days ago'], ['30', 'Visited 30+ days ago']]} />
+        </MoreFilters>
       </div>
 
       {basicOnly && filtered.length > 0 && (
@@ -161,6 +132,30 @@ export function Coolers() {
       )}
 
       <div className="table-card">
+        <div className="table-toolbar">
+          <span className="table-toolbar__count" aria-live="polite">
+            <strong>{filtered.length}</strong> {filtered.length === 1 ? 'cooler' : 'coolers'}
+            <span className="muted"> · {state.zone === 'All' ? 'all zones' : `${state.zone} zone`} demo dataset</span>
+          </span>
+          {chips.length > 0 && (
+            <div className="chips">
+              {chips.map((c) => (
+                <span className="chip" key={c.key}>
+                  {c.label}
+                  <button onClick={() => { if (c.key === 'q') setSearch(''); setQuery({ ...c.clear, page: null }); }} aria-label={`Remove filter ${c.label}`}><X size={12} /></button>
+                </span>
+              ))}
+              <button className="link-btn" onClick={clearAll}>Clear filters</button>
+            </div>
+          )}
+          <label className="field--inline resultbar__sort">
+            Sort by
+            <select value={sort} onChange={(e) => setQuery({ sort: e.target.value === 'priority' ? null : e.target.value, page: null })}>
+              <option value="priority">Priority</option>
+              <option value="visit">Last visit (oldest first)</option>
+            </select>
+          </label>
+        </div>
         {filtered.length === 0 ? (
           <EmptyState
             icon={<SearchX size={20} />}
@@ -181,23 +176,12 @@ export function Coolers() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((v) => <Row key={v.cooler.id} v={v} />)}
+                {pg.rows.map((v) => <Row key={v.cooler.id} v={v} />)}
               </tbody>
             </table>
           </div>
         )}
-        {filtered.length > PAGE && (
-          <div className="pager">
-            <span className="muted">
-              {(cur - 1) * PAGE + 1}–{Math.min(cur * PAGE, filtered.length)} of {filtered.length}
-            </span>
-            <div className="pager__btns">
-              <button className="btn btn--sm" disabled={cur <= 1} onClick={() => setQuery({ page: String(cur - 1) })}><ChevronLeft size={14} aria-hidden /> Previous</button>
-              <span className="pager__page">Page {cur} of {pages}</span>
-              <button className="btn btn--sm" disabled={cur >= pages} onClick={() => setQuery({ page: String(cur + 1) })}>Next <ChevronRight size={14} aria-hidden /></button>
-            </div>
-          </div>
-        )}
+        <Pagination {...pg} noun="Coolers" onPage={(p) => setQuery({ page: p === 1 ? null : String(p) })} onSize={(n) => setQuery({ size: n === 10 ? null : String(n), page: null })} />
       </div>
     </div>
   );
@@ -240,13 +224,39 @@ function Row({ v }: { v: CoolerView }) {
   );
 }
 
-function Select({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: [string, string][] }) {
+function Select({ label, value, onChange, options, visibleLabel }: { label: string; value: string; onChange: (v: string) => void; options: [string, string][]; visibleLabel?: boolean }) {
   return (
-    <label className="select">
-      <span className="select__label sr-only">{label}</span>
+    <label className={`select ${visibleLabel ? 'select--labelled' : ''}`}>
+      <span className={visibleLabel ? 'select__label' : 'select__label sr-only'}>{label}</span>
       <select value={value} onChange={(e) => onChange(e.target.value)}>
         {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
       </select>
     </label>
+  );
+}
+
+function MoreFilters({ count, children }: { count: number; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); ref.current?.querySelector<HTMLButtonElement>('.more-filters__btn')?.focus(); } };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [open]);
+  return (
+    <div className="more-filters" ref={ref}>
+      <button type="button" className={`more-filters__btn ${count ? 'is-active' : ''}`} aria-expanded={open} aria-controls="more-filters-panel" onClick={() => setOpen((o) => !o)}>
+        <SlidersHorizontal size={15} aria-hidden /> More filters{count ? <span className="more-filters__count">{count}</span> : null}
+      </button>
+      {open && (
+        <div className="more-filters__panel" id="more-filters-panel" role="group" aria-label="More filters">
+          {children}
+          <button type="button" className="btn btn--sm more-filters__done" onClick={() => setOpen(false)}>Done</button>
+        </div>
+      )}
+    </div>
   );
 }
