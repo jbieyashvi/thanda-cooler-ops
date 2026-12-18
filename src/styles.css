@@ -1316,3 +1316,39 @@ h3 { font-size: 14px; }
   .table-card .table--clean .badge { white-space: normal; max-width: 100%; height: auto; min-height: 22px; line-height: 16px; padding-top: 2px; padding-bottom: 2px; text-align: left; }
 }
 .table--clean .cell-sub .mono, .table--clean .cell-link { white-space: nowrap; }
+
+/* ── Overview in the clean-table style ── */
+.grid-2--overview { align-items: start; }
+.metrics { gap: 16px; }
+.metric__label { padding: 16px 20px 0; font-size: 13px; font-weight: 500; color: var(--text-2); }
+.metric__value { padding: 6px 20px 16px; line-height: 32px; }
+.metric__hint { padding: 10px 20px; font-size: 12px; line-height: 18px; }
+@media (max-width: 720px) {
+  .metric__label { padding: 12px 12px 0; }
+  .metric__value { padding: 2px 12px 10px; line-height: 28px; }
+  .metric__hint { padding: 7px 12px; }
+}
+.card__title, .card h2 { font-size: 15px; }
+.mini-queue__row { padding: 15px 20px; gap: 6px 16px; grid-template-columns: 8px minmax(0, 1fr) minmax(0, 180px) 16px; transition: background-color .12s ease; }
+.mini-queue__row:hover { background: #f9fafb; }
+.mini-queue__row > .prio-dot { width: 7px; height: 7px; margin-top: 7px; }
+.mini-queue__shop { font-size: 14px; font-weight: 500; line-height: 20px; }
+.mini-queue__meta { font-size: 12px; line-height: 18px; }
+.mini-queue__tier { align-items: center; gap: 10px; margin-top: 2px; }
+.mini-queue__tier .tier-text { margin-top: 0; font-size: 12px; }
+.mini-queue__next { font-size: 14px; color: var(--text); line-height: 20px; }
+.mini-queue__next-label { display: block; font-size: 12px; color: var(--text-3); line-height: 18px; }
+.table--soft { font-size: 14px; }
+.table--soft th { font-size: 12px; font-weight: 500; color: var(--text-2); background: var(--surface-2); padding: 10px 16px; }
+.table--soft td { padding: 15px 16px; line-height: 20px; vertical-align: top; }
+.table--soft td .cell-sub { font-size: 12px; line-height: 18px; margin-top: 2px; color: var(--text-2); }
+.table--soft .cell-link { font-weight: 500; }
+.table--soft tbody tr td { transition: background-color .12s ease; }
+.table--soft tbody tr:hover td { background: #f9fafb; }
+.num-tone { font-weight: 600; font-variant-numeric: tabular-nums; }
+.num-tone--critical { color: var(--critical); }
+.num-tone--warning { color: #a15c07; }
+.table--soft td.num { font-variant-numeric: tabular-nums; }
+@media (max-width: 720px) {
+  .mini-queue__row { grid-template-columns: 8px minmax(0, 1fr) 16px; padding: 14px 16px; }
+}

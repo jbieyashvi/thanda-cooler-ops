@@ -6,7 +6,7 @@ import { NETWORK, ZONES, AREAS } from '../data/seed';
 import { DATA_AS_OF, fmtDateYear, fmtTime } from '../data/time';
 import { VERY_STALE_VISIT_DAYS } from '../data/derive';
 import { navigate } from '../state/router';
-import { Card, ConditionBadge, SimTag, TierBadge, InfoTip } from '../components/ui';
+import { Card, ConditionBadge, SimTag, InfoTip } from '../components/ui';
 import type { Zone } from '../data/types';
 
 const nf = new Intl.NumberFormat('en-IN');
@@ -181,10 +181,13 @@ export function Overview() {
                   <span className={`prio-dot prio-dot--${v.tier}`} aria-hidden />
                   <span className="mini-queue__main">
                     <span className="mini-queue__shop">{v.cooler.shop}</span>
-                    <span className="mini-queue__meta">{v.cooler.id} · {v.cooler.area} · {v.cooler.type}{v.cooler.simulated ? ' · sim' : ''}</span>
+                    <span className="mini-queue__meta">{v.cooler.id} · {v.cooler.type} · {v.cooler.area}{v.cooler.simulated ? ' · simulated' : ''}</span>
                   </span>
-                  <span className="mini-queue__tier"><ConditionBadge c={v.cooler} /><TierBadge tier={v.tier} overdue={v.overdue} /></span>
-                  <span className="mini-queue__next">{v.nextAction}</span>
+                  <span className="mini-queue__tier">
+                    <ConditionBadge c={v.cooler} />
+                    <span className={`tier-text tier-text--${v.tier}`}>{v.tier === 'confirmed' ? (v.overdue ? 'Cooling issue · overdue' : 'Cooling issue') : 'Needs verification'}</span>
+                  </span>
+                  <span className="mini-queue__next"><span className="mini-queue__next-label">Next</span>{v.nextAction}</span>
                   <ChevronRight size={16} aria-hidden className="muted" />
                 </button>
               </li>
@@ -194,7 +197,7 @@ export function Overview() {
 
         <Card title="Area breakdown"   info="Demo records by area. Thanda share is a commercial figure: the average at each cooler's last rep visit, not a measure of cooling." className="card--flush">
           <div className="table-wrap">
-            <table className="table table--compact table--areas">
+            <table className="table table--compact table--areas table--soft">
               <thead>
                 <tr>
                   <th scope="col">Area</th>
@@ -213,9 +216,9 @@ export function Overview() {
                       <div className="cell-sub">{a.city}{state.zone === 'All' ? ` · ${a.zone}` : ''} · {a.smart} smart</div>
                     </td>
                     <td className="num">{a.count}</td>
-                    <td className="num">{a.confirmed ? <span className="num-flag num-flag--critical">{a.confirmed}</span> : <span className="muted">0</span>}</td>
-                    <td className="num">{a.overdue ? <span className="num-flag num-flag--critical">{a.overdue}</span> : <span className="muted">0</span>}</td>
-                    <td className="num">{a.verify ? <span className="num-flag num-flag--warning">{a.verify}</span> : <span className="muted">0</span>}</td>
+                    <td className="num">{a.confirmed ? <span className="num-tone num-tone--critical">{a.confirmed}</span> : <span className="muted">0</span>}</td>
+                    <td className="num">{a.overdue ? <span className="num-tone num-tone--critical">{a.overdue}</span> : <span className="muted">0</span>}</td>
+                    <td className="num">{a.verify ? <span className="num-tone num-tone--warning">{a.verify}</span> : <span className="muted">0</span>}</td>
                     <td className="num">{a.avgShare}%</td>
                   </tr>
                 ))}
