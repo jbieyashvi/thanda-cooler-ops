@@ -1,7 +1,7 @@
 import { ClipboardList, Smartphone, CloudOff, RefreshCw, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { useStore } from '../state/store';
 import { navigate } from '../state/router';
-import { ACTION_LABEL, windowText } from '../data/derive';
+import { ACTION_LABEL, windowText, visitPlanText } from '../data/derive';
 import { Badge, StageBadge, EmptyState, Callout } from '../components/ui';
 
 export function FieldTasks() {
@@ -45,7 +45,7 @@ export function FieldTasks() {
                     <td><a className="cell-link mono" href={`#/requests/${r.id}`} onClick={(e) => e.stopPropagation()}>{r.id}</a><div className="cell-sub">{ACTION_LABEL[r.actionType]}</div></td>
                     <td><div className="cell-strong">{cooler.shop}</div><div className="cell-sub">{cooler.area} · {cooler.type}</div></td>
                     <td className="small">{r.assignee}</td>
-                    <td className="small">{r.scheduleConfirmed ? `On route · ${windowText(r)}` : <>Awaiting schedule<div className="cell-sub">requested {windowText(r)}</div></>}</td>
+                    <td className="small">{r.scheduleConfirmed ? visitPlanText(r) : <>Awaiting schedule<div className="cell-sub">requested {windowText(r)}</div></>}</td>
                     <td><StageBadge stage={r.stage} awaitingSchedule={!r.scheduleConfirmed} /></td>
                     <td>
                       {!pending ? (

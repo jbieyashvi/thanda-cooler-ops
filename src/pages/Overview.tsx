@@ -3,7 +3,7 @@ import { ArrowRight, AlertTriangle, Clock, HelpCircle, Radio, WifiOff, CalendarC
 import { useStore } from '../state/store';
 import { useViews } from '../state/selectors';
 import { NETWORK, ZONES, AREAS } from '../data/seed';
-import { DATA_AS_OF, fmtDateYear, fmtTime, daysSince } from '../data/time';
+import { DATA_AS_OF, fmtDateYear, fmtTime } from '../data/time';
 import { VERY_STALE_VISIT_DAYS } from '../data/derive';
 import { navigate } from '../state/router';
 import { Card, ConditionBadge, SimTag, TierBadge, InfoTip } from '../components/ui';
@@ -167,7 +167,7 @@ export function Overview() {
         <p className="coverage__note">No “% working” figure: basic cooler condition is unknown between visits.</p>
       </Card>
 
-      <div className="grid-2">
+      <div className="grid-2 grid-2--overview">
         <Card
           title="Attention queue"
           info="Highest priority first. Detected cooling issues rank above coolers that need a check. A cooling issue shows a problem, not its cause."
@@ -192,9 +192,9 @@ export function Overview() {
           </ul>
         </Card>
 
-        <Card title="Area breakdown" info="Demo records by area. Thanda share is a commercial figure: the average at each cooler's last rep visit, not a measure of cooling." className="card--flush">
+        <Card title="Area breakdown"   info="Demo records by area. Thanda share is a commercial figure: the average at each cooler's last rep visit, not a measure of cooling." className="card--flush">
           <div className="table-wrap">
-            <table className="table table--compact">
+            <table className="table table--compact table--areas">
               <thead>
                 <tr>
                   <th scope="col">Area</th>
@@ -222,7 +222,7 @@ export function Overview() {
               </tbody>
             </table>
           </div>
-          <p className="card__foot-note">Last verified dates vary by cooler — share figures can be up to {Math.max(...views.map((v) => daysSince(v.cooler.lastVisit)))} days old.</p>
+          <p className="card__foot-note">Last verified dates vary by cooler — share figures can be up to {Math.max(...views.map((v) => v.visitDays))} days old.</p>
         </Card>
       </div>
     </div>

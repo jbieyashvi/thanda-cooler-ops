@@ -52,8 +52,23 @@ export function fmtDateTime(iso: string) {
 export function hoursSince(iso: string) {
   return (nowMs() - new Date(iso).getTime()) / 3600_000;
 }
+/** IST calendar date (yyyy-mm-dd) of the shared demo clock. Every "today" comparison uses this. */
+export function todayIso() {
+  return isoDateOnly(nowIso());
+}
+/** Whole IST calendar days from a date to the demo clock (negative = in the future).
+ *  The single day calculation used for every visit age, so all screens agree. */
 export function daysSince(iso: string) {
-  return Math.floor(hoursSince(iso) / 24);
+  const day = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10));
+  return Math.round((day(todayIso()) - day(isoDateOnly(iso))) / 86400_000);
+}
+/** "today" / "yesterday" / "16 days ago" / "in 2 days" — calendar-day wording for visit dates. */
+export function fmtDaysAgo(iso: string) {
+  const d = daysSince(iso);
+  if (d === 0) return 'today';
+  if (d === 1) return 'yesterday';
+  if (d === -1) return 'tomorrow';
+  return d > 0 ? `${d} days ago` : `in ${-d} days`;
 }
 
 /** "52h" / "5d 3h" / "35 min" */
@@ -71,7 +86,8 @@ export function fmtAgo(iso: string) {
   if (h < 1 / 60) return 'just now';
   if (h < 1) return `${Math.round(h * 60)} min ago`;
   if (h < 24) return `${Math.floor(h)}h ago`;
-  const d = Math.floor(h / 24);
+  // Beyond a day, count calendar days with the shared calculation so ages match across screens.
+  const d = Math.max(1, daysSince(iso));
   return d === 1 ? '1 day ago' : `${d} days ago`;
 }
 

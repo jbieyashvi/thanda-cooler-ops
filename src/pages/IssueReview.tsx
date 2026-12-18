@@ -1,7 +1,7 @@
 import { ArrowRight, Radio, MessageSquare, ClipboardCheck, Server, ShieldCheck, Wrench, ArrowLeft } from 'lucide-react';
 import { useStore } from '../state/store';
 import { navigate } from '../state/router';
-import { activeRequestsFor, issueAgeHours, isRepairOverdue, ACTION_LABEL, windowText, TARGET_HOURS, nextUpdateDue, CONDITION_LABEL, symptomState, CATEGORY_LABEL, diagnosisOf, stageLabel } from '../data/derive';
+import { activeRequestsFor, issueAgeHours, isRepairOverdue, ACTION_LABEL, windowText, visitPlanText, TARGET_HOURS, nextUpdateDue, CONDITION_LABEL, symptomState, CATEGORY_LABEL, diagnosisOf, stageLabel } from '../data/derive';
 import { fmtDateTime, fmtDuration, fmtDate, fmtAgo } from '../data/time';
 import { Card, KV, SlaBar, StageBadge, Timeline, Callout, Badge, ConditionBadge, ShareBar, SimTag, EmptyState, DiagnosisBadge, Disclosure } from '../components/ui';
 import type { Evidence } from '../data/types';
@@ -156,7 +156,7 @@ export function IssueReview({ issueId }: { issueId: string }) {
                     items={[
                       ['Team', r.team],
                       ['Assignee', r.assignee],
-                      ['Visit', r.scheduleConfirmed ? `Confirmed · ${windowText(r)}` : <span><Badge tone="warning">Awaiting schedule</Badge> <span className="small muted">requested {windowText(r)}</span></span>],
+                      ['Visit', r.scheduleConfirmed ? visitPlanText(r) : <span><Badge tone="warning">Awaiting schedule</Badge> <span className="small muted">requested {windowText(r)}</span></span>],
                       ['Priority', r.priority + (r.escalations.length ? ` · escalated ${r.escalations.length}×` : '')],
                       ...(due ? [['Next update due', `${due.label} · ${fmtDateTime(due.at)}`] as [string, string]] : []),
                     ]}

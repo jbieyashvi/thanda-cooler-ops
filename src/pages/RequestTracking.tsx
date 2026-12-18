@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, CheckCircle2, AlertTriangle, MessageSquare, Smartphone, ShieldCheck, Clock } from 'lucide-react';
 import { useStore } from '../state/store';
 import { useRoute, setQuery, navigate } from '../state/router';
-import { ACTION_LABEL, issueAgeHours, isRepairOverdue, nextUpdateDue, windowText, TARGET_HOURS, stageLabel } from '../data/derive';
+import { ACTION_LABEL, issueAgeHours, isRepairOverdue, nextUpdateDue, windowText, visitPlanText, TARGET_HOURS, stageLabel } from '../data/derive';
 import { fmtDateTime, fmtDuration, hoursSince } from '../data/time';
 import { MESSAGE_KIND_LABEL } from '../data/messages';
 import { Card, KV, SlaBar, Stepper, Timeline, Callout, Badge, StageBadge, Modal, EmptyState } from '../components/ui';
@@ -86,7 +86,7 @@ export function RequestTracking({ requestId }: { requestId: string }) {
           <div>
             <div className="label-sm">Visit</div>
             <div className="track-val">
-              {req.scheduleConfirmed ? <>Confirmed · {windowText(req)}</> : <><Badge tone="warning">Awaiting schedule</Badge></>}
+              {req.scheduleConfirmed ? visitPlanText(req) : <><Badge tone="warning">Awaiting schedule</Badge></>}
             </div>
             {!req.scheduleConfirmed && <div className="small muted">Requested {windowText(req)} — not booked</div>}
           </div>

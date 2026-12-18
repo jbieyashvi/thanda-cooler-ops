@@ -1,5 +1,5 @@
 import type { Cooler, Issue, ServiceRequest, ActionType, Stage, Condition, IssueCategory, Diagnosis, DiagnosisStatus } from './types';
-import { hoursSince, daysSince, fmtAgo, nowMs, addHours, fmtDate } from './time';
+import { hoursSince, daysSince, fmtAgo, fmtDaysAgo, nowMs, addHours, fmtDate, todayIso } from './time';
 
 export const TARGET_HOURS = 48;
 export const STALE_VISIT_DAYS = 14;
@@ -200,7 +200,7 @@ function nextAction(c: Cooler, issue: Issue | undefined, r: ServiceRequest | und
 function freshness(c: Cooler) {
   if (c.type === 'Basic') {
     const d = daysSince(c.lastVisit);
-    return { text: `Rep visit ${fmtAgo(c.lastVisit)}`, source: 'Rep visit', stale: d > STALE_VISIT_DAYS };
+    return { text: `Rep visit ${fmtDaysAgo(c.lastVisit)}`, source: 'Rep visit', stale: d > STALE_VISIT_DAYS };
   }
   if (c.condition === 'no_signal' && c.lastSignal) {
     return { text: `Last signal ${fmtAgo(c.lastSignal)}`, source: 'Sensor', stale: true };
@@ -260,6 +260,13 @@ export function nextUpdateDue(r: ServiceRequest): { at: string; label: string } 
 function lastEventAt(r: ServiceRequest, title?: string) {
   const evs = title ? r.events.filter((e) => e.title === title) : r.events;
   return evs.length ? evs[evs.length - 1].at : undefined;
+}
+
+/** Confirmed route visit relative to the shared demo date: future → "Scheduled for …", today → "On today's route · slot". */
+export function visitPlanText(r: ServiceRequest, lang: 'en' | 'hi' = 'en') {
+  const when = r.windowDate > todayIso() ? 'future' : r.windowDate === todayIso() ? 'today' : 'past';
+  if (lang === 'hi') return when === 'future' ? `${windowText(r)} के लिए निर्धारित` : when === 'today' ? `आज के रूट पर · ${r.windowSlot}` : `विज़िट तय थी ${windowText(r)}`;
+  return when === 'future' ? `Scheduled for ${windowText(r)}` : when === 'today' ? `On today’s route · ${r.windowSlot}` : `Visit was booked for ${windowText(r)}`;
 }
 
 export function windowText(r: ServiceRequest) {

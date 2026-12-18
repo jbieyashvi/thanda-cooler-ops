@@ -2,8 +2,8 @@ import { MapPin, Phone, Radio, HelpCircle, ClipboardCheck, Wrench, ArrowRight, C
 import { useStore } from '../state/store';
 import { useCooler } from '../state/selectors';
 import { useRoute, setQuery, navigate } from '../state/router';
-import { fmtDate, fmtDateTime, fmtAgo, fmtDuration, daysSince } from '../data/time';
-import { ACTION_LABEL, issueAgeHours, windowText, stageLabel, symptomState } from '../data/derive';
+import { fmtDate, fmtDateTime, fmtAgo, fmtDuration, daysSince, fmtDaysAgo } from '../data/time';
+import { ACTION_LABEL, issueAgeHours, windowText, visitPlanText, stageLabel, symptomState } from '../data/derive';
 import { Drawer, ConditionBadge, TierBadge, ShareBar, KV, Callout, SlaBar, StageBadge, SimTag, Badge, DiagnosisBadge, Disclosure } from './ui';
 import { TempChart } from './TempChart';
 
@@ -50,7 +50,7 @@ export function CoolerDrawer() {
   const known: string[] = [];
   const toVerify: string[] = [];
   if (!smart) {
-    known.push(`Last rep visit ${fmtDate(c.lastVisit)} (${daysSince(c.lastVisit)} days ago)`);
+    known.push(`Last rep visit ${fmtDate(c.lastVisit)} (${fmtDaysAgo(c.lastVisit)})`);
     known.push(`Thanda shelf share ${c.share}% at that visit`);
     if (c.lastInspection) known.push(`Rep found: ${c.lastInspection.finding}`);
     if (issue?.complaint) known.push(`Complaint ${fmtDate(issue.reportedAt)}: “${issue.complaint}”`);
@@ -166,7 +166,7 @@ export function CoolerDrawer() {
         <div className="split">
           <KV
             items={[
-              ['Visited', `${fmtDate(c.lastVisit)} · ${fmtAgo(c.lastVisit)}`],
+              ['Visited', `${fmtDate(c.lastVisit)} · ${fmtDaysAgo(c.lastVisit)}`],
               ['By', c.lastInspection?.by ?? c.rep],
               ['Found', c.lastInspection ? c.lastInspection.finding : 'Cooling OK at visit'],
               ['Sales', `${c.casesMonthly} cases / month`],
@@ -199,7 +199,7 @@ export function CoolerDrawer() {
                   ['Request', <a href={`#/requests/${req.id}`} className="cell-link mono">{req.id}</a>],
                   ['Action', ACTION_LABEL[req.actionType]],
                   ['Stage', <StageBadge stage={req.stage} awaitingSchedule={!req.scheduleConfirmed} />],
-                  ['Visit', req.scheduleConfirmed ? `Confirmed ${windowText(req)}` : `Requested ${windowText(req)} · Awaiting schedule`],
+                  ['Visit', req.scheduleConfirmed ? visitPlanText(req) : `Requested ${windowText(req)} · Awaiting schedule`],
                   ['Responsible team', req.team],
                 ]}
               />

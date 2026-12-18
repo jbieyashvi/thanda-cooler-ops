@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { ArrowLeft, Wifi, WifiOff, Camera, CheckCircle2, CloudOff, RefreshCw, AlertTriangle, MapPin, ChevronRight, Smartphone, Route as RouteIcon } from 'lucide-react';
 import { useStore, type Lang } from '../state/store';
 import { useRoute, setQuery } from '../state/router';
-import { windowText } from '../data/derive';
-import { fmtDate, fmtTime, nowIso } from '../data/time';
+import { visitPlanText } from '../data/derive';
+import { fmtDate, fmtTime, nowIso, todayIso, daysSince, fmtDaysAgo } from '../data/time';
 import type { Inspection, ServiceRequest } from '../data/types';
 
 /** W2 — rep field app (360×800). Offline-first: saves to the device, syncs when a connection returns. */
@@ -100,7 +100,7 @@ export function MobileApp({ embedded = true }: { embedded?: boolean }) {
                         <span className="m-task__main">
                           <span className="m-task__shop">{c.shop}</span>
                           <span className="m-task__meta"><MapPin size={12} aria-hidden /> {c.area} · {r.id}</span>
-                          <span className="m-task__meta">{p ? <SyncPill state={p.state} lang={L} /> : r.scheduleConfirmed ? t.onRoute : t.awaiting}</span>
+                          <span className="m-task__meta">{p ? <SyncPill state={p.state} lang={L} /> : r.scheduleConfirmed ? visitPlanText(r, L) : t.awaiting}</span>
                         </span>
                         <ChevronRight size={18} aria-hidden />
                       </button>
@@ -173,8 +173,8 @@ function TaskScreen({ req, onBack, lang }: { req: ServiceRequest; onBack: () => 
       </div>
       <div className="m-card">
         <div className="m-kv"><span>{t.reason}</span><strong>{req.reason || '—'}</strong></div>
-        <div className="m-kv"><span>{t.lastVisit}</span><strong>{fmtDate(c.lastVisit)} · {c.share}%</strong></div>
-        <div className="m-kv"><span>{lang === 'hi' ? 'विज़िट' : 'Visit'}</span><strong>{req.scheduleConfirmed ? `${t.onRoute} · ${windowText(req)}` : t.awaiting}</strong></div>
+        <div className="m-kv"><span>{t.lastVisit}</span><strong>{fmtDate(c.lastVisit)} ({lang === 'hi' ? `${daysSince(c.lastVisit)} दिन पहले` : fmtDaysAgo(c.lastVisit)}) · {c.share}%</strong></div>
+        <div className="m-kv"><span>{lang === 'hi' ? 'विज़िट' : 'Visit'}</span><strong>{req.scheduleConfirmed ? visitPlanText(req, lang) : t.awaiting}</strong></div>
       </div>
 
       {pending ? (
@@ -194,7 +194,7 @@ function TaskScreen({ req, onBack, lang }: { req: ServiceRequest; onBack: () => 
           )}
         </div>
       ) : !req.scheduleConfirmed ? (
-        <button className="m-btn m-btn--block" onClick={() => dispatch({ type: 'CONFIRM_SCHEDULE', requestId: req.id, by: req.assignee })}><RouteIcon size={16} aria-hidden /> {t.addRoute}</button>
+        <button className="m-btn m-btn--block" onClick={() => dispatch({ type: 'CONFIRM_SCHEDULE', requestId: req.id, by: req.assignee, date: todayIso() })}><RouteIcon size={16} aria-hidden /> {t.addRoute}</button>
       ) : req.stage === 'awaiting_verification' || req.stage === 'closed' ? (
         <p className="m-empty">{t.syncedBody}</p>
       ) : (

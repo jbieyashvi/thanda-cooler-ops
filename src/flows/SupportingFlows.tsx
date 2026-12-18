@@ -3,7 +3,7 @@ import { ShieldCheck, AlertTriangle, MessageSquare, Phone, RotateCcw, CheckCircl
 import { useStore } from '../state/store';
 import { useRoute, setQuery, navigate } from '../state/router';
 import { activeRequestsFor, ACTION_LABEL, issueAgeHours, TARGET_HOURS } from '../data/derive';
-import { fmtDateTime, fmtDuration, fmtAgo, isoDateOnly, addHours, nowIso } from '../data/time';
+import { fmtDateTime, fmtDuration, fmtAgo, isoDateOnly, addHours, nowIso, todayIso } from '../data/time';
 import { messageText, MESSAGE_KIND_LABEL } from '../data/messages';
 import type { Issue, ShopMessage } from '../data/types';
 import { MobileApp } from './MobileApp';
@@ -303,7 +303,7 @@ function W4() {
             <>
               <div className="field">
                 <label htmlFor="w4-follow">Next follow-up visit</label>
-                <input id="w4-follow" type="date" value={follow} min={isoDateOnly(nowIso())} onChange={(e) => setFollow(e.target.value)} />
+                <input id="w4-follow" type="date" value={follow} min={todayIso()} onChange={(e) => setFollow(e.target.value)} />
                 <p className="field-hint">Rep checks the cooler again on this route day.</p>
               </div>
               <div className="field">

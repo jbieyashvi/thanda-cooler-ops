@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Wrench } from 'lucide-react';
 import { useStore } from '../state/store';
 import { useRoute, setQuery, navigate } from '../state/router';
-import { ACTION_LABEL, issueAgeHours, isRepairOverdue, windowText, nextUpdateDue } from '../data/derive';
+import { ACTION_LABEL, issueAgeHours, isRepairOverdue, windowText, visitPlanText, nextUpdateDue } from '../data/derive';
 import { fmtDateTime, fmtDuration } from '../data/time';
 import { Badge, StageBadge, EmptyState } from '../components/ui';
 
@@ -74,7 +74,7 @@ export function Requests() {
                         <StageBadge stage={r.stage} awaitingSchedule={!r.scheduleConfirmed} />
                         {overdue && <div><Badge tone="critical">Overdue</Badge></div>}
                       </td>
-                      <td className="small">{r.scheduleConfirmed ? <>Confirmed<div className="cell-sub">{windowText(r)}</div></> : <>Awaiting schedule<div className="cell-sub">requested {windowText(r)}</div></>}</td>
+                      <td className="small">{r.scheduleConfirmed ? <>Confirmed<div className="cell-sub">{visitPlanText(r)}</div></> : <>Awaiting schedule<div className="cell-sub">requested {windowText(r)}</div></>}</td>
                       <td className={overdue ? 'text-critical strong' : ''}>{r.stage === 'closed' ? <span className="muted">Closed</span> : fmtDuration(issueAgeHours(issue))}</td>
                       <td className="small">{due ? <>{fmtDateTime(due.at)}<div className="cell-sub">{due.label}</div></> : '—'}</td>
                       <td className="small">{r.team}<div className="cell-sub">{r.assignee}</div></td>

@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Wrench, ClipboardCheck, MessageCircle, UserCheck, Sparkles, AlertTriangle, RotateCw, Loader2, Info } from 'lucide-react';
 import { useStore, actorFor } from '../state/store';
 import { useRoute, navigate, setQuery } from '../state/router';
-import { activeRequestsFor, activeRequestForCooler, ACTION_LABEL, issueAgeHours, isRepairOverdue, windowText, TARGET_HOURS } from '../data/derive';
+import { activeRequestsFor, activeRequestForCooler, ACTION_LABEL, issueAgeHours, isRepairOverdue, windowText, visitPlanText, TARGET_HOURS } from '../data/derive';
 import { TECH_PARTNER, MANAGERS } from '../data/seed';
-import { fmtDuration, nowIso, isoDateOnly, addHours, fmtDateTime } from '../data/time';
+import { fmtDuration, nowIso, isoDateOnly, addHours, fmtDateTime, fmtDate, fmtDaysAgo, todayIso } from '../data/time';
 import { Card, Callout, KV, Badge, StageBadge, EmptyState } from '../components/ui';
 import type { ActionType, Cooler, Draft, Issue, ServiceRequest, ContactPref } from '../data/types';
 
@@ -54,7 +54,7 @@ function recommend(issue: Issue, c: Cooler): { type: ActionType; because: string
   if (issue.category === 'low_sales')
     return { type: 'manager_review', because: `${c.casesMonthly} cases a month and ${c.share}% share${issue.reopenCount ? `; this concern has come up ${issue.reopenCount + 1} times` : ''}. Relocation needs a manager decision.` };
   if (c.type === 'Basic')
-    return { type: 'inspection', because: `Basic cooler with no sensor; last visit was ${Math.round((Date.parse(nowIso()) - Date.parse(c.lastVisit)) / 86400000)} days ago. The complaint is unverified, so the condition must be checked first.` };
+    return { type: 'inspection', because: `Basic cooler with no sensor; last visit was ${fmtDate(c.lastVisit)} (${fmtDaysAgo(c.lastVisit)}). The complaint is unverified, so the condition must be checked first.` };
   return { type: 'inspection', because: 'No recent sensor data — condition needs to be checked on site.' };
 }
 
@@ -181,7 +181,7 @@ function ExistingRepair({ req, issue }: { req: ServiceRequest; issue: Issue }) {
         {overdue && <Badge tone="critical">Overdue</Badge>}
       </div>
       <p>
-        {req.team} · {req.scheduleConfirmed ? `visit confirmed ${windowText(req)}` : `requested ${windowText(req)}, no slot confirmed`} · issue open {fmtDuration(issueAgeHours(issue))} against a {TARGET_HOURS}h target.
+        {req.team} · {req.scheduleConfirmed ? visitPlanText(req).replace(/^./, (ch) => ch.toLowerCase()) : `requested ${windowText(req)}, no slot confirmed`} · issue open {fmtDuration(issueAgeHours(issue))} against a {TARGET_HOURS}h target.
         {' '}Creating a second repair would split ownership — track or escalate this one instead.
       </p>
       <div className="existing__actions">
@@ -201,7 +201,7 @@ function AssignStep({ issue, cooler }: { issue: Issue; cooler: Cooler }) {
   const rec = recommend(issue, cooler);
   const actionType = draft.actionType ?? rec.type;
   const route = routeFor(actionType, cooler);
-  const today = isoDateOnly(nowIso());
+  const today = todayIso();
   const [f, setF] = useState<Draft>(() => ({
     windowDate: draft.windowDate ?? isoDateOnly(addHours(nowIso(), 24)),
     windowSlot: draft.windowSlot ?? '',

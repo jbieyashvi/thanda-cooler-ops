@@ -794,3 +794,8 @@ body:has(.wt--min) .content { padding-bottom: 96px; }
 .next-sum .diag { flex-direction: row; }
 .btn--danger-ghost { color: var(--critical); border-color: currentColor; background: var(--surface); }
 .btn--danger-ghost:hover { background: #fdf0f0; }
+
+/* Area breakdown: keep names on one line; stack the overview pair before the table gets cramped. */
+.table--areas .cell-link, .table--areas .cell-sub { white-space: nowrap; }
+.table--areas th { white-space: nowrap; }
+@media (max-width: 1360px) { .grid-2--overview { grid-template-columns: 1fr; } }

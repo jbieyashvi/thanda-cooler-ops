@@ -88,7 +88,7 @@ export type Action =
   | { type: 'CREATE_ISSUE'; issue: { id: string; coolerId: string; title: string; category: IssueCategory; confirmation: Confirmation; source: IssueSource; detail: string } }
   | { type: 'CREATE_REQUEST'; request: ServiceRequest }
   | { type: 'ESCALATE'; requestId: string; to: string; reason: string; note: string }
-  | { type: 'CONFIRM_SCHEDULE'; requestId: string; by: string }
+  | { type: 'CONFIRM_SCHEDULE'; requestId: string; by: string; date?: string }
   | { type: 'START_WORK'; requestId: string }
   | { type: 'TECH_DONE'; requestId: string; outcome: string }
   | { type: 'QUEUE_INSPECTION'; item: PendingInspection }
@@ -201,11 +201,14 @@ function reducer(state: AppState, a: Action): AppState {
     case 'CONFIRM_SCHEDULE': {
       let s = tick(state);
       const req = s.requests.find((r) => r.id === a.requestId)!;
+      // A rep adding the task to today's route moves the visit to today; otherwise the requested date stands.
+      const date = a.date ?? req.windowDate;
       s = mapReq(s, a.requestId, (r) => ({
         ...r,
+        windowDate: date,
         scheduleConfirmed: true,
         stage: 'scheduled',
-        events: [...r.events, ev('Visit scheduled', a.by, `Confirmed ${r.windowDate.slice(8)} ${monthOf(r.windowDate)}, ${r.windowSlot}.`, 'success')],
+        events: [...r.events, ev('Visit scheduled', a.by, `${a.date ? 'Added to today’s route' : 'Confirmed'} ${date.slice(8)} ${monthOf(date)}, ${r.windowSlot}.`, 'success')],
       }));
       if (notifies(req)) s = { ...s, messages: [...s.messages, msg(req, 'visit')] };
       return s;
