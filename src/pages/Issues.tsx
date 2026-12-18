@@ -62,16 +62,15 @@ export function Issues() {
           <EmptyState icon={<Inbox size={20} />} title="No issues here" body="Nothing matches this view in the selected zone." />
         ) : (
           <div className="table-wrap">
-            <table className="table">
+            <table className="table table--clean table--issues">
               <thead>
                 <tr>
-                  <th scope="col">Issue</th>
-                  <th scope="col">Cooler and shop</th>
-                  <th scope="col">Symptom · cause</th>
-                  <th scope="col">Source</th>
-                  <th scope="col">Age vs 48h</th>
-                  <th scope="col">Current work</th>
-                  <th scope="col">Owner</th>
+                  <th scope="col" className="col-id">Issue</th>
+                  <th scope="col" className="col-shop">Cooler &amp; shop</th>
+                  <th scope="col" className="col-sym">Symptom &amp; cause</th>
+                  <th scope="col" className="col-age">Age</th>
+                  <th scope="col" className="col-work">Current work</th>
+                  <th scope="col" className="col-owner">Owner</th>
                 </tr>
               </thead>
               <tbody>
@@ -80,26 +79,22 @@ export function Issues() {
                   return (
                     <tr key={i.id} className="row-link" onClick={() => navigate(`issues/${i.id}`)}>
                       <td>
-                        <a href={`#/issues/${i.id}`} className="cell-link mono" onClick={(e) => e.stopPropagation()}>{i.id}</a>
-                        <div className="cell-sub">{i.title}</div>
+                        <a href={`#/issues/${i.id}`} className="cell-link mono" title={i.title} onClick={(e) => e.stopPropagation()}>{i.id}</a>
+                        <div className="cell-sub">{i.source} · {fmtDateTime(i.reportedAt)}</div>
                       </td>
                       <td>
                         <div className="cell-strong">{cooler.shop}</div>
-                        <div className="cell-sub mono-sub">{cooler.id} · {cooler.type} · {cooler.area} {cooler.simulated && <SimTag />}</div>
+                        <div className="cell-sub">{cooler.id} · {cooler.type} · {cooler.area} {cooler.simulated && <SimTag />}</div>
                       </td>
-                      <td data-label="Symptom · cause"><div className="stack-xs"><Conf i={i} /><DiagnosisBadge issue={i} /></div></td>
-                      <td data-label="Source">
-                        {i.source}
-                        <div className="cell-sub">{fmtDateTime(i.reportedAt)}</div>
-                      </td>
-                      <td data-label="Age vs 48h">
-                        {i.status === 'closed' ? <span className="muted">Closed in {fmtDuration(age)}</span> : (() => { const t = issueTargetState(i, state.requests); return <><span className={t.tone === 'critical' ? 'text-critical strong' : t.tone === 'warning' ? 'text-warning strong' : ''}>{fmtDuration(age)}</span><div className={`cell-sub ${t.tone === 'critical' ? 'text-critical' : t.tone === 'warning' ? 'text-warning' : ''}`}>{t.label}</div></>; })()}
+                      <td data-label="Symptom & cause"><div className="badge-stack"><Conf i={i} withCategory={i.category !== 'cooling_fault'} /><DiagnosisBadge issue={i} /></div></td>
+                      <td data-label="Age">
+                        {i.status === 'closed' ? <span className="muted">Closed in {fmtDuration(age)}</span> : (() => { const t = issueTargetState(i, state.requests); return <><span className={t.tone === 'critical' ? 'text-critical strong' : t.tone === 'warning' ? 'text-warning strong' : 'strong'}>{fmtDuration(age)}</span><div className={`cell-sub ${t.tone === 'critical' ? 'text-critical' : t.tone === 'warning' ? 'text-warning' : ''}`}>{t.label}</div></>; })()}
                       </td>
                       <td data-label="Current work">
                         {req ? (
                           <>
-                            <div className="cell-strong small">{ACTION_LABEL[req.actionType]} · <span className="mono">{req.id}</span></div>
                             <StageBadge stage={req.stage} awaitingSchedule={!req.scheduleConfirmed} />
+                            <div className="cell-sub">{ACTION_LABEL[req.actionType]} · <span className="mono">{req.id}</span></div>
                           </>
                         ) : i.status === 'closed' ? (
                           <Badge tone="success">Closed</Badge>
@@ -107,7 +102,7 @@ export function Issues() {
                           <Badge tone="warning">No work assigned</Badge>
                         )}
                       </td>
-                      <td data-label="Owner" className="small">{req ? req.assignee : i.status === 'closed' ? '—' : 'Service Desk queue'}</td>
+                      <td data-label="Owner">{req ? req.assignee : i.status === 'closed' ? '—' : 'Service Desk queue'}{req && <div className="cell-sub" title={req.team}>{req.team.replace(/ \(external partner\)$/, '')}</div>}</td>
                     </tr>
                   );
                 })}

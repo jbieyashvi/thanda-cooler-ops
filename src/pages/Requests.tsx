@@ -4,7 +4,7 @@ import { useStore } from '../state/store';
 import { useRoute, setQuery, navigate } from '../state/router';
 import { ACTION_LABEL, issueAgeHours, isRepairOverdue, windowText, visitPlanText, nextUpdateDue } from '../data/derive';
 import { fmtDateTime, fmtDuration } from '../data/time';
-import { Badge, StageBadge, EmptyState } from '../components/ui';
+import { StageBadge, EmptyState } from '../components/ui';
 
 const TABS = [
   ['active', 'Active'],
@@ -44,16 +44,15 @@ export function Requests() {
           <EmptyState icon={<Wrench size={20} />} title="No requests here" body="Nothing matches this view in the selected zone." />
         ) : (
           <div className="table-wrap">
-            <table className="table">
+            <table className="table table--clean table--requests">
               <thead>
                 <tr>
-                  <th scope="col">Request</th>
-                  <th scope="col">Cooler and shop</th>
-                  <th scope="col">Stage</th>
-                  <th scope="col">Visit</th>
-                  <th scope="col">Age vs 48h</th>
-                  <th scope="col">Next update due</th>
-                  <th scope="col">Team</th>
+                  <th scope="col" className="col-id">Request</th>
+                  <th scope="col" className="col-shop">Cooler &amp; shop</th>
+                  <th scope="col" className="col-stage">Stage</th>
+                  <th scope="col" className="col-visit">Visit</th>
+                  <th scope="col" className="col-due">Next update</th>
+                  <th scope="col" className="col-team">Team</th>
                 </tr>
               </thead>
               <tbody>
@@ -64,20 +63,19 @@ export function Requests() {
                     <tr key={r.id} className="row-link" onClick={() => navigate(`requests/${r.id}`)}>
                       <td>
                         <a href={`#/requests/${r.id}`} className="cell-link mono" onClick={(e) => e.stopPropagation()}>{r.id}</a>
-                        <div className="cell-sub">{ACTION_LABEL[r.actionType]} · {r.priority}</div>
+                        <div className="cell-sub">{ACTION_LABEL[r.actionType]} · {r.stage === 'closed' ? 'closed' : <span className={overdue ? 'text-critical strong' : ''}>{fmtDuration(issueAgeHours(issue))} open</span>}</div>
                       </td>
                       <td>
                         <div className="cell-strong">{cooler.shop}</div>
-                        <div className="cell-sub mono-sub">{cooler.id} · {cooler.area}</div>
+                        <div className="cell-sub">{cooler.id} · {cooler.area}</div>
                       </td>
                       <td data-label="Stage">
                         <StageBadge stage={r.stage} awaitingSchedule={!r.scheduleConfirmed} />
-                        {overdue && <div><Badge tone="critical">Overdue</Badge></div>}
+                        <div className="cell-sub">{overdue ? <span className="text-critical">Overdue · past 48h</span> : `${r.priority} priority`}</div>
                       </td>
-                      <td data-label="Visit" className="small">{r.scheduleConfirmed ? <>Confirmed<div className="cell-sub">{visitPlanText(r)}</div></> : <>Awaiting schedule<div className="cell-sub">requested {windowText(r)}</div></>}</td>
-                      <td data-label="Age vs 48h" className={overdue ? 'text-critical strong' : ''}>{r.stage === 'closed' ? <span className="muted">Closed</span> : fmtDuration(issueAgeHours(issue))}</td>
-                      <td data-label="Next update due" className="small">{due ? <>{fmtDateTime(due.at)}<div className="cell-sub">{due.label}</div></> : '—'}</td>
-                      <td data-label="Team" className="small">{r.team}<div className="cell-sub">{r.assignee}</div></td>
+                      <td data-label="Visit">{r.scheduleConfirmed ? <>Confirmed<div className="cell-sub">{visitPlanText(r)}</div></> : <>Awaiting schedule<div className="cell-sub">Requested {windowText(r)}</div></>}</td>
+                      <td data-label="Next update">{due ? <>{fmtDateTime(due.at)}<div className="cell-sub">{due.label}</div></> : <span className="muted">—</span>}</td>
+                      <td data-label="Team" title={r.team}>{r.team.replace(/ \(external partner\)$/, '')}<div className="cell-sub">{r.assignee}</div></td>
                     </tr>
                   );
                 })}

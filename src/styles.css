@@ -1287,3 +1287,32 @@ h3 { font-size: 14px; }
   .zone-select select { max-width: 116px; }
   .topbar .segmented button { padding: 4px 8px; font-size: 12px; min-height: 28px; }
 }
+
+/* ── Clean tables: Coolers, Issues, Service requests ── */
+.sidebar { background: #f7f8fa; }
+.tier-text { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; }
+.tier-text--confirmed { color: var(--critical); }
+.tier-text--verify { color: #a15c07; }
+.tier-text .prio-dot { width: 6px; height: 6px; flex: none; }
+.issue-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.issue-line__diag { font-size: 12px; color: var(--text-2); }
+.badge-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.badge-stack .cell-sub { margin-top: 4px; }
+@media (min-width: 721px) {
+  .table-card .table--clean { table-layout: fixed; width: 100%; min-width: 0; font-size: 14px; }
+  .table-card .table--clean th { font-size: 12px; font-weight: 500; color: var(--text-2); background: var(--surface-2); padding: 10px 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .table-card .table--clean td { font-size: 14px; line-height: 20px; padding: 15px 16px; vertical-align: top; overflow-wrap: break-word; }
+  .table-card .table--clean td .cell-sub { font-size: 12px; line-height: 18px; color: var(--text-2); margin-top: 2px; }
+  .table-card .table--clean td .cell-strong { font-weight: 500; }
+  .table-card .table--clean .cell-link { font-size: 14px; font-weight: 500; }
+  .table-card .table--clean .badge { font-size: 12px; }
+  .table-card .table--clean tbody tr td { transition: background-color .12s ease; }
+  .table-card .table--clean tbody tr:hover td { background: #f9fafb; }
+  .table--coolers .col-id { width: 14%; } .table--coolers .col-shop { width: 23%; } .table--coolers .col-cond { width: 19%; } .table--coolers .col-ev { width: 19%; } .table--coolers .col-issue { width: 25%; }
+  .table--issues .col-id { width: 15%; } .table--issues .col-shop { width: 21%; } .table--issues .col-sym { width: 20%; } .table--issues .col-age { width: 12%; } .table--issues .col-work { width: 17%; } .table--issues .col-owner { width: 15%; }
+  .table--requests .col-id { width: 16%; } .table--requests .col-shop { width: 19%; } .table--requests .col-stage { width: 18%; } .table--requests .col-visit { width: 17%; } .table--requests .col-due { width: 15%; } .table--requests .col-team { width: 15%; }
+}
+@media (min-width: 721px) {
+  .table-card .table--clean .badge { white-space: normal; max-width: 100%; height: auto; min-height: 22px; line-height: 16px; padding-top: 2px; padding-bottom: 2px; text-align: left; }
+}
+.table--clean .cell-sub .mono, .table--clean .cell-link { white-space: nowrap; }
