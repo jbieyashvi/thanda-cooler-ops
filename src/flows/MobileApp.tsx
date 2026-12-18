@@ -3,7 +3,7 @@ import { ArrowLeft, Wifi, WifiOff, Camera, CheckCircle2, CloudOff, RefreshCw, Al
 import { useStore, type Lang } from '../state/store';
 import { useRoute, setQuery } from '../state/router';
 import { visitPlanText } from '../data/derive';
-import { fmtDate, fmtTime, nowIso, todayIso, daysSince, fmtDaysAgo } from '../data/time';
+import { fmtDate, fmtTime, nowIso, todayIso, daysSince } from '../data/time';
 import type { Inspection, ServiceRequest } from '../data/types';
 
 /** W2 — rep field app (360×800). Offline-first: saves to the device, syncs when a connection returns. */
@@ -18,6 +18,9 @@ const T = {
     save: 'Save inspection', required: 'Required', savedDevice: 'Saved on this device', waiting: 'Waiting to sync — will send when connected',
     syncing: 'Syncing…', synced: 'Synced', syncedBody: 'Received by the service desk. Manager will verify before closing.', failed: 'Sync failed', failedBody: 'Not sent. Your inspection is still on this phone.',
     retry: 'Retry sync', offline: 'Offline', online: 'Online', lastVisit: 'Last visit', reason: 'Why you are visiting',
+    offlineBody: 'you can keep working; changes are saved on this phone', brand: 'Thanda Field', visit: 'Visit',
+    errCooling: 'Choose the cooling condition.', errShare: 'Enter a number from 0 to 100.', errTemp: 'Enter a realistic temperature (−10 to 40).',
+    ago: (d: number) => (d === 0 ? 'today' : d === 1 ? 'yesterday' : d === -1 ? 'tomorrow' : d > 0 ? `${d} days ago` : `in ${-d} days`),
   },
   hi: {
     today: 'आज के काम', tasks: 'निरीक्षण और विज़िट', noTasks: 'कोई निरीक्षण काम नहीं है।', back: 'वापस',
@@ -28,11 +31,28 @@ const T = {
     save: 'निरीक्षण सेव करें', required: 'ज़रूरी', savedDevice: 'इस फ़ोन पर सेव हुआ', waiting: 'सिंक बाकी — कनेक्शन मिलते ही भेजा जाएगा',
     syncing: 'सिंक हो रहा है…', synced: 'सिंक हो गया', syncedBody: 'सर्विस डेस्क को मिल गया। बंद करने से पहले मैनेजर पुष्टि करेंगे।', failed: 'सिंक नहीं हुआ', failedBody: 'भेजा नहीं गया। निरीक्षण इस फ़ोन पर सुरक्षित है।',
     retry: 'फिर से सिंक करें', offline: 'ऑफ़लाइन', online: 'ऑनलाइन', lastVisit: 'पिछली विज़िट', reason: 'विज़िट का कारण',
+    offlineBody: 'काम सेव होता रहेगा', brand: 'थंडा फ़ील्ड', visit: 'विज़िट',
+    errCooling: 'कूलिंग की स्थिति चुनें।', errShare: '0 से 100 के बीच संख्या डालें।', errTemp: 'सही तापमान डालें।',
+    ago: (d: number) => (d === 0 ? 'आज' : d === 1 ? 'कल' : d === -1 ? 'आने वाला कल' : d > 0 ? `${d} दिन पहले` : `${-d} दिन में`),
+  },
+  kn: {
+    today: 'ಇಂದಿನ ಕೆಲಸಗಳು', tasks: 'ತಪಾಸಣೆ ಮತ್ತು ಭೇಟಿಗಳು', noTasks: 'ಯಾವುದೇ ತಪಾಸಣೆ ಕೆಲಸ ನಿಯೋಜಿಸಿಲ್ಲ.', back: 'ಹಿಂದೆ',
+    addRoute: 'ಇಂದಿನ ಮಾರ್ಗಕ್ಕೆ ಸೇರಿಸಿ', onRoute: 'ಇಂದಿನ ಮಾರ್ಗದಲ್ಲಿ', awaiting: 'ವೇಳಾಪಟ್ಟಿ ಬಾಕಿ — ಇನ್ನೂ ಮಾರ್ಗದಲ್ಲಿಲ್ಲ',
+    start: 'ತಪಾಸಣೆ ಪ್ರಾರಂಭಿಸಿ', cooling: 'ಕೂಲರ್ ತಂಪಾಗಿಸುತ್ತಿದೆಯೇ?', cold: 'ತಂಪಾಗಿದೆ (8°C ಗಿಂತ ಕಡಿಮೆ ಅನಿಸುತ್ತದೆ)', notCold: 'ಚಾಲನೆಯಲ್ಲಿದೆ ಆದರೆ ತಂಪಿಲ್ಲ', notRunning: 'ಚಾಲನೆಯಲ್ಲಿಲ್ಲ',
+    temp: 'ಥರ್ಮಾಮೀಟರ್ ರೀಡಿಂಗ್ °C (ಐಚ್ಛಿಕ)', share: 'ಶೆಲ್ಫ್‌ನಲ್ಲಿ ಥಂಡಾ ಪಾಲು %', shareHint: 'ಕೂಲರ್‌ನಲ್ಲಿ ಥಂಡಾ ಉತ್ಪನ್ನಗಳು ಎಷ್ಟಿವೆ ಎಂದು ಅಂದಾಜಿಸಿ.',
+    other: 'ಕೂಲರ್‌ನಲ್ಲಿರುವ ಇತರ ಉತ್ಪನ್ನಗಳು', finding: 'ನಿಮಗೆ ಏನು ಕಂಡುಬಂತು?', notes: 'ಟಿಪ್ಪಣಿ (ಐಚ್ಛಿಕ)', photo: 'ಫೋಟೋ ಸೇರಿಸಿ', photoAdded: 'ಫೋಟೋ ಸೇರಿಸಲಾಗಿದೆ',
+    save: 'ತಪಾಸಣೆ ಉಳಿಸಿ', required: 'ಅಗತ್ಯ', savedDevice: 'ಈ ಫೋನ್‌ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ', waiting: 'ಸಿಂಕ್ ಬಾಕಿ — ಸಂಪರ್ಕ ಸಿಕ್ಕಾಗ ಕಳುಹಿಸಲಾಗುತ್ತದೆ',
+    syncing: 'ಸಿಂಕ್ ಆಗುತ್ತಿದೆ…', synced: 'ಸಿಂಕ್ ಆಗಿದೆ', syncedBody: 'ಸೇವಾ ಡೆಸ್ಕ್‌ಗೆ ತಲುಪಿದೆ. ಮುಚ್ಚುವ ಮೊದಲು ಮ್ಯಾನೇಜರ್ ಪರಿಶೀಲಿಸುತ್ತಾರೆ.', failed: 'ಸಿಂಕ್ ವಿಫಲವಾಗಿದೆ', failedBody: 'ಕಳುಹಿಸಲಾಗಿಲ್ಲ. ನಿಮ್ಮ ತಪಾಸಣೆ ಈ ಫೋನ್‌ನಲ್ಲೇ ಇದೆ.',
+    retry: 'ಮತ್ತೆ ಸಿಂಕ್ ಮಾಡಿ', offline: 'ಆಫ್‌ಲೈನ್', online: 'ಆನ್‌ಲೈನ್', lastVisit: 'ಕೊನೆಯ ಭೇಟಿ', reason: 'ಭೇಟಿಯ ಕಾರಣ',
+    offlineBody: 'ಕೆಲಸ ಮುಂದುವರಿಸಿ; ಬದಲಾವಣೆಗಳು ಈ ಫೋನ್‌ನಲ್ಲಿ ಉಳಿಯುತ್ತವೆ', brand: 'ಥಂಡಾ ಫೀಲ್ಡ್', visit: 'ಭೇಟಿ',
+    errCooling: 'ತಂಪಾಗಿಸುವ ಸ್ಥಿತಿಯನ್ನು ಆಯ್ಕೆಮಾಡಿ.', errShare: '0 ರಿಂದ 100 ರ ನಡುವಿನ ಸಂಖ್ಯೆ ನಮೂದಿಸಿ.', errTemp: 'ಸರಿಯಾದ ತಾಪಮಾನ ನಮೂದಿಸಿ.',
+    ago: (d: number) => (d === 0 ? 'ಇಂದು' : d === 1 ? 'ನಿನ್ನೆ' : d === -1 ? 'ನಾಳೆ' : d > 0 ? `${d} ದಿನಗಳ ಹಿಂದೆ` : `${-d} ದಿನಗಳಲ್ಲಿ`),
   },
 };
 
 const FINDINGS = {
   en: ['Cooling working normally', 'Compressor fault suspected', 'Power cut in area', 'Cooler switched off by shop', 'Door seal damaged', 'Cooler overloaded / blocked vents', 'Other products stocked'],
+  kn: ['ಕೂಲರ್ ಸಾಮಾನ್ಯವಾಗಿ ತಂಪಾಗಿಸುತ್ತಿದೆ', 'ಕಂಪ್ರೆಸರ್ ದೋಷದ ಶಂಕೆ', 'ಪ್ರದೇಶದಲ್ಲಿ ವಿದ್ಯುತ್ ಕಡಿತ', 'ಅಂಗಡಿಯವರು ಕೂಲರ್ ಆಫ್ ಮಾಡಿದ್ದಾರೆ', 'ಬಾಗಿಲಿನ ಸೀಲ್ ಹಾನಿಯಾಗಿದೆ', 'ಕೂಲರ್ ಓವರ್‌ಲೋಡ್ / ವೆಂಟ್ ಮುಚ್ಚಿದೆ', 'ಇತರ ಉತ್ಪನ್ನಗಳನ್ನು ಇಡಲಾಗಿದೆ'],
   hi: ['कूलर सामान्य रूप से ठंडा', 'कंप्रेसर खराबी की आशंका', 'इलाके में बिजली कटौती', 'दुकान ने कूलर बंद किया', 'दरवाज़े की सील खराब', 'कूलर ओवरलोड / वेंट बंद', 'अन्य उत्पाद रखे हैं'],
 };
 const OTHER = ['Competitor soft drinks', 'Dairy', 'Water', 'Snacks'];
@@ -41,7 +61,7 @@ export function MobileApp({ embedded = true }: { embedded?: boolean }) {
   const { state, dispatch } = useStore();
   const { query } = useRoute();
   const lang: Lang = state.mobile.lang;
-  const L = lang === 'hi' ? 'hi' : 'en';
+  const L = lang;
   const t = T[L];
   const tasks = state.requests.filter((r) => r.actionType === 'inspection' && (r.stage !== 'closed' || state.pending.some((p) => p.requestId === r.id && p.state !== 'synced')));
   const selected = query.get('request');
@@ -70,8 +90,7 @@ export function MobileApp({ embedded = true }: { embedded?: boolean }) {
             <option value="kn">ಕನ್ನಡ (Kannada)</option>
           </select>
         </label>
-        {lang === 'kn' && <p className="small muted">Kannada strings are not drafted in this prototype — the app falls back to English. A real release needs reviewed translations per region.</p>}
-        {lang === 'hi' && <p className="small muted">Hindi is an illustrative example, not reviewed translation.</p>}
+        {lang !== 'en' && <p className="small muted">{lang === 'hi' ? 'Hindi' : 'Kannada'} is an illustrative example, not reviewed translation. A real release needs reviewed translations per region.</p>}
         {embedded && <a className="small" href="#/mobile" target="_blank" rel="noreferrer">Open full-screen at 360×800 ↗</a>}
       </div>
 
@@ -80,12 +99,12 @@ export function MobileApp({ embedded = true }: { embedded?: boolean }) {
           <span>{fmtTime(nowIso())}</span>
           <span className={`phone__net ${online ? '' : 'is-off'}`}>{online ? <Wifi size={13} aria-hidden /> : <WifiOff size={13} aria-hidden />} {online ? t.online : t.offline}</span>
         </div>
-        {!online && <div className="phone__offline" role="status"><CloudOff size={14} aria-hidden /> {t.offline} — {L === 'hi' ? 'काम सेव होता रहेगा' : 'you can keep working; changes are saved on this phone'}</div>}
+        {!online && <div className="phone__offline" role="status"><CloudOff size={14} aria-hidden /> {t.offline} — {t.offlineBody}</div>}
         <div className="phone__screen">
           {req ? <TaskScreen req={req} onBack={() => { setOpenId(null); if (selected) setQuery({ request: null }); }} lang={L} /> : (
             <>
               <div className="m-head">
-                <div className="m-head__eyebrow">{L === 'hi' ? 'थंडा फ़ील्ड' : 'Thanda Field'}</div>
+                <div className="m-head__eyebrow">{t.brand}</div>
                 <h2 className="m-head__title">{t.today}</h2>
               </div>
               <div className="m-section-label">{t.tasks}</div>
@@ -116,7 +135,7 @@ export function MobileApp({ embedded = true }: { embedded?: boolean }) {
   );
 }
 
-function SyncPill({ state, lang }: { state: 'saved' | 'syncing' | 'failed' | 'synced'; lang: 'en' | 'hi' }) {
+function SyncPill({ state, lang }: { state: 'saved' | 'syncing' | 'failed' | 'synced'; lang: Lang }) {
   const t = T[lang];
   if (state === 'synced') return <span className="m-pill m-pill--ok"><CheckCircle2 size={12} aria-hidden /> {t.synced}</span>;
   if (state === 'syncing') return <span className="m-pill m-pill--info"><RefreshCw size={12} className="spin" aria-hidden /> {t.syncing}</span>;
@@ -124,7 +143,7 @@ function SyncPill({ state, lang }: { state: 'saved' | 'syncing' | 'failed' | 'sy
   return <span className="m-pill m-pill--warn"><CloudOff size={12} aria-hidden /> {t.savedDevice}</span>;
 }
 
-function TaskScreen({ req, onBack, lang }: { req: ServiceRequest; onBack: () => void; lang: 'en' | 'hi' }) {
+function TaskScreen({ req, onBack, lang }: { req: ServiceRequest; onBack: () => void; lang: Lang }) {
   const { state, dispatch } = useStore();
   const t = T[lang];
   const c = state.coolers.find((x) => x.id === req.coolerId)!;
@@ -140,10 +159,10 @@ function TaskScreen({ req, onBack, lang }: { req: ServiceRequest; onBack: () => 
 
   const save = () => {
     const e: Record<string, string> = {};
-    if (!cooling) e.cooling = lang === 'hi' ? 'कूलिंग की स्थिति चुनें।' : 'Choose the cooling condition.';
+    if (!cooling) e.cooling = t.errCooling;
     const s = Number(share);
-    if (share === '' || Number.isNaN(s) || s < 0 || s > 100) e.share = lang === 'hi' ? '0 से 100 के बीच संख्या डालें।' : 'Enter a number from 0 to 100.';
-    if (temp !== '' && (Number.isNaN(Number(temp)) || Number(temp) < -10 || Number(temp) > 40)) e.temp = lang === 'hi' ? 'सही तापमान डालें।' : 'Enter a realistic temperature (−10 to 40).';
+    if (share === '' || Number.isNaN(s) || s < 0 || s > 100) e.share = t.errShare;
+    if (temp !== '' && (Number.isNaN(Number(temp)) || Number(temp) < -10 || Number(temp) > 40)) e.temp = t.errTemp;
     setErrors(e);
     if (Object.keys(e).length) {
       document.getElementById(`m-${Object.keys(e)[0]}`)?.focus();
@@ -173,8 +192,8 @@ function TaskScreen({ req, onBack, lang }: { req: ServiceRequest; onBack: () => 
       </div>
       <div className="m-card">
         <div className="m-kv"><span>{t.reason}</span><strong>{req.reason || '—'}</strong></div>
-        <div className="m-kv"><span>{t.lastVisit}</span><strong>{fmtDate(c.lastVisit)} ({lang === 'hi' ? `${daysSince(c.lastVisit)} दिन पहले` : fmtDaysAgo(c.lastVisit)}) · {c.share}%</strong></div>
-        <div className="m-kv"><span>{lang === 'hi' ? 'विज़िट' : 'Visit'}</span><strong>{req.scheduleConfirmed ? visitPlanText(req, lang) : t.awaiting}</strong></div>
+        <div className="m-kv"><span>{t.lastVisit}</span><strong>{fmtDate(c.lastVisit)} ({t.ago(daysSince(c.lastVisit))}) · {c.share}%</strong></div>
+        <div className="m-kv"><span>{t.visit}</span><strong>{req.scheduleConfirmed ? visitPlanText(req, lang) : t.awaiting}</strong></div>
       </div>
 
       {pending ? (

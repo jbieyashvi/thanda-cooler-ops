@@ -263,9 +263,10 @@ function lastEventAt(r: ServiceRequest, title?: string) {
 }
 
 /** Confirmed route visit relative to the shared demo date: future → "Scheduled for …", today → "On today's route · slot". */
-export function visitPlanText(r: ServiceRequest, lang: 'en' | 'hi' = 'en') {
+export function visitPlanText(r: ServiceRequest, lang: 'en' | 'hi' | 'kn' = 'en') {
   const when = r.windowDate > todayIso() ? 'future' : r.windowDate === todayIso() ? 'today' : 'past';
   if (lang === 'hi') return when === 'future' ? `${windowText(r)} के लिए निर्धारित` : when === 'today' ? `आज के रूट पर · ${r.windowSlot}` : `विज़िट तय थी ${windowText(r)}`;
+  if (lang === 'kn') return when === 'future' ? `${windowText(r)} ಕ್ಕೆ ನಿಗದಿಯಾಗಿದೆ` : when === 'today' ? `ಇಂದಿನ ಮಾರ್ಗದಲ್ಲಿ · ${r.windowSlot}` : `ಭೇಟಿ ${windowText(r)} ಕ್ಕೆ ನಿಗದಿಯಾಗಿತ್ತು`;
   return when === 'future' ? `Scheduled for ${windowText(r)}` : when === 'today' ? `On today’s route · ${r.windowSlot}` : `Visit was booked for ${windowText(r)}`;
 }
 
