@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  LayoutDashboard, Refrigerator, AlertCircle, Wrench, ClipboardList, Layers, BookOpen, RotateCcw, Menu, X, CheckCircle2, Info, AlertTriangle,
+  LayoutDashboard, Refrigerator, AlertCircle, Wrench, ClipboardList, Layers, BookOpen, FileText, RotateCcw, Menu, X, CheckCircle2, Info, AlertTriangle,
 } from 'lucide-react';
 import { useStore, freshState, resetDemo } from './state/store';
 import { useRoute, navigate } from './state/router';
@@ -17,6 +17,7 @@ import { Requests } from './pages/Requests';
 import { RequestTracking } from './pages/RequestTracking';
 import { FieldTasks } from './pages/FieldTasks';
 import { SupportingFlows } from './flows/SupportingFlows';
+import { Brief } from './pages/Brief';
 import { MobileStandalone } from './flows/MobileApp';
 import { GuideModal, WalkthroughTracker } from './components/Guide';
 import { CoolerDrawer } from './components/CoolerDrawer';
@@ -99,10 +100,14 @@ function Shell() {
               </a>
             );
           })}
-          <div className="nav__group nav__group--sep" aria-hidden>Prototype · wireframes</div>
+          <div className="nav__group nav__group--sep" aria-hidden>Submission</div>
+          <a href="#/brief" className={`nav__item nav__item--muted ${page === 'brief' ? 'nav__item--active' : ''}`} aria-current={page === 'brief' ? 'page' : undefined}>
+            <FileText size={18} aria-hidden />
+            <span>Brief &amp; flow map</span>
+          </a>
           <a href="#/flows/w1" className={`nav__item nav__item--muted ${page === 'flows' ? 'nav__item--active' : ''}`}>
             <Layers size={18} aria-hidden />
-            <span>Supporting flows</span>
+            <span>Wireframes W1–W4</span>
           </a>
         </nav>
         <div className="sidebar__foot">
@@ -213,6 +218,7 @@ function Page() {
   if (p === 'requests') return <Requests />;
   if (p === 'field') return <FieldTasks />;
   if (p === 'flows') return <SupportingFlows tab={id ?? 'w1'} />;
+  if (p === 'brief') return <Brief />;
   return <Overview />;
 }
 
@@ -229,6 +235,8 @@ function breadcrumb(path: string[], q: URLSearchParams): { label: string; href?:
       return id ? [{ label: 'Service requests', href: '#/requests' }, { label: id }] : [{ label: 'Service requests' }];
     case 'field':
       return [{ label: 'Field tasks' }];
+    case 'brief':
+      return [{ label: 'Submission' }, { label: 'Brief & flow map' }];
     case 'flows':
       return [{ label: 'Supporting flows', href: '#/flows/w1' }, { label: (id ?? 'w1').toUpperCase() }];
     default:

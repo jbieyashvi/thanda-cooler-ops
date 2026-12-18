@@ -169,6 +169,13 @@ function W3() {
           <div className="chat" aria-label={`Messages with ${c.owner}`}>
             <div className="chat__head"><span className="avatar avatar--sm" aria-hidden>{c.owner[0]}</span> {c.owner} · {c.shop}</div>
             <div className="chat__body">
+              {issue.complaint && (
+                <div className="bubble bubble--in">
+                  <div className="bubble__kind">{lang === 'hi' ? 'दुकानदार की शिकायत' : 'Shopkeeper reports a problem'}</div>
+                  <div className="bubble__text">“{issue.complaint}”</div>
+                  <div className="bubble__time">{fmtDateTime(issue.reportedAt)} · {issue.source === 'Helpline complaint' ? 'Helpline call, logged by service desk' : issue.source}</div>
+                </div>
+              )}
               {msgs.length === 0 && <p className="chat__empty">No messages sent yet.</p>}
               {msgs.map((m) => (
                 <div key={m.id} className={`bubble ${m.fromShop ? 'bubble--in' : 'bubble--out'}`}>
@@ -196,6 +203,14 @@ function W3() {
             <li><MessageSquare size={14} aria-hidden /> If WhatsApp delivery fails within 1 hour → resend as SMS.</li>
             <li><Phone size={14} aria-hidden /> If SMS fails or the owner prefers calls → rep calls on next route day.</li>
           </ul>
+          <div className="wf-box__h">Reporting a problem</div>
+          <div className="template">
+            <div className="bubble__kind">Shopkeeper starts the chat on Thanda’s WhatsApp number</div>
+            <pre className="template__text">{lang === 'hi'
+              ? 'नमस्ते! कूलर में क्या दिक्कत है?\n1 = ठंडा नहीं कर रहा\n2 = चालू नहीं हो रहा\n3 = कुछ और\nफ़ोटो भेजने से मदद मिलेगी।'
+              : 'Hello! What is wrong with your Thanda cooler?\n1 = Not cold\n2 = Not switching on\n3 = Something else\nA photo helps us send the right person.'}</pre>
+            <div className="wf-meta">The cooler ID is matched from the shop’s phone number. The reply creates an issue in the Service Desk queue as “unverified”, the same as a helpline call. A rep can also log it from the field app.</div>
+          </div>
           <div className="wf-box__h">All templates</div>
           <div className="templates">
             {(['ack', 'visit', 'delay', 'done', 'confirm'] as const).map((k) => (

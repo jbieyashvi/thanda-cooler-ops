@@ -49,7 +49,7 @@ export function Coolers() {
     const s = q.trim().toLowerCase();
     let list = views.filter((v) => {
       const c = v.cooler;
-      if (s && !`${c.id} ${c.shop} ${c.area} ${c.city} ${c.owner}`.toLowerCase().includes(s)) return false;
+      if (s && !`${c.id} ${c.shop} ${c.area} ${c.city} ${c.owner} ${c.rep}`.toLowerCase().includes(s)) return false;
       if (area && c.area !== area) return false;
       if (type && c.type !== type) return false;
       if (cond && c.condition !== cond) return false;

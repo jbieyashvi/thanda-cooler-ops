@@ -26,7 +26,7 @@ export const ACTION_LABEL: Record<ActionType, string> = {
 export const CONDITION_LABEL: Record<Condition, string> = {
   cooling: 'Cooling',
   too_warm: 'Too warm',
-  switched_off: 'No power',
+  switched_off: 'Switched off',
   no_signal: 'No signal',
   no_live_data: 'No live data',
 };

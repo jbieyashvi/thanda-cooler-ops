@@ -1477,3 +1477,68 @@ h3 { font-size: 14px; }
   /* Keep the page buttons clear of the floating Guide button in the bottom-right corner. */
   body:has(.guide-fab) .page--fill .pager { padding-right: 108px; }
 }
+
+/* ---------- Brief & flow map (submission page) ---------- */
+.brief { display: flex; flex-direction: column; gap: 16px; max-width: 1280px; }
+.brief .page-head { margin-bottom: 0; }
+.brief-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.brief-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.55; color: var(--text); }
+.brief-list--tight { gap: 7px; }
+.brief-list--steps { padding-left: 20px; }
+.brief-list li::marker { color: var(--text-3); }
+.brief-p { margin: 0; font-size: 14px; line-height: 1.55; }
+.brief-foot { margin: 12px 0 0; font-size: 12.5px; color: var(--text-2); }
+.brief-h3 { font-size: 14px; font-weight: 600; margin: 22px 0 10px; }
+.brief a { color: var(--primary); }
+
+.flowmap-legend { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 13px; color: var(--text-2); margin-bottom: 14px; align-items: center; }
+.flowmap-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.fid { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
+.fid--hifi { background: var(--info-soft); border: 1.5px solid var(--info); }
+.fid--wire { background: var(--surface); border: 1.5px dashed var(--border-strong); }
+
+.flowmap { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 22px; }
+.flownode { position: relative; border-radius: var(--r-lg); padding: 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.flownode--hifi { background: var(--info-soft); border: 1.5px solid var(--info); }
+.flownode--wire { background: var(--surface); border: 1.5px dashed var(--border-strong); }
+.flownode__top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.flownode__n { width: 20px; height: 20px; border-radius: 50%; background: var(--ink); color: #fff; font-size: 11px; font-weight: 700; display: inline-grid; place-items: center; flex-shrink: 0; }
+.flownode__name { font-weight: 600; font-size: 14px; margin-right: auto; }
+.flownode__owner { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.flownode__goal { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--text); flex: 1; }
+.flownode__links { display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; }
+.flownode__links a { display: inline-flex; align-items: center; gap: 3px; text-decoration: none; font-weight: 500; }
+.flownode__links a:hover { text-decoration: underline; }
+.flownode__arrow { position: absolute; right: -20px; top: 50%; transform: translateY(-50%); color: var(--text-3); display: grid; place-items: center; width: 18px; }
+.flownode__arrow .v { display: none; }
+
+.flowloops { margin-top: 14px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 20px; font-size: 13px; line-height: 1.45; color: var(--text); }
+.flowloops > div { display: flex; gap: 6px; align-items: flex-start; }
+.flowloops svg { flex-shrink: 0; margin-top: 3px; color: var(--text-2); }
+
+.rolemap { min-width: 860px; }
+.rolemap th, .rolemap td { font-size: 12.5px; vertical-align: top; }
+.rolemap thead th.is-hifi { color: var(--info); }
+.rolemap tbody th { font-weight: 600; text-align: left; white-space: nowrap; }
+.rolemap td.is-entry { font-weight: 600; background: var(--primary-soft); }
+
+@media (max-width: 1180px) {
+  .flowmap { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .flownode__arrow { display: none; }
+}
+@media (max-width: 900px) {
+  .brief-grid, .flowloops { grid-template-columns: 1fr; }
+}
+@media (max-width: 720px) {
+  .flowmap { grid-template-columns: 1fr; gap: 20px; }
+  .flownode__arrow { display: grid; right: auto; left: 50%; top: auto; bottom: -19px; transform: translateX(-50%); }
+  .flownode__arrow .h { display: none; }
+  .flownode__arrow .v { display: block; }
+}
+.flowloops > div { display: block; position: relative; padding-left: 20px; }
+.flowloops > div > svg { position: absolute; left: 0; top: 0; }
+.grid-2--overview { grid-template-columns: 1fr; }
+@media (max-width: 1100px) {
+  .table--areas th.num { white-space: normal; min-width: 56px; }
+  .table--areas th, .table--areas td { padding-left: 10px; padding-right: 10px; }
+}

@@ -49,7 +49,7 @@ export interface Cooler {
 
 export type ContactPref = 'whatsapp' | 'sms' | 'call' | 'none';
 
-export type IssueSource = 'Sensor alert' | 'Helpline complaint' | 'Rep report' | 'Manager request';
+export type IssueSource = 'Sensor alert' | 'Helpline complaint' | 'Rep report' | 'Manager request' | 'Visit gap';
 export type Confirmation = 'confirmed' | 'suspected' | 'unverified';
 export type IssueCategory = 'cooling_fault' | 'power' | 'no_signal' | 'condition_unknown' | 'stocking' | 'low_sales';
 export type IssueStatus = 'reported' | 'under_review' | 'actioned' | 'closed';

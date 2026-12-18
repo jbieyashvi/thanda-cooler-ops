@@ -57,6 +57,7 @@ export function Overview() {
         overdue: vs.filter((v) => v.overdue).length,
         verify: vs.filter((v) => v.tier === 'verify').length,
         avgShare,
+        avgCases: vs.length ? Math.round(vs.reduce((s, v) => s + v.cooler.casesMonthly, 0) / vs.length) : 0,
         stale: vs.filter((v) => v.cooler.type === 'Basic' && v.visitDays > VERY_STALE_VISIT_DAYS).length,
       };
     });
@@ -195,7 +196,7 @@ export function Overview() {
           </ul>
         </Card>
 
-        <Card title="Area breakdown"   info="Demo records by area. Thanda share is a commercial figure: the average at each cooler's last rep visit, not a measure of cooling." className="card--flush">
+        <Card title="Areas and reps" info="Demo records by area. Each area is one rep's beat. “Not visited” counts basic coolers with no rep visit in 30+ days — the only way their condition becomes known. Sales and Thanda share are commercial figures from the last rep visit, not a measure of cooling." className="card--flush">
           <div className="table-wrap">
             <table className="table table--compact table--areas table--soft">
               <thead>
@@ -205,6 +206,8 @@ export function Overview() {
                   <th scope="col" className="num">Cooling</th>
                   <th scope="col" className="num">Overdue</th>
                   <th scope="col" className="num">Verify</th>
+                  <th scope="col" className="num" title="Basic coolers with no rep visit in 30+ days">Not visited 30d</th>
+                  <th scope="col" className="num" title="Average cases per cooler per month">Cases/mo</th>
                   <th scope="col" className="num">Avg share</th>
                 </tr>
               </thead>
@@ -213,12 +216,14 @@ export function Overview() {
                   <tr key={a.area} className="row-link" onClick={() => navigate(`coolers?area=${encodeURIComponent(a.area)}`)}>
                     <td>
                       <a href={`#/coolers?area=${encodeURIComponent(a.area)}`} onClick={(e) => e.stopPropagation()} className="cell-link">{a.area}</a>
-                      <div className="cell-sub">{a.city}{state.zone === 'All' ? ` · ${a.zone}` : ''} · {a.smart} smart</div>
+                      <div className="cell-sub">{a.city}{state.zone === 'All' ? ` · ${a.zone}` : ''} · Rep {a.rep}</div>
                     </td>
                     <td className="num">{a.count}</td>
                     <td className="num">{a.confirmed ? <span className="num-tone num-tone--critical">{a.confirmed}</span> : <span className="muted">0</span>}</td>
                     <td className="num">{a.overdue ? <span className="num-tone num-tone--critical">{a.overdue}</span> : <span className="muted">0</span>}</td>
                     <td className="num">{a.verify ? <span className="num-tone num-tone--warning">{a.verify}</span> : <span className="muted">0</span>}</td>
+                    <td className="num">{a.stale ? <span className="num-tone num-tone--warning">{a.stale}</span> : <span className="muted">0</span>}</td>
+                    <td className="num">{a.avgCases}</td>
                     <td className="num">{a.avgShare}%</td>
                   </tr>
                 ))}

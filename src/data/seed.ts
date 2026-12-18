@@ -393,6 +393,41 @@ export function seedState(coolers: Cooler[]) {
     { id: 'm-3', requestId: 'TH-40557', coolerId: 'TC-40557', kind: 'visit', at: addHours(sgReported, 5), channel: 'whatsapp' },
   );
 
+  // --- Maa Tara Stores: basic cooler, not visited for 55 days → rep inspection on tomorrow's route ---
+  const mt = coolers.find((c) => c.id === 'TC-30113')!;
+  const mtReported = daysAgo(1, 9, 30);
+  issues.push({
+    ...mkIssue('TC-30113', 'Not visited for 55 days — condition unknown', 'condition_unknown', 'unverified', 'Visit gap', mtReported, 'actioned', [
+      { id: 'ev1', kind: 'system', label: 'Live monitoring', value: 'Basic cooler — no sensor. Current condition unknown.', source: 'Asset register', at: mtReported },
+      { id: 'ev2', kind: 'inspection', label: 'Last rep inspection', value: 'Cooling OK · Thanda share 70%', source: `${mt.rep} · field app`, at: daysAgo(55, 13, 0) },
+    ]),
+    id: 'ISS-30113',
+    reportedBy: 'Visit-gap rule (basic cooler, 30+ days)',
+  });
+  requests.push({
+    id: 'TH-30113',
+    issueId: 'ISS-30113',
+    coolerId: 'TC-30113',
+    actionType: 'inspection',
+    team: `Field sales · ${mt.area}`,
+    assignee: mt.rep,
+    windowDate: '2026-12-17',
+    windowSlot: '10:00–13:00',
+    scheduleConfirmed: true,
+    priority: 'Medium',
+    reason: 'Basic cooler not visited for 55 days. Check it is cooling and what is inside.',
+    notes: 'Owner prefers a phone call; no WhatsApp consent on file.',
+    shopkeeperPref: 'call',
+    stage: 'scheduled',
+    createdAt: addHours(mtReported, 0.5),
+    createdBy: 'Rahul Menon',
+    escalations: [],
+    events: [
+      e(addHours(mtReported, 0.5), 'Request created', 'Service Desk · Rahul Menon', undefined, 'info'),
+      e(addHours(mtReported, 1), 'Added to route', mt.rep, 'On the 17 Dec Salt Lake beat.', 'success'),
+    ],
+  });
+
   // --- Simulated issues for density (clearly simulated records) ---
   const sim = coolers.filter((c) => c.simulated);
   for (const zone of ZONES) {

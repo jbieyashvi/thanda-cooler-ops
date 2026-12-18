@@ -30,10 +30,11 @@ Demo state is saved in `localStorage` (key `thanda-cooler-ops-demo-v2`). **Reset
 | Choose → assign → review | `#/issues/:id/act` | A recommended action with the reason for it. Routing, validation (error summary plus inline errors), "Awaiting schedule", and a simulated failure where Retry reuses the same reference. |
 | Service request tracking | `#/requests/:id` | Stage stepper, overdue banner, next update due, escalation (same request, priority raised) and partner/rep simulation controls. |
 | Field tasks | `#/field` | Inspections and visits by rep. |
+| Brief & flow map | `#/brief` | The one-page summary (users, assumptions, research, why Spot and Act are hi-fi), the flow map with hi-fi/wireframe stages, where each role enters, stage owners, metrics, languages and the note on AI use. |
 | Supporting flows (wireframes) | `#/flows/w1`–`w4` | Labelled lower-fidelity flows. W1: understand the issue. W2: field app at 360×800, offline save/sync, Hindi. W3: WhatsApp with consent and SMS/call fallback. W4: verify, close, reopen or escalate. |
 | Field app full-screen | `#/mobile` | The W2 phone app on its own. |
 
-The top bar switches zone (North / South) and role (Manager / Service desk).
+The top bar switches zone (North / South / East / West / All) and role (Manager / Service desk). Status labels follow the brief: Cooling, Too warm, Switched off, No signal, No live data.
 
 ## Walkthroughs
 
