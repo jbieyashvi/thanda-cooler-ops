@@ -43,40 +43,56 @@ export function lastVerified(c: Cooler) {
 }
 
 export function CoolerGlyph({ kind, state, size = 20, title }: { kind: 'smart' | 'basic'; state: GlyphState; size?: number; title?: string }) {
-  const w = Math.round((size * 22) / 28);
+  const w = Math.round((size * 24) / 28);
+  const smart = kind === 'smart';
   return (
     <svg
       className={`cglyph cglyph--${kind} cglyph--${state}`}
       width={w}
       height={size}
-      viewBox="0 0 22 28"
+      viewBox="0 0 24 28"
       role={title ? 'img' : undefined}
       aria-label={title}
       aria-hidden={title ? undefined : true}
       focusable="false"
     >
       {title && <title>{title}</title>}
-      {/* cabinet */}
-      <rect className="cglyph__body" x="1.5" y="2.5" width="15" height="22.5" rx="2.4" />
-      {/* brand canopy */}
-      <path className="cglyph__canopy" d="M3.9 2.5h10.2a2.4 2.4 0 0 1 2.4 2.4v1.6h-15V4.9a2.4 2.4 0 0 1 2.4-2.4z" />
-      {/* glass door + shelves */}
-      <rect className="cglyph__glass" x="3.7" y="8.5" width="10.6" height="14.2" rx="0.9" />
-      <path className="cglyph__shelf" d="M3.7 13.2h10.6M3.7 17.9h10.6" />
-      <path className="cglyph__handle" d="M12.6 10.6v3.2" />
-      {/* feet */}
+      {/* cabinet: identical silhouette for both models */}
+      <rect className="cglyph__body" x="1.5" y="3" width="15" height="22" rx="2.4" />
+      {smart ? (
+        <>
+          {/* Smart: solid cobalt header with a digital readout, always (even offline) */}
+          <path className="cglyph__canopy" d="M3.9 3h10.2a2.4 2.4 0 0 1 2.4 2.4V8.6h-15V5.4A2.4 2.4 0 0 1 3.9 3z" />
+          <rect className="cglyph__display" x="3.8" y="4.9" width="5.4" height="1.9" rx="0.6" />
+        </>
+      ) : (
+        /* Basic: plain outlined header, no electronics */
+        <path className="cglyph__canopy" d="M1.5 8.6h15" />
+      )}
+      <rect className="cglyph__glass" x="3.7" y="10.3" width="10.6" height="12.6" rx="0.9" />
+      <path className="cglyph__shelf" d="M3.7 14.5h10.6M3.7 18.7h10.6" />
       <path className="cglyph__feet" d="M4.4 25v1.6M13.6 25v1.6" />
 
-      {kind === 'smart' ? (
+      {smart ? (
         <g className="cglyph__sensor">
-          <circle className="cglyph__halo" cx="17.4" cy="4.6" r="4.4" />
-          <circle className="cglyph__dot" cx="17.4" cy="4.6" r="2.7" />
-          {state === 'offline' && <path className="cglyph__slash" d="M15.5 6.5l3.8-3.8" />}
+          <circle className="cglyph__halo" cx="18.2" cy="5.6" r="5.6" />
+          <circle className="cglyph__dot" cx="18.2" cy="5.6" r="4.3" />
+          {state === 'unknown' ? (
+            <path className="cglyph__bolt" d="M18.9 2.9l-2.3 3.4h1.6l-.8 2.6 2.4-3.6h-1.6z" />
+          ) : (
+            <>
+              <path className="cglyph__wave" d="M15.9 5.2q2.3-2 4.6 0M17.1 6.5q1.1-.9 2.2 0" />
+              <circle className="cglyph__wave-dot" cx="18.2" cy="7.8" r="0.75" />
+            </>
+          )}
+          {state === 'offline' && <path className="cglyph__slash" d="M15.3 8.5l5.8-5.8" />}
         </g>
       ) : (
         <g className="cglyph__inspect">
-          <rect className="cglyph__tag" x="12.2" y="17.8" width="8.6" height="8.6" rx="2" />
-          {state === 'checked' ? <path className="cglyph__tick" d="M14.4 22.2l1.6 1.6 2.8-3" /> : <path className="cglyph__tick" d="M14.6 22.1h4" />}
+          {/* clipboard = verified by a person on a visit */}
+          <rect className="cglyph__tag" x="13.2" y="16.4" width="9.3" height="10.6" rx="1.6" />
+          <rect className="cglyph__clip" x="15.8" y="15.4" width="4.1" height="2.2" rx="0.7" />
+          {state === 'checked' ? <path className="cglyph__tick" d="M15.4 22l1.6 1.6 2.9-3.1" /> : <path className="cglyph__tick" d="M15.6 21.9h4.5" />}
         </g>
       )}
     </svg>
