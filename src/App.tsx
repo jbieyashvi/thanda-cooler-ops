@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  LayoutDashboard, Refrigerator, AlertCircle, Wrench, ClipboardList, Layers, BookOpen, FileText, RotateCcw, Menu, X, CheckCircle2, Info, AlertTriangle,
+  LayoutDashboard, Refrigerator, AlertCircle, Wrench, ClipboardList, Layers, BookOpen, FileText, RotateCcw, LogOut, Menu, X, CheckCircle2, Info, AlertTriangle,
 } from 'lucide-react';
 import { useStore, freshState, resetDemo } from './state/store';
 import { useRoute, navigate } from './state/router';
@@ -19,6 +19,7 @@ import { FieldTasks } from './pages/FieldTasks';
 import { SupportingFlows } from './flows/SupportingFlows';
 import { Brief } from './pages/Brief';
 import { MobileStandalone } from './flows/MobileApp';
+import { Login, isSignedIn, signOut } from './pages/Login';
 import { GuideModal, WalkthroughTracker } from './components/Guide';
 import { CoolerDrawer } from './components/CoolerDrawer';
 import { Modal, useTruncationTitles } from './components/ui';
@@ -34,6 +35,9 @@ const NAV = [
 export default function App() {
   const route = useRoute();
   if (route.path[0] === 'mobile') return <MobileStandalone />;
+  // Shared root link always lands on sign-in; deep links need a session and return to the page after sign-in.
+  if (route.path[0] === 'login' || !route.raw) return <Login />;
+  if (!isSignedIn()) return <Login next={route.raw} />;
   return <Shell />;
 }
 
@@ -123,6 +127,7 @@ function Shell() {
               <span className="profile__name">{profile.name}</span>
               <span className="profile__role">{profile.role}</span>
             </span>
+            <button className="icon-btn profile__out" onClick={signOut} aria-label="Sign out" title="Sign out"><LogOut size={16} /></button>
           </div>
         </div>
       </aside>
