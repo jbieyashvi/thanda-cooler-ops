@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Wrench, ClipboardCheck, MessageCircle, UserCheck, Sparkles, AlertTriangle, RotateCw, Loader2, Info } from 'lucide-react';
 import { useStore, actorFor } from '../state/store';
 import { useRoute, navigate, setQuery } from '../state/router';
-import { activeRequestsFor, activeRequestForCooler, ACTION_LABEL, issueAgeHours, isRepairOverdue, windowText, visitPlanText, TARGET_HOURS } from '../data/derive';
+import { activeRequestsFor, activeRequestForCooler, faultConfirmed, urgencyOf, viewCooler, ACTION_LABEL, issueAgeHours, isRepairOverdue, windowText, visitPlanText, TARGET_HOURS } from '../data/derive';
 import { TECH_PARTNER, MANAGERS } from '../data/seed';
 import { fmtDuration, nowIso, isoDateOnly, addHours, fmtDateTime, fmtDate, fmtDaysAgo, todayIso } from '../data/time';
 import { Card, Callout, KV, Badge, StageBadge, EmptyState } from '../components/ui';
@@ -46,8 +46,11 @@ const OPTIONS: Option[] = [
 ];
 
 export function recommend(issue: Issue, c: Cooler): { type: ActionType; because: string } {
-  if (issue.category === 'cooling_fault' && issue.confirmation === 'confirmed')
+  // A technician only for a fault seen on site or diagnosed. A warm sensor alone gets a rep check first.
+  if (faultConfirmed(issue))
     return { type: 'technician', because: (c.type === 'Smart' && c.condition === 'too_warm' ? `Sensor shows ${c.tempC ?? '—'}°C, ${c.hoursAbove8}h above 8°C — a cooling issue is detected.` : 'A rep inspection found the cooler not cooling.') + (issue.diagnosis?.status === 'confirmed' ? ' We already know why.' : ' We don’t know why yet — the technician will find out.') };
+  if (issue.category === 'cooling_fault')
+    return { type: 'inspection', because: c.type === 'Smart' && c.condition === 'too_warm' ? `Sensor shows ${c.tempC ?? '—'}°C, ${c.hoursAbove8}h above 8°C. The cause is not known: a rep checks why before a repair is booked.` : 'The shop says it is not cooling. Nobody has checked yet: a rep checks on site first.' };
   if (issue.category === 'power')
     return { type: 'inspection', because: `No power for ${c.hoursNoPower}h. This could be a local power cut or the cooler being switched off — a rep should check before anything else. It is not treated as misuse.` };
   if (issue.category === 'stocking')
@@ -217,7 +220,8 @@ function AssignStep({ issue, cooler }: { issue: Issue; cooler: Cooler }) {
   const [f, setF] = useState<Draft>(() => ({
     windowDate: draft.windowDate ?? isoDateOnly(addHours(nowIso(), 24)),
     windowSlot: draft.windowSlot ?? '',
-    priority: draft.priority ?? '',
+    // Default urgency follows the shared priority, the same as a one-click send from the drawer.
+    priority: draft.priority ?? urgencyOf(viewCooler(cooler, state.issues, state.requests).priority.level),
     reason: draft.reason ?? rec.because,
     notes: draft.notes ?? '',
     shopkeeperPref: draft.shopkeeperPref ?? cooler.contactPref,

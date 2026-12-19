@@ -1,20 +1,20 @@
 import { useMemo, useState } from 'react';
-import { DecisionDialog } from '../components/DecisionDialog';
+import { BusinessReviewDialog } from '../components/DecisionDialog';
 import { ArrowRight, ChevronRight, MapPin, Wrench, Eye, X } from 'lucide-react';
 import { useStore } from '../state/store';
-import { NextChip, nextStep } from '../components/NextChip';
 import { useViews } from '../state/selectors';
 import { NETWORK, ZONES, AREAS } from '../data/seed';
-import { VERY_STALE_VISIT_DAYS, isRepairOverdue, isActive, needsDecision, byPriority, coolerNow, PRIORITY_LABEL, PRIORITY_HINT, type PriorityLevel } from '../data/derive';
+import { VERY_STALE_VISIT_DAYS, isRepairOverdue, isActive, needsDecision, byPriority, PRIORITY_LABEL, PRIORITY_HINT, type PriorityLevel } from '../data/derive';
 import { navigate, setQuery, useRoute } from '../state/router';
-import { Card, SimTag, InfoTip, PriorityBadge } from '../components/ui';
+import { Card, SimTag, InfoTip } from '../components/ui';
 import { CoolerGlyph, coolerSignal } from '../components/CoolerGlyph';
+import { CoolerTable } from './Coolers';
 import type { Zone } from '../data/types';
 
 const nf = new Intl.NumberFormat('en-IN');
 
 export function Overview() {
-  const { state, dispatch, toast } = useStore();
+  const { state } = useStore();
   const [moving, setMoving] = useState<string | null>(null);
   const views = useViews();
   const zones: Zone[] = state.zone === 'All' ? ZONES : [state.zone];
@@ -141,13 +141,12 @@ export function Overview() {
                   <span className="fix-row__how fix-row__how--verify">{i.category === 'low_sales' ? 'Sales low again' : 'Move this cooler?'}</span>
                 </button>
                 <span className="decide-row__btns">
-                  <button className="btn btn--sm btn--primary" onClick={() => setMoving(i.id)}>Move it…</button>
-                  <button className="btn btn--sm" onClick={() => { dispatch({ type: 'MANAGER_ASK', issueId: i.id, kind: 'keep' }); toast('Cooler stays at this shop', 'success'); }}>Keep it</button>
+                  <button className="btn btn--sm btn--primary" onClick={() => setMoving(i.id)}>Business review…</button>
                 </span>
               </li>
             ))}
           </ul>
-          {(() => { const d = decisions.find((x) => x.i.id === moving); return d ? <DecisionDialog kind="move" issue={d.i} cooler={d.c} onClose={() => setMoving(null)} /> : null; })()}
+          {(() => { const d = decisions.find((x) => x.i.id === moving); return d ? <BusinessReviewDialog issue={d.i} cooler={d.c} onClose={() => setMoving(null)} /> : null; })()}
         </Card>
       )}
 
@@ -165,29 +164,7 @@ export function Overview() {
         {queue.length === 0 ? (
           <p className="pq-empty">{prio ? `No ${PRIORITY_LABEL[prio].toLowerCase()} priority coolers in ${zoneLabel.toLowerCase()}.` : 'Nothing needs attention. Every cooler has fresh evidence.'}</p>
         ) : (
-          <div className="pq" role="table" aria-label="Priority queue">
-            <div className="pq__head" role="row">
-              <span role="columnheader">Cooler</span>
-              <span role="columnheader">Priority</span>
-              <span role="columnheader">Why</span>
-              <span role="columnheader">Condition now</span>
-              <span role="columnheader">Next action</span>
-            </div>
-            {queue.map((v) => {
-              const now = coolerNow(v.cooler);
-              const sig = coolerSignal(v.cooler);
-              const open = query.get('cooler') === v.cooler.id;
-              return (
-                <button key={v.cooler.id} role="row" className={`pq__row ${open ? 'is-selected' : ''}`} onClick={() => setQuery({ cooler: v.cooler.id, panel: null }, false)} aria-label={`${v.cooler.shop}, ${v.cooler.id}. ${v.priority.level} priority: ${v.priority.reason}`}>
-                  <span role="cell" className="pq__cooler"><CoolerGlyph kind={sig.kind} state={sig.state} size={26} title={sig.detail} /><span className="pq__who"><b>{v.cooler.shop}</b><small className="mono">{v.cooler.id}</small></span></span>
-                  <span role="cell"><PriorityBadge level={v.priority.level} /></span>
-                  <span role="cell" className="pq__why">{v.priority.reason}</span>
-                  <span role="cell" className={`pq__cond pq__cond--${now.tone}`}>{now.text.replace(/\.$/, '')}</span>
-                  <span role="cell" className="pq__next"><NextChip step={nextStep(v.issue, v.cooler, state.requests, state.role, true)} /></span>
-                </button>
-              );
-            })}
-          </div>
+          <CoolerTable rows={queue} label="Priority queue" />
         )}
         {inQueue.length > QUEUE_ROWS && (
           <div className="pq__more">

@@ -1,11 +1,11 @@
 import { ArrowRight, Radio, MessageSquare, ClipboardCheck, Server, ArrowLeft, Check } from 'lucide-react';
+import { workOf, stepFor } from '../data/workflow';
 import { useStore } from '../state/store';
 import { navigate } from '../state/router';
-import { activeRequestsFor, nextUpdate, lastAsk, issueAgeHours, isRepairOverdue, windowText, visitPlanText, coolerNow, needsDecision, suspectedMisuse, ACTION_LABEL, diagnosisOf, DIAGNOSIS_LABEL, CONDITION_LABEL } from '../data/derive';
+import { activeRequestsFor, nextUpdate, lastAsk, issueAgeHours, isRepairOverdue, windowText, visitPlanText, coolerNow, needsDecision, diagnosisOf, DIAGNOSIS_LABEL, CONDITION_LABEL } from '../data/derive';
 import { fmtDateTime, fmtDuration, fmtDate, fmtAgo, todayIso } from '../data/time';
 import { Callout, EmptyState, Timeline, Disclosure, KV, SlaBar, SimTag } from '../components/ui';
 import { ManagerIssue } from './ManagerIssue';
-import { recommend } from './ActionWizard';
 import type { Evidence } from '../data/types';
 
 const EV_ICON: Record<Evidence['kind'], typeof Radio> = { sensor: Radio, complaint: MessageSquare, inspection: ClipboardCheck, system: Server };
@@ -30,7 +30,6 @@ export function IssueReview({ issueId }: { issueId: string }) {
   const checking = req?.stage === 'awaiting_verification';
   const decide = needsDecision(issue, state.requests);
   const ask = lastAsk(issue);
-  const decided = lastAsk(issue, ['move', 'keep', 'replace']);
   const now = coolerNow(cooler);
   const diag = diagnosisOf(issue);
   const team = req?.team.replace(/\s*\(.*\)$/, '');
@@ -67,20 +66,16 @@ export function IssueReview({ issueId }: { issueId: string }) {
         ? { text: 'Waiting for the manager.', sub: 'The manager decides to move or keep this cooler.' }
         : { text: 'Nobody yet.', sub: `Waiting ${fmtDuration(age)}.` };
 
-  // One main button. "Tell a senior" only appears when the repair is late.
+  // One main button: the shared workflow's next step for this role, done in the drawer (same dialogs everywhere).
+  const flow = workOf(cooler, issue, state.requests);
+  const st = stepFor(flow, issue, state.role);
   const main = closed
     ? { label: 'See how it was closed', href: `#/flows/w4?issue=${issue.id}`, tone: '' }
-    : checking
-      ? { label: 'Verify cooling', href: `#/issues?problem=${issue.id}`, tone: 'btn--primary' }
-      : overdue && req && !seniorTold
-        ? { label: 'Follow up on repair', href: `#/requests/${req.id}?escalate=1`, tone: 'btn--danger' }
-        : req
-          ? { label: 'See the job', href: `#/requests/${req.id}`, tone: '' }
-          : decide
-            ? null
-            : decided
-              ? { label: decided.kind === 'move' ? 'Plan the move' : decided.kind === 'replace' ? 'Send a new cooler' : 'Send rep to talk to the shop', href: `#/issues/${issue.id}/act`, tone: 'btn--primary' }
-              : { label: suspectedMisuse(issue) ? 'Review evidence' : ACTION_LABEL[recommend(issue, cooler).type], href: `#/issues/${issue.id}/act`, tone: 'btn--primary' };
+    : st?.mine
+      ? { label: st.text[0].toUpperCase() + st.text.slice(1), href: state.role === 'desk' ? `#/issues?problem=${issue.id}` : `#/issues/${issue.id}?cooler=${cooler.id}&panel=repair`, tone: st.tone === 'critical' ? 'btn--danger' : 'btn--primary' }
+      : req
+        ? { label: 'See the job', href: `#/requests/${req.id}`, tone: '' }
+        : null;
 
   const done: string[] = [];
   if (seniorTold) done.push(`Senior told: ${seniorTold.to} · ${fmtAgo(seniorTold.at)}`);

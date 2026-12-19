@@ -5,13 +5,14 @@ import { useStore } from '../state/store';
 import { useViews } from '../state/selectors';
 import { useRoute, setQuery } from '../state/router';
 import { AREAS, ZONES } from '../data/seed';
-import { CONDITION_LABEL, basicCheckDue, byPriority, type CoolerView } from '../data/derive';
+import { CONDITION_LABEL, byPriority, type CoolerView } from '../data/derive';
 import { fmtDuration } from '../data/time';
 import { issueAgeHours } from '../data/derive';
-import { NextChip, nextStep } from '../components/NextChip';
+import { NextChip } from '../components/NextChip';
+import { workOf, stepFor } from '../data/workflow';
 import { CoolerGlyph, coolerSignal } from '../components/CoolerGlyph';
 import { ConditionBadge, EmptyState, Callout, Pagination, usePaged, PriorityBadge } from '../components/ui';
-import { needsDecision, UNASSIGNED_LATE_HOURS } from '../data/derive';
+import { UNASSIGNED_LATE_HOURS } from '../data/derive';
 import type { Condition, ZoneFilter } from '../data/types';
 
 const ATTENTION: Record<string, string> = {
@@ -201,27 +202,33 @@ export function Coolers() {
             action={<button className="btn" onClick={clearAll}>Clear filters</button>}
           />
         ) : (
-          <div className="table-wrap">
-            <table className="table table--queue table--clean table--coolers">
-              <thead>
-                <tr>
-                  <th scope="col" className="col-id">Cooler</th>
-                  <th scope="col" className="col-shop">Shop</th>
-                  <th scope="col" className="col-prio">Priority</th>
-                  <th scope="col" className="col-cond">Is it cooling?</th>
-                  <th scope="col" className="col-ev">Last checked</th>
-                  <th scope="col" className="col-issue">Who is on it</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pg.rows.map((v) => <Row key={v.cooler.id} v={v} />)}
-              </tbody>
-            </table>
-          </div>
+          <CoolerTable rows={pg.rows} />
         )}
         <Pagination {...pg} noun="Coolers" onPage={(p) => setQuery({ page: p === 1 ? null : String(p) })} onSize={(n) => setQuery({ size: n === 10 ? null : String(n), page: null })} />
       </div>
       )}
+    </div>
+  );
+}
+
+/** The cooler table. Coolers and the Overview priority queue share it, so rows look and behave the same. */
+export function CoolerTable({ rows, label }: { rows: CoolerView[]; label?: string }) {
+  return (
+    <div className="table-wrap">
+      <table className="table table--queue table--clean table--coolers" aria-label={label}>
+        <thead>
+          <tr>
+            <th scope="col" className="col-id">Cooler</th>
+            <th scope="col" className="col-shop">Shop</th>
+            <th scope="col" className="col-prio">Priority</th>
+            <th scope="col" className="col-ev">Last checked</th>
+            <th scope="col" className="col-issue">Who is on it</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((v) => <Row key={v.cooler.id} v={v} />)}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -283,9 +290,6 @@ function Row({ v }: { v: CoolerView }) {
       <td data-label="Priority">
         <div className="prio-cell"><PriorityBadge level={v.priority.level} reason={v.priority.reason} />{v.priority.level && <small>{v.priority.reason}</small>}</div>
       </td>
-      <td data-label="Is it cooling?">
-        <ConditionBadge c={c} />
-      </td>
       <td data-label="Last checked">
         <span className={v.freshness.stale ? 'stale' : ''}>{v.freshness.text}</span>
       </td>
@@ -298,21 +302,20 @@ function Row({ v }: { v: CoolerView }) {
   );
 }
 
-/** Who is dealing with this cooler, and one small line for the next step and whose it is. */
+/** Who is dealing with this cooler, and one small line for the next step and whose it is. Read from the shared workflow. */
 function WhoCell({ v, desk = false }: { v: CoolerView; desk?: boolean }) {
   const { state } = useStore();
   const c = v.cooler;
-  const req = v.request;
-  const step = nextStep(v.issue, c, state.requests, state.role);
-  if (req) {
-    const who = req.actionType === 'technician' ? req.team.replace(/\s*\(.*\)$/, '') : req.assignee;
+  const w = workOf(c, v.issue, state.requests);
+  const step = stepFor(w, v.issue, state.role);
+  if (w.stage === 'healthy') return <span className="muted">{c.type === 'Basic' ? 'Checked recently' : 'All fine'}</span>;
+  if (w.owner === 'manager') return (<><span className="strong">Waiting for manager</span><span><NextChip step={step} /></span></>);
+  if (w.req && w.stage !== 'decided') {
+    const who = w.req.actionType === 'technician' ? w.req.team.replace(/\s*\(.*\)$/, '') : w.req.assignee;
     return (<><span className="strong">{who}</span>{v.overdue && !desk && <span className="cell-sub text-critical strong">Repair late</span>}<span><NextChip step={step} shown={who} /></span></>);
   }
-  if (v.issue && needsDecision(v.issue, state.requests)) return (<><span className="strong">Waiting for manager</span><span><NextChip step={step} /></span></>);
-  const needsEyes = v.tier !== 'none' || basicCheckDue(c);
-  // Only a fresh sensor reading can say "fine". A basic cooler only says when it was last seen.
-  if (!needsEyes && !v.issue) return <span className="muted">{c.type === 'Basic' ? 'Checked recently' : 'All fine'}</span>;
-  if (!v.issue) return (<><span className="text-warning strong">Nobody yet</span><span><NextChip step={nextStep(undefined, c, state.requests, state.role, true)} /></span></>);
+  if (w.stage === 'decided') return (<><span className="strong">Service desk</span><span><NextChip step={step} shown="Desk" /></span></>);
+  if (!v.issue) return (<><span className="text-warning strong">Nobody yet</span><span><NextChip step={step} /></span></>);
   // Assigning is the service desk's job. The manager only sees if it waited too long.
   const waited = issueAgeHours(v.issue);
   return (<><span className="text-warning strong">Nobody yet{waited >= UNASSIGNED_LATE_HOURS && <span className="text-critical"> · {fmtDuration(waited)}</span>}</span><span><NextChip step={step} /></span></>);

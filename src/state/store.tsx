@@ -4,7 +4,7 @@ import type {
 } from '../data/types';
 import { sampleCoolers, simulatedCoolers, seedState, MANAGERS } from '../data/seed';
 import { nowIso, setClockOffset } from '../data/time';
-import { activeRequestForCooler, diagnosisFromInspection } from '../data/derive';
+import { activeRequestForCooler, activeRequestsFor, diagnosisFromInspection, proofOf } from '../data/derive';
 
 const POWER_FINDINGS = ['Power cut in area', 'Cooler switched off by shop'];
 
@@ -95,9 +95,10 @@ export type Action =
   | { type: 'QUEUE_INSPECTION'; item: PendingInspection }
   | { type: 'SYNC_STATE'; id: string; state: PendingInspection['state'] }
   | { type: 'APPLY_INSPECTION'; id: string }
-  | { type: 'SENSOR_CHECK'; issueId: string }
+  | { type: 'SENSOR_CHECK'; issueId: string; ok?: boolean }
   /** Demo stand-in: the beat rep looks at a basic cooler after a repair and finds it cold. */
-  | { type: 'REP_VERIFY'; issueId: string; by: string }
+  | { type: 'REP_VERIFY'; issueId: string; by: string; ok?: boolean }
+  | { type: 'ARRANGE_DECISION'; issueId: string; request: ServiceRequest }
   | { type: 'SHOP_CONFIRM'; requestId: string; working: boolean }
   | { type: 'CLOSE_ISSUE'; issueId: string; followUp: string | null; note: string; tellShop?: boolean }
   | { type: 'REOPEN_ISSUE'; issueId: string; reason: string }
@@ -328,22 +329,49 @@ function reducer(state: AppState, a: Action): AppState {
     case 'SENSOR_CHECK': {
       let s = tick(state);
       const issue = s.issues.find((i) => i.id === a.issueId)!;
+      if (a.ok === false) {
+        // Still warm after the repair: verification failed. The cooler reading is the proof.
+        s = { ...s, coolers: s.coolers.map((c) => (c.id === issue.coolerId ? { ...c, condition: 'too_warm', tempC: 11.4, hoursAbove8: Math.max(1, c.hoursAbove8), lastSignal: nowIso() } : c)) };
+        return mapIssue(s, a.issueId, (i) => ({
+          ...i,
+          verifyFailed: { source: 'Sensor reading', at: nowIso(), detail: '11.4°C — still above 8°C after the repair' },
+          evidence: [...i.evidence, { id: `sen-${Date.now()}`, kind: 'sensor', label: 'Verification reading', value: '11.4°C · still above 8°C', source: 'Smart sensor · 15-min interval', at: nowIso() }],
+          events: [...i.events, ev('Sensor check failed: still warm', 'Smart sensor', '11.4°C after the repair.', 'critical')],
+        }));
+      }
       s = { ...s, coolers: s.coolers.map((c) => (c.id === issue.coolerId ? { ...c, condition: 'cooling', tempC: 5.1, hoursAbove8: 0, hoursNoPower: 0, lastSignal: nowIso() } : c)) };
       return mapIssue(s, a.issueId, (i) => ({
         ...i,
-        verification: { ...i.verification, source: 'Sensor reading', at: nowIso(), detail: '5.1°C — below 8°C for the last 3 readings' },
+        verification: { source: 'Sensor reading', at: nowIso(), detail: '5.1°C — below 8°C for the last 3 readings' },
         evidence: [...i.evidence, { id: `sen-${Date.now()}`, kind: 'sensor', label: 'Verification reading', value: '5.1°C · below 8°C for 45 min', source: 'Smart sensor · 15-min interval', at: nowIso() }],
         events: [...i.events, ev('Sensor confirms cooling', 'Smart sensor', '5.1°C, below 8°C for the last 3 readings.', 'success')],
       }));
     }
     case 'REP_VERIFY': {
       const s = tick(state, 30);
+      if (a.ok === false)
+        return mapIssue(s, a.issueId, (i) => ({
+          ...i,
+          verifyFailed: { source: 'Rep inspection', at: nowIso(), detail: `${a.by}: still not cold, 12°C on the probe` },
+          evidence: [...i.evidence, { id: `rv-${Date.now()}`, kind: 'inspection', label: 'Rep check after repair', value: 'Not cold · 12°C on the probe', source: `${a.by} · on site`, at: nowIso() }],
+          events: [...i.events, ev('Rep check failed: still not cold', a.by, '12°C on the probe.', 'critical')],
+        }));
       return mapIssue(s, a.issueId, (i) => ({
         ...i,
         verification: { source: 'Rep inspection', at: nowIso(), detail: `${a.by}: cold to touch, 6°C on the probe` },
         evidence: [...i.evidence, { id: `rv-${Date.now()}`, kind: 'inspection', label: 'Rep check after repair', value: 'Cold · 6°C on the probe', source: `${a.by} · on site`, at: nowIso() }],
         events: [...i.events, ev('Rep confirms cooling after repair', a.by, '6°C on the probe.', 'success')],
       }));
+    }
+    case 'ARRANGE_DECISION': {
+      // The desk acts on the manager's decision: any job still open ends and the decision's own job starts.
+      let s = tick(state);
+      const by = actorFor(s.role, s.zone);
+      if (s.requests.some((x) => x.id === a.request.id)) return state;
+      s = { ...s, requests: s.requests.map((r) => (r.issueId === a.issueId && r.stage !== 'closed' ? { ...r, stage: 'closed', events: [...r.events, ev('Ended — replaced by the manager’s decision', by, a.request.reason, 'warning')] } : r)) };
+      const created: ServiceRequest = { ...a.request, createdAt: nowIso(), events: [ev('Request created', by, `${a.request.team} · awaiting schedule`, 'info')] };
+      s = { ...s, requests: [...s.requests, created] };
+      return mapIssue(s, a.issueId, (i) => ({ ...i, status: 'actioned', events: [...i.events, ev(`${labelFor(a.request.actionType)} — ${a.request.id} created`, by, `Owner: ${a.request.assignee} · ${a.request.reason}`, 'info')] }));
     }
     case 'SHOP_CONFIRM': {
       let s = tick(state, 20);
@@ -356,8 +384,11 @@ function reducer(state: AppState, a: Action): AppState {
       }));
     }
     case 'CLOSE_ISSUE': {
+      const issue0 = state.issues.find((i) => i.id === a.issueId);
+      // Close only with fresh proof that it is cold, taken after the work was reported done.
+      if (!issue0 || !proofOf(issue0, activeRequestsFor(issue0.id, state.requests)[0])?.ok) return state;
       let s = tick(state);
-      const issue = s.issues.find((i) => i.id === a.issueId)!;
+      const issue = issue0;
       const insp = s.requests.filter((r) => r.issueId === issue.id && r.inspection?.cooling === 'cold').map((r) => r.inspection!).pop();
       s = mapIssue(s, a.issueId, (i) => ({
         ...i,
@@ -383,6 +414,7 @@ function reducer(state: AppState, a: Action): AppState {
         status: 'under_review',
         closedAt: undefined,
         verification: undefined,
+        verifyFailed: undefined,
         shopkeeper: undefined,
         reopenCount: i.reopenCount + 1,
         events: [...i.events, ev('Issue reopened', actorFor(s.role, s.zone), a.reason, 'warning')],

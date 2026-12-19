@@ -88,6 +88,8 @@ export interface Issue {
   reopenCount: number;
   closedAt?: string;
   verification?: Verification;
+  /** A post-repair check that found it still not cold. Cleared when the issue reopens. */
+  verifyFailed?: Verification;
   shopkeeper?: { working: boolean; at: string };
   followUpVisit?: string | null;
   diagnosis?: Diagnosis;

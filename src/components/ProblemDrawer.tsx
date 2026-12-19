@@ -30,7 +30,7 @@ export function ProblemDrawer() {
           {prio && <p className="drawer-prio drawer-prio--head"><PriorityBadge level={prio.level} /> {prio.level && <b>{prio.reason}</b>}</p>}
         </div>
       }
-      footer={<DrawerFoot actions={pv.actions} link={{ label: 'Open full page', onClick: () => navigate(`issues/${issue.id}`) }} />}
+      footer={<DrawerFoot primary={pv.primary} more={pv.more} idle="Nothing for you now." link={{ label: 'Open full page', onClick: () => navigate(`issues/${issue.id}`) }} />}
     >
       {pv.body}
     </Drawer>

@@ -1,0 +1,377 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ArrowRight, ChevronDown } from 'lucide-react';
+import { useStore, actorFor } from '../state/store';
+import { navigate } from '../state/router';
+import { activeRequestsFor, openIssueFor, issueAgeHours, canReplace, lastAsk, viewCooler, urgencyOf } from '../data/derive';
+import { fmtDuration, fmtDate, fmtDateTime, fmtAgo, todayIso, nowIso, isoDateOnly, addHours, daysSince } from '../data/time';
+import { TECH_PARTNER } from '../data/seed';
+import { workOf, stepFor, type Work, type Step, type ActKey } from '../data/workflow';
+import { Modal } from './ui';
+import { VerifyDialog } from './VerifyDialog';
+import { DecisionDialog, BusinessReviewDialog, type Decision } from './DecisionDialog';
+import { ConfirmDialog, type ConfirmSpec } from './ConfirmDialog';
+import { routeFor } from '../pages/ActionWizard';
+import type { ActionType, Cooler, Issue, IssueCategory, IssueSource, ServiceRequest } from '../data/types';
+
+export interface FootAction { label: string; onClick: () => void; tone?: 'primary' | 'danger' }
+
+const SLOT = '10:00–13:00';
+
+/**
+ * Every action a drawer offers, for one cooler and its open problem, read from the shared workflow.
+ * One primary action (the workflow's next step for this role) and the rest in a menu.
+ * Each one asks first in a dialog, then shows a toast with Undo.
+ */
+export function useWorkActions(coolerId: string | undefined, issueId?: string) {
+  const { state, dispatch, toast } = useStore();
+  const [confirm, setConfirm] = useState<ConfirmSpec | null>(null);
+  const [verifyOpen, setVerifyOpen] = useState(false);
+  const [decision, setDecision] = useState<Decision | null>(null);
+  const [business, setBusiness] = useState(false);
+  const [dialog, setDialog] = useState<'reassign' | 'status' | null>(null);
+  const cooler = coolerId ? state.coolers.find((c) => c.id === coolerId) : undefined;
+  if (!cooler) return null;
+  const issue: Issue | undefined = issueId ? state.issues.find((i) => i.id === issueId) : openIssueFor(cooler.id, state.issues);
+  const desk = state.role === 'desk';
+  const w: Work = workOf(cooler, issue, state.requests);
+  const step: Step | null = stepFor(w, issue, state.role);
+  const req = issue ? activeRequestsFor(issue.id, state.requests)[0] : undefined;
+  const prio = viewCooler(cooler, state.issues, state.requests).priority;
+  const urgency = urgencyOf(prio.level);
+  const age = issue ? issueAgeHours(issue) : 0;
+  const team = req?.team.replace(/\s*\(.*\)$/, '');
+  const who = req ? (req.actionType === 'technician' ? team! : req.assignee) : '';
+  const seniorFor = req?.actionType === 'technician' ? `${team} supervisor` : 'Regional sales manager';
+  const canMsg = cooler.contactPref === 'whatsapp' || cooler.contactPref === 'sms';
+  const dayPassed = !!req && !req.scheduleConfirmed && req.windowDate < todayIso();
+
+  // Undo puts the whole demo back exactly as it was before the click.
+  const withUndo = (msg: string, tone: 'success' | 'warning', run: () => void) => {
+    const before = state;
+    run();
+    toast(msg, tone, { label: 'Undo', run: () => dispatch({ type: 'RESET', state: before }) });
+  };
+
+  // ---- Building blocks ----
+  const newIssueId = () => {
+    let id = `ISS-${cooler.id.slice(3)}`;
+    if (state.issues.some((i) => i.id === id)) id = `${id}-${state.issues.filter((i) => i.coolerId === cooler.id).length + 1}`;
+    return id;
+  };
+  const openIssue = (category: IssueCategory, title: string, detail: string, source: IssueSource) => {
+    const id = newIssueId();
+    dispatch({ type: 'CREATE_ISSUE', issue: { id, coolerId: cooler.id, title, category, confirmation: 'unverified', source, detail } });
+    return id;
+  };
+  const noIssueCase = (): { category: IssueCategory; title: string; detail: string } =>
+    cooler.condition === 'too_warm'
+      ? { category: 'cooling_fault', title: 'Sensor says warm. Cause not known yet.', detail: `Sensor ${cooler.tempC ?? '—'}°C, above 8°C for ${cooler.hoursAbove8}h. Not confirmed as a fault.` }
+      : cooler.condition === 'no_signal'
+        ? { category: 'no_signal', title: 'Sensor not sending. Someone needs to check.', detail: `No sensor data since ${cooler.lastSignal ? fmtDateTime(cooler.lastSignal) : 'unknown'}.` }
+        : cooler.condition === 'switched_off'
+          ? { category: 'power', title: 'No power. Cause not known.', detail: `No power for ${cooler.hoursNoPower}h.` }
+          : { category: 'condition_unknown', title: "Can't see this cooler. Someone needs to check.", detail: `Basic cooler not checked for ${daysSince(cooler.lastVisit)} days.` };
+
+  /** Desk sends a job: one dialog, then the job exists with its owner and an unconfirmed visit time. */
+  const send = (type: ActionType, title: string, reason: string, ok?: string) => {
+    const route = routeFor(type, cooler);
+    const date = isoDateOnly(addHours(nowIso(), 24));
+    const sendTo = route.assignee.replace(/\s*\(.*\)$/, '');
+    setConfirm({
+      title: `${title}?`,
+      intro: `${route.assignee} gets this job now. It stays “visit not confirmed” until you confirm a time with them.`,
+      facts: [['Send to', route.assignee], ['Visit', `${fmtDate(date)}, ${SLOT} · to be confirmed`], ['Urgency', `${urgency} · follows the ${prio.level ?? 'shared'} priority`], ['Why', reason], ['Shop', `${cooler.shop} · ${cooler.owner}`]],
+      note: { label: 'Note for the visit', placeholder: 'e.g. Shop closes 13:00–15:00' },
+      ok: ok ?? `Send to ${sendTo.split(' ')[0]}`,
+      run: (notes) => withUndo(`Sent to ${route.assignee} · visit time not confirmed yet`, 'success', () => {
+        const iid = issue?.id ?? (() => { const n = noIssueCase(); return openIssue(n.category, n.title, n.detail, cooler.type === 'Basic' ? 'Visit gap' : 'Sensor alert'); })();
+        dispatch({ type: 'CREATE_REQUEST', request: buildRequest(iid, type, route, reason, notes) });
+      }),
+    });
+  };
+  const buildRequest = (iid: string, type: ActionType, route: { team: string; assignee: string }, reason: string, notes: string): ServiceRequest => {
+    const base = `TH-${cooler.id.slice(3)}`;
+    let key = base;
+    let n = 2;
+    while (state.requests.some((r) => r.id === key)) key = `${base}-${n++}`;
+    const msgOk = cooler.consent || cooler.contactPref === 'call' || cooler.contactPref === 'none';
+    return {
+      id: key, issueId: iid, coolerId: cooler.id, actionType: type, team: route.team, assignee: route.assignee,
+      windowDate: isoDateOnly(addHours(nowIso(), 24)), windowSlot: SLOT, scheduleConfirmed: false, priority: urgency, reason, notes,
+      shopkeeperPref: msgOk ? cooler.contactPref : 'none', stage: 'assigned', createdAt: nowIso(), createdBy: actorFor(state.role, state.zone), escalations: [], events: [],
+    };
+  };
+
+  const escalate = () => {
+    if (!req) return;
+    const lateWhy = `Repair late — open ${fmtDuration(age)}`;
+    setConfirm({
+      title: desk ? 'Follow up on this repair?' : 'Escalate this repair?',
+      intro: desk
+        ? `We tell the ${seniorFor.toLowerCase()} the job is late${canMsg ? ' and send the shop a sorry message' : ''}. The job stays with ${who}.`
+        : `The ${seniorFor.toLowerCase()} is told the job is late. The service desk still owns it and keeps tracking it.`,
+      facts: [['Job', <><span className="mono">{req.id}</span> · {who}</>], ['Tell', seniorFor], ['Why', lateWhy]],
+      note: { label: 'Note for them', placeholder: 'e.g. Shop has called twice today' },
+      ok: desk ? 'Follow up' : 'Escalate',
+      tone: 'danger',
+      run: (note) => withUndo(`${seniorFor} told · job stays with ${who}`, 'warning', () => dispatch({ type: 'ESCALATE', requestId: req.id, to: seniorFor, reason: lateWhy, note })),
+    });
+  };
+  const confirmTime = () => {
+    if (!req) return;
+    const when = dayPassed ? `Today, ${req.windowSlot}` : `${fmtDate(req.windowDate)}, ${req.windowSlot}`;
+    setConfirm({
+      title: 'Confirm the visit time?',
+      intro: `Only confirm after ${who} agreed this time on the call. The shop and the manager will see it as booked.`,
+      facts: [['Who', who], ['Visit', <>{when}{dayPassed && <span className="text-warning"> · moved from {fmtDate(req.windowDate)}</span>}</>], ['Job', <span className="mono">{req.id}</span>]],
+      ok: 'Confirm visit time',
+      run: () => withUndo('Visit time confirmed', 'success', () => dispatch({ type: 'CONFIRM_SCHEDULE', requestId: req.id, by: `${who} (on call)`, ...(dayPassed ? { date: todayIso() } : {}) })),
+    });
+  };
+  const askInspection = () => {
+    const n = noIssueCase();
+    setConfirm({
+      title: 'Send inspection request to the service desk?',
+      intro: 'The service desk gets this request and assigns a rep to check the cooler on site. You do not assign anyone.',
+      facts: [['Send to', 'Service desk'], ['Shop', `${cooler.shop} · ${cooler.area}`], ['Cooler', `${cooler.id} · ${cooler.type}`], ['Why', n.detail], ['Then', `Service desk assigns a rep (usually ${cooler.rep})`]],
+      note: { label: 'Note for the service desk', placeholder: 'e.g. Shop owner said it smells of burning' },
+      ok: 'Send to service desk',
+      run: (note) => withUndo('Inspection request sent · waiting for the service desk to assign a rep', 'success', () => {
+        const iid = openIssue(n.category, n.title, n.detail, 'Manager request');
+        if (note) dispatch({ type: 'SAVE_DRAFT', issueId: iid, draft: { actionType: 'inspection', notes: note } });
+      }),
+    });
+  };
+  const remind = () => {
+    if (!issue) return;
+    setConfirm({
+      title: 'Ask the service desk to follow up?',
+      intro: 'The service desk sees your request at the top of its list. It still owns the work.',
+      facts: [['Shop', `${cooler.shop} · ${cooler.id}`], ['Now', req ? `${who} · ${req.scheduleConfirmed ? 'visit confirmed' : 'visit not confirmed'}` : 'Not given to anyone yet'], ['Open for', fmtDuration(age)]],
+      note: { label: 'Note for the service desk', placeholder: 'e.g. Owner is a key account, please call today' },
+      ok: 'Request follow-up',
+      run: (note) => withUndo('Follow-up requested · waiting for the service desk', 'success', () => dispatch({ type: 'MANAGER_ASK', issueId: issue.id, kind: 'remind', ...(note ? { reason: note } : {}) })),
+    });
+  };
+  const actOnDecision = () => {
+    if (!issue || !w.decision) return;
+    const d = w.decision;
+    const type: ActionType = d.kind === 'replace' ? 'technician' : 'conversation';
+    const route = routeFor(type, cooler);
+    const what = d.kind === 'replace' ? 'Swap in a replacement cooler' : d.kind === 'move' ? 'Plan the move with the shop and find a better outlet' : 'Talk to the shop about stocking more Thanda';
+    setConfirm({
+      title: d.kind === 'replace' ? 'Arrange the replacement?' : d.kind === 'move' ? 'Start planning the move?' : 'Send the rep to talk to the shop?',
+      intro: d.kind === 'replace' && req
+        ? `The open job ${req.id} with ${who} ends and ${route.assignee} gets the swap. Nothing is replaced until the swap is done and verified.`
+        : `${route.assignee} gets this job. Nothing ${d.kind === 'move' ? 'moves' : 'changes'} until it is done.`,
+      facts: [['Decided by', `${d.by} · ${fmtAgo(d.at)}`], ['Manager’s reason', d.reason ?? '—'], ['Job', what], ['Send to', route.assignee]],
+      note: { label: 'Note for the visit', placeholder: 'e.g. Call the owner before going' },
+      ok: d.kind === 'replace' ? 'Arrange replacement' : d.kind === 'move' ? 'Start planning' : 'Send rep',
+      run: (notes) => withUndo(`${route.assignee} has the job · visit time not confirmed yet`, 'success', () => dispatch({ type: 'ARRANGE_DECISION', issueId: issue.id, request: buildRequest(issue.id, type, route, `${what}. ${d.by}: ${d.reason ?? ''}`.trim(), notes) })),
+    });
+  };
+  const closeIt = () => {
+    if (!issue || !w.proof?.ok) return;
+    const p = w.proof;
+    setConfirm({
+      title: 'Close this problem?',
+      intro: `Closing needs fresh proof it is cold, taken after the repair. This proof is ${fmtAgo(p.at)}.`,
+      facts: [['Proof', p.detail], ['From', `${p.source} · ${fmtDateTime(p.at)}`], ['Repair', req?.outcome ?? '—'], ...(canMsg ? [['Shop', `Gets a “fixed” message (${cooler.contactPref === 'sms' ? 'SMS' : 'WhatsApp'})`] as [string, ReactNode]] : [])],
+      ok: 'Close issue',
+      run: () => withUndo(`${issue.id} closed · proof: ${p.source.toLowerCase()}`, 'success', () => dispatch({ type: 'CLOSE_ISSUE', issueId: issue.id, followUp: null, note: '', tellShop: canMsg })),
+    });
+  };
+  const reopen = () => {
+    if (!issue || !w.proof) return;
+    const p = w.proof;
+    setConfirm({
+      title: 'Reopen this problem?',
+      intro: `The check after the repair failed. The job with ${who} ends and the problem goes back to you to send someone.`,
+      facts: [['Check', p.detail], ['From', `${p.source} · ${fmtDateTime(p.at)}`], ['Job', <span className="mono">{req?.id}</span>]],
+      ok: 'Reopen',
+      tone: 'danger',
+      run: () => withUndo('Reopened · send the next person', 'warning', () => dispatch({ type: 'REOPEN_ISSUE', issueId: issue.id, reason: `Verification failed: ${p.detail}` })),
+    });
+  };
+  const reviewMisuse = () => {
+    if (!issue) return;
+    const route = routeFor('conversation', cooler);
+    setConfirm({
+      title: 'Review the evidence',
+      intro: 'Misuse is only suspected. Nothing is decided against the shop. If the evidence holds, the rep talks to the shopkeeper on the next visit.',
+      facts: [['Evidence', issue.diagnosis?.detail ?? '—'], ['From', `${issue.diagnosis?.source ?? '—'}${issue.diagnosis?.at ? ` · ${fmtDateTime(issue.diagnosis.at)}` : ''}`], ['Next', `${route.assignee} talks to ${cooler.owner}`]],
+      note: { label: 'Note for the rep', placeholder: 'e.g. Ask to keep the vents clear' },
+      ok: 'Send rep to talk to the shop',
+      run: (notes) => withUndo(`Sent to ${route.assignee} · visit time not confirmed yet`, 'success', () => dispatch({ type: 'CREATE_REQUEST', request: buildRequest(issue.id, 'conversation', route, 'Suspected misuse: talk to the shopkeeper. Not confirmed.', notes) })),
+    });
+  };
+
+  // ---- The one primary action, by workflow step ----
+  const DIAG = 'Sensor says warm. A rep checks why before any repair is booked.';
+  const run: Record<ActKey, (() => void) | undefined> = {
+    inspect: () => send('inspection', 'Request inspection', w.why),
+    diagnose: () => send('inspection', 'Request diagnosis', DIAG),
+    assign_tech: () => send('technician', 'Assign technician', w.why),
+    review_misuse: reviewMisuse,
+    contact_shop: () => send('conversation', 'Contact shopkeeper', w.why),
+    act_decision: actOnDecision,
+    confirm_time: confirmTime,
+    follow_up: escalate,
+    update_status: () => setDialog('status'),
+    verify: () => setVerifyOpen(true),
+    close: closeIt,
+    reopen,
+    ask_inspection: askInspection,
+    business_review: () => setBusiness(true),
+    request_follow_up: remind,
+    escalate,
+  };
+  const primary: FootAction | null = step?.mine && step.act && run[step.act]
+    ? { label: step.text[0].toUpperCase() + step.text.slice(1), onClick: run[step.act]!, tone: step.act === 'follow_up' || step.act === 'escalate' || step.act === 'reopen' ? 'danger' : 'primary' }
+    : null;
+
+  // ---- Everything else this role may do, in the menu ----
+  const more: (FootAction | null)[] = [];
+  const reassign: FootAction = { label: 'Reassign job…', onClick: () => setDialog('reassign') };
+  const wizard: FootAction | null = issue ? { label: 'Choose a different action…', onClick: () => navigate(`issues/${issue.id}/act`) } : null;
+  if (desk) {
+    if (['inspect', 'diagnose', 'assign_tech', 'shopkeeper'].includes(w.stage) && wizard) more.push(wizard);
+    if (w.stage === 'misuse') more.push({ label: 'Request inspection instead', onClick: () => send('inspection', 'Request inspection', 'Misuse is only suspected. A rep checks on site first.') });
+    if (w.stage === 'diagnose' && issue) more.push({ label: 'Assign technician now', onClick: () => send('technician', 'Assign technician', 'Desk decided to send a technician without a rep check.') });
+    if (req && ['schedule', 'overdue', 'in_field'].includes(w.stage)) {
+      // Late, but the job still moves: its own next step sits in the menu under the follow-up.
+      if (w.stage === 'overdue') more.push(!req.scheduleConfirmed ? { label: 'Confirm visit time', onClick: confirmTime } : req.actionType === 'technician' ? { label: 'Update repair status', onClick: () => setDialog('status') } : null);
+      more.push(reassign);
+    }
+    if (w.stage === 'close') more.push({ label: 'Check again', onClick: () => setVerifyOpen(true) });
+  } else if (issue) {
+    if (w.owner !== 'manager' && w.stage !== 'verify' && w.stage !== 'close' && w.stage !== 'reopen' && !lastAsk(issue, ['remind']) && step?.act !== 'request_follow_up') more.push({ label: 'Request follow-up', onClick: remind });
+    if (w.stage === 'overdue' && !req?.escalations.length && step?.act !== 'escalate') more.push({ label: 'Escalate', onClick: escalate, tone: 'danger' });
+    if (canReplace(issue, req) && w.stage !== 'decided') more.push({ label: 'Review replacement…', onClick: () => setDecision('replace') });
+  }
+  const menu = more.filter((x): x is FootAction => !!x);
+
+  const node = (
+    <>
+      {issue && <VerifyDialog open={verifyOpen && !!req && req.stage === 'awaiting_verification'} issue={issue} cooler={cooler} req={req} onClose={() => setVerifyOpen(false)} />}
+      {issue && <DecisionDialog kind={decision} issue={issue} cooler={cooler} onClose={() => setDecision(null)} />}
+      {issue && business && <BusinessReviewDialog issue={issue} cooler={cooler} onClose={() => setBusiness(false)} />}
+      {req && dialog === 'reassign' && <ReassignDialog req={req} cooler={cooler} onClose={() => setDialog(null)} />}
+      {req && dialog === 'status' && <StatusDialog req={req} onClose={() => setDialog(null)} />}
+      <ConfirmDialog spec={confirm} onClose={() => setConfirm(null)} />
+    </>
+  );
+  return { cooler, issue, req, work: w, step, primary, more: menu, node, priority: prio };
+}
+
+/** Secondary actions, out of the way until asked for. */
+export function MoreMenu({ items }: { items: FootAction[] }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const off = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } };
+    document.addEventListener('mousedown', off);
+    document.addEventListener('keydown', esc, true);
+    return () => { document.removeEventListener('mousedown', off); document.removeEventListener('keydown', esc, true); };
+  }, [open]);
+  if (!items.length) return null;
+  return (
+    <div className="more-menu" ref={ref}>
+      <button className="btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>More actions <ChevronDown size={14} aria-hidden /></button>
+      {open && (
+        <ul className="more-menu__list" role="menu">
+          {items.map((a) => (
+            <li key={a.label} role="none">
+              <button role="menuitem" className={a.tone === 'danger' ? 'text-critical' : ''} onClick={() => { setOpen(false); a.onClick(); }}>{a.label}</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Footer used by every drawer: optional link on the left, the menu, then the one primary action. */
+export function DrawerFoot({ primary, more = [], link, idle }: { primary: FootAction | null; more?: FootAction[]; link?: FootAction & { repair?: boolean }; idle?: string }) {
+  return (
+    <>
+      {link && <button className="link-btn drawer__foot-link" onClick={link.onClick} data-repair-open={link.repair || undefined}>{link.label}</button>}
+      {!primary && !more.length && idle && <span className="muted small">{idle}</span>}
+      <MoreMenu items={more} />
+      {primary && (
+        <button className={`btn ${primary.tone === 'danger' ? 'btn--danger' : 'btn--primary'}`} onClick={primary.onClick} data-autofocus>
+          {primary.label} {primary.tone !== 'danger' && <ArrowRight size={16} aria-hidden />}
+        </button>
+      )}
+    </>
+  );
+}
+
+const REASSIGN_REASONS = ['Not answering calls', 'On leave', 'Route is full', 'Wrong team for this job'];
+
+/** Give the job to someone else. A new person means the visit time must be confirmed again. */
+function ReassignDialog({ req, cooler, onClose }: { req: ServiceRequest; cooler: Cooler; onClose: () => void }) {
+  const { state, dispatch, toast } = useStore();
+  const tech = req.actionType === 'technician';
+  const people = tech
+    ? [`${TECH_PARTNER} dispatch`, `${TECH_PARTNER} · backup crew`]
+    : [...new Set(state.coolers.filter((c) => c.zone === cooler.zone).map((c) => c.rep))].sort();
+  const options = people.filter((p) => p !== req.assignee);
+  const [to, setTo] = useState(options[0] ?? '');
+  const [reason, setReason] = useState('');
+  const [err, setErr] = useState('');
+  const save = () => {
+    if (!reason) { setErr('Choose why you are reassigning.'); return; }
+    dispatch({ type: 'REASSIGN', requestId: req.id, assignee: to, reason });
+    toast(`Reassigned to ${to} · confirm the new visit time`, 'success');
+    onClose();
+  };
+  return (
+    <Modal open onClose={onClose} title="Reassign this job" footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn--primary" onClick={save}>Reassign</button></>}>
+      <p className="small muted">Now with {req.assignee}. The new person must confirm a visit time again.</p>
+      <div className="field">
+        <label htmlFor="reassign-to">Give it to</label>
+        <select id="reassign-to" value={to} onChange={(e) => setTo(e.target.value)}>{options.map((p) => <option key={p}>{p}</option>)}</select>
+      </div>
+      <div className="field">
+        <label htmlFor="reassign-why">Why <span className="muted">(required)</span></label>
+        <select id="reassign-why" value={reason} onChange={(e) => { setReason(e.target.value); setErr(''); }} aria-invalid={!!err} aria-describedby={err ? 'reassign-err' : undefined}>
+          <option value="">Choose a reason</option>
+          {REASSIGN_REASONS.map((r) => <option key={r}>{r}</option>)}
+        </select>
+        {err && <p id="reassign-err" className="field-error" role="alert">{err}</p>}
+      </div>
+    </Modal>
+  );
+}
+
+/** Record what the technician said on the phone. Only the next real step is offered. */
+function StatusDialog({ req, onClose }: { req: ServiceRequest; onClose: () => void }) {
+  const { dispatch, toast } = useStore();
+  const opts = req.stage === 'in_progress' ? (['fixed'] as const) : (['onsite', 'fixed'] as const);
+  const [pick, setPick] = useState<'onsite' | 'fixed'>(opts[0]);
+  const save = () => {
+    if (pick === 'onsite') { dispatch({ type: 'START_WORK', requestId: req.id }); toast('Status saved · technician at the shop', 'success'); }
+    else {
+      if (req.stage !== 'in_progress') dispatch({ type: 'START_WORK', requestId: req.id });
+      dispatch({ type: 'TECH_DONE', requestId: req.id, outcome: 'Compressor relay replaced; cooling restored on site.' });
+      toast('Technician says fixed · not closed: verify cooling next', 'success');
+    }
+    onClose();
+  };
+  return (
+    <Modal open onClose={onClose} title="Update repair status" footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn--primary" onClick={save}>Save status</button></>}>
+      <p className="small muted">Only what the technician told you. “Fixed” is not closed: you still verify it is cold.</p>
+      <fieldset className="status-pick">
+        <legend className="sr-only">New status</legend>
+        {opts.map((o) => (
+          <label key={o} className="check-row">
+            <input type="radio" name="repair-status" checked={pick === o} onChange={() => setPick(o)} /> {o === 'onsite' ? 'Technician reached the shop' : 'Technician says it is fixed'}
+          </label>
+        ))}
+      </fieldset>
+    </Modal>
+  );
+}

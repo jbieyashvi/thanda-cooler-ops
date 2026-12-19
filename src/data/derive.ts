@@ -1,4 +1,5 @@
 import type { Cooler, Issue, ServiceRequest, ActionType, Stage, Condition, IssueCategory, Diagnosis, DiagnosisStatus, ManagerAsk, ManagerAskKind } from './types';
+import { workOf } from './workflow';
 import { hoursSince, daysSince, fmtAgo, fmtDaysAgo, nowMs, addHours, fmtDate, fmtDateTime, todayIso } from './time';
 
 export const TARGET_HOURS = 48;
@@ -148,7 +149,7 @@ export function viewCooler(c: Cooler, issues: Issue[], requests: ServiceRequest[
 
   const confirmed =
     !awaitingVerification &&
-    (c.condition === 'too_warm' || (issue?.confirmation === 'confirmed' && issue.category === 'cooling_fault'));
+    (c.condition === 'too_warm' || faultConfirmed(issue));
   const needsVerification =
     !confirmed &&
     (c.condition === 'no_signal' ||
@@ -175,35 +176,13 @@ export function viewCooler(c: Cooler, issues: Issue[], requests: ServiceRequest[
     tier,
     overdue,
     score,
-    nextAction: nextAction(c, issue, request, overdue),
+    // The shared workflow names the next action, so every table and drawer says the same thing.
+    nextAction: workOf(c, issue, requests).action,
     freshness: freshness(c),
     visitDays,
     needsVerification: needsVerification,
     priority: priorityOf(c, issue, request, overdue),
   };
-}
-
-function nextAction(c: Cooler, issue: Issue | undefined, r: ServiceRequest | undefined, overdue: boolean) {
-  if (r) {
-    if (r.stage === 'awaiting_verification') return 'Verify cooling';
-    if (overdue) return 'Follow up on repair';
-    if (!r.scheduleConfirmed) return 'Confirm visit time';
-    if (r.actionType === 'technician') return 'Follow repair';
-    if (r.actionType === 'inspection') return 'Follow rep visit';
-    if (r.actionType === 'manager_review') return 'Manager to decide';
-    return 'Follow shop visit';
-  }
-  if (issue) {
-    if (suspectedMisuse(issue)) return 'Review evidence';
-    if (issue.category === 'cooling_fault' && issue.confirmation === 'confirmed') return 'Assign technician';
-    if (issue.category === 'stocking') return 'Contact shopkeeper';
-    if (issue.category === 'low_sales') return 'Ask manager';
-    return 'Request inspection';
-  }
-  if (c.condition === 'too_warm') return 'Check the alert';
-  if (c.condition === 'no_signal' || c.condition === 'switched_off') return 'Request inspection';
-  if (basicCheckDue(c)) return 'Request inspection';
-  return 'No action needed';
 }
 
 export function freshness(c: Cooler) {
@@ -303,6 +282,48 @@ export function canReplace(i: Issue, req: ServiceRequest | undefined) {
   return (!!req && isRepairOverdue(req, i)) || issueAgeHours(i) >= 72 || i.reopenCount > 0;
 }
 
+/**
+ * A cooling fault counts as confirmed only when a person saw it (a rep inspection after the
+ * report found it not cold) or a technician diagnosed it. A sensor reading or a complaint alone never confirms it.
+ */
+export function faultConfirmed(i: Issue | undefined) {
+  if (!i || i.category !== 'cooling_fault') return false;
+  if (i.diagnosis?.status === 'confirmed') return true;
+  return i.evidence.some((e) => e.kind === 'inspection' && e.at >= i.reportedAt && /not cold|not running|not cooling/i.test(e.value));
+}
+
+/** When the work on a request was reported done: the start of the window for fresh proof. */
+export function doneAt(r: ServiceRequest) {
+  const e = [...r.events].reverse().find((x) => /repair done|Inspection synced/i.test(x.title));
+  return e?.at ?? r.inspection?.syncedAt ?? r.createdAt;
+}
+
+/** How long a "cold again" check stays good enough to close on. */
+export const PROOF_FRESH_HOURS = 24;
+
+export interface Proof { ok: boolean; at: string; source: string; detail: string }
+/**
+ * The proof on a job waiting for verification: a sensor reading or rep check taken after the work
+ * was reported done. A technician saying "fixed" is never proof. null = no proof yet.
+ */
+export function proofOf(i: Issue, r: ServiceRequest | undefined): Proof | null {
+  if (!r || r.stage !== 'awaiting_verification') return null;
+  const since = doneAt(r);
+  if (i.verifyFailed && i.verifyFailed.at >= since) return { ok: false, at: i.verifyFailed.at, source: i.verifyFailed.source, detail: i.verifyFailed.detail };
+  if (i.shopkeeper && !i.shopkeeper.working && i.shopkeeper.at >= since) return { ok: false, at: i.shopkeeper.at, source: 'Shopkeeper', detail: 'Shop says it is still not cold' };
+  if (r.inspection && r.inspection.cooling !== 'not_checked') {
+    const ok = r.inspection.cooling === 'cold';
+    return { ok, at: r.inspection.at, source: 'Rep inspection', detail: `${r.inspection.by}: ${ok ? 'cold on site' : r.inspection.cooling === 'not_running' ? 'not running' : 'not cold'} · ${r.inspection.finding}` };
+  }
+  if (i.verification && i.verification.at >= since && hoursSince(i.verification.at) <= PROOF_FRESH_HOURS) return { ok: true, at: i.verification.at, source: i.verification.source, detail: i.verification.detail };
+  return null;
+}
+
+/** The one default urgency for a new job: it follows the shared priority, on every screen and in the wizard. */
+export function urgencyOf(level: PriorityLevel | null): ServiceRequest['priority'] {
+  return level === 'high' ? 'High' : level === 'low' || level === null ? 'Low' : 'Medium';
+}
+
 /** Last time a person verified a basic cooler: the later of the last inspection and the last rep visit. */
 export function lastVerified(c: Cooler) {
   const insp = c.lastInspection?.syncedAt ?? c.lastInspection?.at;
@@ -374,8 +395,8 @@ export interface Priority {
 
 export const PRIORITY_LABEL: Record<PriorityLevel, string> = { high: 'High', medium: 'Medium', low: 'Low' };
 export const PRIORITY_HINT: Record<PriorityLevel, string> = {
-  high: 'Confirmed not cooling, repair overdue or repeated failure',
-  medium: 'Condition unknown: no power, sensor silent, inspection overdue, complaint unchecked',
+  high: 'Warm 2h+ on the sensor, not cooling seen on site, repair overdue or repeated failure',
+  medium: 'Condition unknown: no power, sensor silent, inspection overdue, complaint not confirmed',
   low: 'Routine inspection or non-urgent follow-up',
 };
 export const PRIORITY_RANK: Record<PriorityLevel, number> = { high: 0, medium: 1, low: 2 };
@@ -392,11 +413,14 @@ export function priorityOf(c: Cooler, issue: Issue | undefined, request: Service
   const awaiting = request?.stage === 'awaiting_verification';
   const age = issue ? issueAgeHours(issue) : 0;
   const warm = c.condition === 'too_warm' && c.hoursAbove8 >= R.warmHoursHigh;
-  const repConfirmed = issue?.category === 'cooling_fault' && issue.confirmation === 'confirmed';
-  const symptom = c.condition === 'too_warm' ? `Warm for ${hrs(c.hoursAbove8)}` : repConfirmed ? 'Confirmed not cooling' : issue ? CATEGORY_LABEL[issue.category] : '';
+  // Seen by a person or diagnosed. A warm sensor is High on its own rule, but it is never called a confirmed fault.
+  const repConfirmed = faultConfirmed(issue);
+  const reportedWarm = !repConfirmed && issue?.category === 'cooling_fault' && c.condition !== 'too_warm';
+  const symptom = c.condition === 'too_warm' ? `Warm for ${hrs(c.hoursAbove8)}` : repConfirmed ? 'Not cooling · seen on site' : reportedWarm ? 'Reported not cooling' : issue ? CATEGORY_LABEL[issue.category] : '';
   const checkDays = daysSince(lastVerified(c));
 
   // ---- High ----
+  if (awaiting && issue && proofOf(issue, request)?.ok === false) return { level: 'high', reason: `Still not cold after the repair · Reopen`, waitingHours: age };
   if (overdue) return { level: 'high', reason: `${symptom} · Repair overdue`, waitingHours: age - TARGET_HOURS };
   if (!awaiting && (warm || repConfirmed)) {
     const again = issue && issue.reopenCount >= R.repeatFailures ? ' · Failed again' : '';
@@ -409,6 +433,7 @@ export function priorityOf(c: Cooler, issue: Issue | undefined, request: Service
   if (c.condition === 'switched_off' && c.hoursNoPower >= R.noPowerHours) return { level: 'medium', reason: `No power for ${hrs(c.hoursNoPower)} · Cause unknown`, waitingHours: c.hoursNoPower };
   if (c.condition === 'no_signal' && c.lastSignal && hoursSince(c.lastSignal) >= R.silentSensorHours) return { level: 'medium', reason: `Sensor silent for ${hrs(hoursSince(c.lastSignal))}`, waitingHours: hoursSince(c.lastSignal) };
   if (c.condition === 'too_warm' && !awaiting) return { level: 'medium', reason: `Warm for ${hrs(c.hoursAbove8)} · Watch`, waitingHours: c.hoursAbove8 };
+  if (reportedWarm && !awaiting && issue.status !== 'closed') return { level: 'medium', reason: `${issue.source === 'Helpline complaint' ? 'Shop reports not cooling' : 'Reported not cooling'} · Not confirmed`, waitingHours: age };
   if (c.type === 'Basic' && checkDays > R.overdueInspectionDays) return { level: 'medium', reason: `Last inspected ${checkDays} days ago`, waitingHours: checkDays * 24 };
   // A requested inspection is not a complaint: it keeps the priority of what caused it (rules above / below).
   const inspectionAsk = issue && (issue.category === 'condition_unknown' || issue.category === 'no_signal');

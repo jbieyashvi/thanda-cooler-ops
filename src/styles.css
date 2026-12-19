@@ -1308,7 +1308,7 @@ h3 { font-size: 14px; }
   .table-card .table--clean .badge { font-size: 12px; }
   .table-card .table--clean tbody tr td { transition: background-color .12s ease; }
   .table-card .table--clean tbody tr:hover td { background: #f9fafb; }
-  .table--coolers .col-id { width: 11%; } .table--coolers .col-shop { width: 19%; } .table--coolers .col-prio { width: 18%; } .table--coolers .col-cond { width: 14%; } .table--coolers .col-ev { width: 15%; } .table--coolers .col-issue { width: 23%; }
+  .table--coolers .col-id { width: 13%; } .table--coolers .col-shop { width: 23%; } .table--coolers .col-prio { width: 22%; } .table--coolers .col-ev { width: 16%; } .table--coolers .col-issue { width: 26%; }
   .table--issues .col-id { width: 11%; } .table--issues .col-prio { width: 15%; } .table--issues .col-shop { width: 16%; } .table--issues .col-sym { width: 16%; } .table--issues .col-age { width: 11%; } .table--issues .col-work { width: 16%; } .table--issues .col-owner { width: 15%; }
   .table--requests .col-id { width: 16%; } .table--requests .col-shop { width: 19%; } .table--requests .col-stage { width: 18%; } .table--requests .col-visit { width: 17%; } .table--requests .col-due { width: 15%; } .table--requests .col-team { width: 15%; }
 }
@@ -1402,7 +1402,7 @@ h3 { font-size: 14px; }
   .table-card .table--clean .issue-line { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
   .table-card .table--clean .issue-line__diag { overflow: hidden; text-overflow: ellipsis; }
   .table-card .table--clean td > .cell-sub:first-child { margin-top: 0; }
-  .table--coolers .col-id { width: 11%; } .table--coolers .col-shop { width: 19%; } .table--coolers .col-prio { width: 18%; } .table--coolers .col-cond { width: 14%; } .table--coolers .col-ev { width: 15%; } .table--coolers .col-issue { width: 23%; }
+  .table--coolers .col-id { width: 13%; } .table--coolers .col-shop { width: 23%; } .table--coolers .col-prio { width: 22%; } .table--coolers .col-ev { width: 16%; } .table--coolers .col-issue { width: 26%; }
   .table--issues .col-id { width: 11%; } .table--issues .col-prio { width: 15%; } .table--issues .col-shop { width: 16%; } .table--issues .col-sym { width: 16%; } .table--issues .col-age { width: 11%; } .table--issues .col-work { width: 16%; } .table--issues .col-owner { width: 15%; }
   .table--requests .col-id { width: 15%; } .table--requests .col-shop { width: 19%; } .table--requests .col-stage { width: 19%; } .table--requests .col-visit { width: 18%; } .table--requests .col-due { width: 14%; } .table--requests .col-team { width: 15%; }
 }
@@ -2018,28 +2018,10 @@ tr.is-selected > td { background: var(--primary-soft); }
 .prio-card--low.is-on { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); background: var(--primary-soft); }
 
 .pq-actions { display: inline-flex; align-items: center; gap: 8px; }
-.pq { display: flex; flex-direction: column; }
-.pq__head, .pq__row { display: grid; grid-template-columns: minmax(0, 1.3fr) 84px minmax(0, 1.5fr) minmax(0, 1.2fr) minmax(0, 1.2fr); gap: 12px; align-items: center; padding: 10px 20px; }
-.pq__head { font-size: 12px; font-weight: 600; color: var(--text-2); background: var(--surface-2); border-bottom: 1px solid var(--border); padding-top: 8px; padding-bottom: 8px; }
-.pq__row { width: 100%; text-align: left; font: inherit; color: inherit; background: none; border: 0; border-bottom: 1px solid var(--border); cursor: pointer; font-size: 14px; }
-.pq__row:last-child { border-bottom: 0; }
-.pq__row:hover { background: var(--surface-2); }
-.pq__row:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--primary); }
-.pq__row.is-selected { background: var(--primary-soft); }
-.pq__who { display: flex; flex-direction: column; min-width: 0; }
-.pq__who b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pq__who small { font-size: 12px; color: var(--text-2); }
-.pq__why { font-weight: 500; }
-.pq__cond { font-size: 13px; color: var(--text-2); }
-.pq__cond--critical { color: var(--critical); }
-.pq__next .next-chip { margin-top: 0; }
 .pq__more { padding: 10px 20px; border-top: 1px solid var(--border); }
 .pq-empty { padding: 20px; margin: 0; color: var(--text-2); font-size: 14px; }
 @media (max-width: 900px) {
   .prio-cards { grid-template-columns: 1fr; gap: 8px; }
-  .pq__head { display: none; }
-  .pq__row { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px 16px; }
-  .pq__why, .pq__cond, .pq__next { grid-column: 1 / -1; }
 }
 
 /* Priority lines on rows and map list (replaces condition-based tints) */
@@ -2066,7 +2048,7 @@ tr.is-selected > td { background: var(--primary-soft); }
 
 /* ── Table: IDs and priority reasons never clip ── */
 @media (min-width: 721px) {
-  .table--coolers .col-id { width: 148px; } .table--coolers .col-shop { width: auto; } .table--coolers .col-prio { width: 18%; } .table--coolers .col-cond { width: 13%; } .table--coolers .col-ev { width: 13%; } .table--coolers .col-issue { width: 21%; }
+  .table--coolers .col-id { width: 148px; } .table--coolers .col-shop { width: auto; } .table--coolers .col-prio { width: 22%; } .table--coolers .col-ev { width: 16%; } .table--coolers .col-issue { width: 26%; }
   .table--issues .col-id { width: 132px; } .table--issues .col-shop { width: auto; } .table--issues .col-prio { width: 17%; } .table--issues .col-sym { width: 15%; } .table--issues .col-age { width: 10%; } .table--issues .col-work { width: 22%; } .table--issues .col-owner { width: auto; }
   .table-card .table--clean .prio-cell { min-width: 0; max-width: 100%; }
   .table-card .table--clean .prio-cell small { display: block; white-space: normal; overflow: visible; text-overflow: clip; max-width: 100%; line-height: 16px; overflow-wrap: anywhere; }
@@ -2080,6 +2062,22 @@ tr.is-selected > td { background: var(--primary-soft); }
 .pv-next { margin: 2px 0 6px; }
 .pv-activity .timeline { margin-top: 4px; }
 .pv-all { margin-top: 12px; }
-.pq__cooler { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.pq__cooler svg { flex: none; }
 .confirm-facts { margin: 0; padding: 12px 14px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md, 8px); }
+.pv-next--split { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); }
+
+/* "More actions" menu in drawer footers: secondary actions live here, one primary button stays visible. */
+.more-menu { position: relative; display: inline-flex; }
+.more-menu__list {
+  position: absolute; bottom: calc(100% + 6px); right: 0; z-index: 30;
+  min-width: 220px; margin: 0; padding: 4px; list-style: none;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+}
+.more-menu__list button {
+  display: block; width: 100%; text-align: left; padding: 8px 10px; border: 0; border-radius: 6px;
+  background: none; font: inherit; color: inherit; cursor: pointer; white-space: nowrap;
+}
+.more-menu__list button:hover, .more-menu__list button:focus-visible { background: var(--surface-2); outline: none; }
+.pv-pending { color: var(--text-warning, #a15c07); }
+.status-pick { border: 0; padding: 0; margin: 12px 0; display: grid; gap: 6px; }
+@media (max-width: 720px) { .more-menu { flex: 1; } .more-menu > .btn { width: 100%; } }
