@@ -3,18 +3,19 @@ import { Inbox } from 'lucide-react';
 import { Search, X, Stethoscope } from 'lucide-react';
 import { useStore } from '../state/store';
 import { useRoute, setQuery, navigate } from '../state/router';
-import { activeRequestsFor, lastAsk, issueAgeHours, isRepairOverdue, issueTargetState, symptomState, CATEGORY_LABEL, diagnosisOf, DIAGNOSIS_LABEL } from '../data/derive';
+import { activeRequestsFor, lastAsk, needsDecision, issueAgeHours, isRepairOverdue, issueTargetState, symptomState, CATEGORY_LABEL, diagnosisOf, DIAGNOSIS_LABEL } from '../data/derive';
 import { fmtDateTime, fmtDuration } from '../data/time';
 import { Badge, StageBadge, EmptyState, Pagination, usePaged } from '../components/ui';
 import type { Issue } from '../data/types';
 
+// The four "chase" cards are the filters. Tabs only split open from done.
 const TABS = [
   ['open', 'Open'],
-  ['unassigned', 'Not given to anyone'],
-  ['verify', 'Check if fixed'],
+  ['reps', 'Rep visits'],
   ['closed', 'Done'],
-  ['all', 'All'],
 ] as const;
+const CARD_TABS = ['overdue', 'unassigned', 'notime', 'verify'];
+const CARD_LABEL: Record<string, string> = { overdue: 'Repairs late', unassigned: 'Not given to anyone', notime: 'No visit time yet', verify: 'Fixed? Check them' };
 
 export function Issues() {
   const { state } = useStore();
@@ -34,10 +35,14 @@ export function Issues() {
       .filter((r) => state.zone === 'All' || r.cooler.zone === state.zone)
       .filter(({ i, cooler, req }) => !q.trim() || `${i.id} ${cooler.id} ${cooler.shop} ${cooler.area} ${req?.id ?? ''} ${req?.assignee ?? ''}`.toLowerCase().includes(q.trim().toLowerCase()))
       .filter(({ i, req }) => {
-        if (tab === 'open') return i.status !== 'closed';
-        if (tab === 'unassigned') return i.status !== 'closed' && !req;
+        const open = i.status !== 'closed';
+        if (tab === 'open') return open;
+        if (tab === 'overdue') return open && !!req && isRepairOverdue(req, i);
+        if (tab === 'unassigned') return open && !req && !needsDecision(i, state.requests);
+        if (tab === 'notime') return open && !!req && !req.scheduleConfirmed && req.stage === 'assigned';
         if (tab === 'verify') return req?.stage === 'awaiting_verification';
-        if (tab === 'closed') return i.status === 'closed';
+        if (tab === 'reps') return open && !!req && (req.actionType === 'inspection' || req.actionType === 'conversation');
+        if (tab === 'closed') return !open;
         return true;
       })
       .sort((a, b) => {
@@ -57,7 +62,7 @@ export function Issues() {
     let late = 0, noTime = 0, check = 0, nobody = 0;
     for (const i of inZone) {
       const r = activeRequestsFor(i.id, state.requests)[0];
-      if (!r) { nobody++; continue; }
+      if (!r) { if (!needsDecision(i, state.requests)) nobody++; continue; }
       if (isRepairOverdue(r, i)) late++;
       if (r.stage === 'awaiting_verification') check++;
       else if (!r.scheduleConfirmed && r.stage === 'assigned') noTime++;
@@ -77,17 +82,21 @@ export function Issues() {
       <section className="desk-today" aria-label="What to chase today">
         <h2 className="desk-today__h">What to chase today</h2>
         <div className="desk-today__grid">
-          <a href="#/requests?tab=overdue" className={`dt dt--red ${today.late ? '' : 'is-zero'}`}><b>{today.late}</b><span>{today.late === 1 ? 'repair is' : 'repairs are'} late</span><small>Call the technician now</small></a>
-          <button type="button" onClick={() => setQuery({ tab: 'unassigned', page: null })} className={`dt dt--amber ${today.nobody ? '' : 'is-zero'}`}><b>{today.nobody}</b><span>not given to anyone</span><small>Give each one to a technician or rep</small></button>
-          <a href="#/requests" className={`dt dt--amber ${today.noTime ? '' : 'is-zero'}`}><b>{today.noTime}</b><span>no visit time yet</span><small>Ask them for a visit time</small></a>
-          <button type="button" onClick={() => setQuery({ tab: 'verify', page: null })} className={`dt dt--green ${today.check ? '' : 'is-zero'}`}><b>{today.check}</b><span>fixed? check them</span><small>Check it is cold, then close</small></button>
+          {([
+            ['overdue', 'red', today.late, today.late === 1 ? 'repair is late' : 'repairs are late', 'Call the technician now'],
+            ['unassigned', 'amber', today.nobody, 'not given to anyone', 'Give each one to a technician or rep'],
+            ['notime', 'amber', today.noTime, 'no visit time yet', 'Ask them for a visit time'],
+            ['verify', 'green', today.check, 'fixed? check them', 'Check it is cold, then close'],
+          ] as const).map(([k, tone, n, label, hint]) => (
+            <button key={k} type="button" aria-pressed={tab === k} onClick={() => setQuery({ tab: tab === k ? null : k, page: null })} className={`dt dt--${tone} ${n ? '' : 'is-zero'} ${tab === k ? 'is-on' : ''}`}><b>{n}</b><span>{label}</span><small>{hint}</small></button>
+          ))}
         </div>
       </section>
       )}
       <div className="filters filters--tabs">
         <div className="tabs" role="tablist" aria-label="Problem status">
           {TABS.map(([k, l]) => (
-            <button key={k} role="tab" aria-selected={tab === k} className={`tab ${tab === k ? 'is-on' : ''}`} onClick={() => setQuery({ page: null, tab: k === 'open' ? null : k })}>
+            <button key={k} role="tab" aria-selected={tab === k || (k === 'open' && CARD_TABS.includes(tab))} className={`tab ${tab === k || (k === 'open' && CARD_TABS.includes(tab)) ? 'is-on' : ''}`} onClick={() => setQuery({ page: null, tab: k === 'open' ? null : k })}>
               {l}
             </button>
           ))}
@@ -101,6 +110,7 @@ export function Issues() {
       <div className="table-card">
         <div className="table-toolbar">
           <span className="table-toolbar__count" aria-live="polite"><strong>{rows.length}</strong> {rows.length === 1 ? 'problem' : 'problems'}<span className="muted"> · {state.zone === 'All' ? 'all zones' : `${state.zone} zone`}</span></span>
+          {CARD_TABS.includes(tab) && <div className="chips"><span className="chip">Showing: {CARD_LABEL[tab]}<button onClick={() => setQuery({ tab: null, page: null })} aria-label={`Show all open problems`}><X size={12} /></button></span></div>}
           {q && <div className="chips"><span className="chip">Search: “{q}”<button onClick={() => { setSearch(''); setQuery({ q: null, page: null }); }} aria-label={`Remove search ${q}`}><X size={12} /></button></span></div>}
         </div>
         {rows.length === 0 ? (
@@ -112,7 +122,7 @@ export function Issues() {
                 <tr>
                   <th scope="col" className="col-id">Problem</th>
                   <th scope="col" className="col-shop">Cooler &amp; shop</th>
-                  <th scope="col" className="col-sym">Problem &amp; reason</th>
+                  <th scope="col" className="col-sym">What is wrong</th>
                   <th scope="col" className="col-age">Age</th>
                   <th scope="col" className="col-work">Who is on it</th>
                 </tr>
@@ -131,7 +141,7 @@ export function Issues() {
                         <div className="cell-sub">{cooler.area}</div>
                         {(() => { const a = lastAsk(i); return a && i.status !== 'closed' ? <div className="ask-chip">Manager: {a.kind === 'remind' ? 'hurry' : a.kind === 'replace' ? 'new cooler' : a.kind === 'move' ? 'move cooler' : 'keep cooler'}</div> : null; })()}
                       </td>
-                      <td data-label="Problem & reason">
+                      <td data-label="What is wrong">
                         <Conf i={i} withCategory={false} />
                         {(() => { const d = diagnosisOf(i); return d
                           ? <div className={`cell-sub diag-text diag-text--${d.status}`}><Stethoscope size={12} aria-hidden />{DIAGNOSIS_LABEL[d.status]}</div>
@@ -148,6 +158,8 @@ export function Issues() {
                           </>
                         ) : i.status === 'closed' ? (
                           <Badge tone="success">Done</Badge>
+                        ) : needsDecision(i, state.requests) ? (
+                          <><Badge tone="neutral">Waiting for manager</Badge><div className="cell-sub">To move or keep the cooler</div></>
                         ) : (
                           <Badge tone="warning">Nobody yet</Badge>
                         )}

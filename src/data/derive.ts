@@ -108,7 +108,7 @@ export type TargetState = { tone: 'critical' | 'warning' | 'neutral'; label: str
 export function issueTargetState(issue: Issue, requests: ServiceRequest[]): TargetState {
   const age = issueAgeHours(issue);
   if (issue.status === 'closed') return { tone: 'neutral', label: 'Done' };
-  if (issue.category === 'stocking' || issue.category === 'low_sales') return { tone: 'neutral', label: 'No deadline' };
+  if (issue.category === 'stocking' || issue.category === 'low_sales') return { tone: 'neutral', label: 'Not a repair' };
   const active = activeRequestsFor(issue.id, requests);
   const tech = active.find((r) => r.actionType === 'technician');
   if (tech && isRepairOverdue(tech, issue)) return { tone: 'critical', label: 'Repair late' };

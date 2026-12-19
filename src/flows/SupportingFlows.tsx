@@ -237,6 +237,7 @@ function W4() {
   const issue = state.issues.find((i) => i.id === id);
   const [follow, setFollow] = useState(() => isoDateOnly(addHours(nowIso(), 24 * 14)));
   const [note, setNote] = useState('');
+  const [tellShop, setTellShop] = useState(true);
   const [reopenOpen, setReopenOpen] = useState(false);
   const [reopenReason, setReopenReason] = useState('');
   const [reopenErr, setReopenErr] = useState('');
@@ -254,8 +255,9 @@ function W4() {
       ? `Rep inspection · ${inspection.by} · captured ${fmtDateTime(inspection.at)}${inspection.syncedAt ? `, synced ${fmtDateTime(inspection.syncedAt)}` : ''}`
       : null;
 
+  const canMsg = c.contactPref === 'whatsapp' || c.contactPref === 'sms';
   const close = () => {
-    dispatch({ type: 'CLOSE_ISSUE', issueId: issue.id, followUp: follow || null, note });
+    dispatch({ type: 'CLOSE_ISSUE', issueId: issue.id, followUp: follow || null, note, tellShop: canMsg && tellShop });
     toast(`${issue.id} closed after verification`, 'success');
   };
   const reopen = () => {
@@ -303,7 +305,17 @@ function W4() {
           {issue.shopkeeper ? (
             <p className="small">{issue.shopkeeper.working ? <><CheckCircle2 size={14} aria-hidden /> Says it is working</> : <><AlertTriangle size={14} aria-hidden /> Says they still need help</>} · {fmtDateTime(issue.shopkeeper.at)} (WhatsApp, simulated)</p>
           ) : (
-            <p className="small muted">No reply yet. {req && <a href={`#/flows/w3?request=${req.id}`}>Ask in W3</a>} — supporting evidence only, not required to close.</p>
+            !closed && req && canMsg ? (
+              <div className="shop-ask">
+                <p className="small muted">Ask {c.owner} on {c.contactPref === 'sms' ? 'SMS' : 'WhatsApp'}: “Is your cooler cold now? Reply 1 for yes, 2 for no.”</p>
+                <div className="form-actions form-actions--start">
+                  <button className="btn btn--sm" onClick={() => dispatch({ type: 'SHOP_CONFIRM', requestId: req.id, working: true })}>Shop replied 1 · Yes, cold</button>
+                  <button className="btn btn--sm" onClick={() => dispatch({ type: 'SHOP_CONFIRM', requestId: req.id, working: false })}>Shop replied 2 · Not cold</button>
+                </div>
+              </div>
+            ) : (
+              <p className="small muted">{closed ? 'No reply.' : `Shop gets no messages. Call ${c.owner} if you want to check.`}</p>
+            )
           )}
           {issue.shopkeeper && !issue.shopkeeper.working && <Callout tone="warning">The shopkeeper says it still isn’t working. Check before closing.</Callout>}
         </div>
@@ -325,6 +337,11 @@ function W4() {
                 <label htmlFor="w4-note">Closing note <span className="muted">(optional)</span></label>
                 <textarea id="w4-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
               </div>
+              {canMsg && (
+                <label className="check-row">
+                  <input type="checkbox" checked={tellShop} onChange={(e) => setTellShop(e.target.checked)} /> Tell the shop it is fixed ({c.contactPref === 'sms' ? 'SMS' : 'WhatsApp'})
+                </label>
+              )}
               <div className="form-actions form-actions--start">
                 <button className="btn btn--primary" disabled={!verified || !!inspectionBad} onClick={close} aria-describedby="w4-close-hint">Close issue</button>
                 <button className="btn" onClick={() => setReopenOpen(true)}><RotateCcw size={14} aria-hidden /> Reopen</button>

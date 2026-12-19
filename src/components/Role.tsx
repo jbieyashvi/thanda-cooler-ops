@@ -7,7 +7,7 @@ import type { Role } from '../data/types';
 export const ROLE_HOME: Record<Role, string> = { manager: 'overview', desk: 'issues' };
 export const ROLE_NAV: Record<Role, string[]> = {
   manager: ['overview', 'coolers'],
-  desk: ['issues', 'requests', 'field', 'coolers'],
+  desk: ['issues', 'coolers'],
 };
 
 /** Actions that only the Service desk does. A manager sees who does it, and can switch to try it. */

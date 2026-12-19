@@ -80,7 +80,7 @@ function Shell() {
     return { issues: openIssues, requests: overdue, field };
   }, [state]);
 
-  const crumbs = breadcrumb(route.path, route.query, state.role);
+  const crumbs = breadcrumb(route.path, state.role);
   const zoneName = state.zone === 'All' ? 'All zones' : `${state.zone} zone`;
   const profile =
     state.role === 'manager'
@@ -263,13 +263,13 @@ function Page() {
   return <Overview />;
 }
 
-function breadcrumb(path: string[], q: URLSearchParams, role: string): { label: string; href?: string }[] {
+function breadcrumb(path: string[], role: string): { label: string; href?: string }[] {
   const [p, id, sub] = path;
   if (role === 'manager' && p === 'coolers') return [{ label: 'My coolers' }];
   if (role === 'manager' && p === 'issues' && id && !sub) return [{ label: 'My coolers', href: '#/coolers' }, { label: 'Problem' }];
   switch (p) {
     case 'coolers':
-      return [{ label: 'Coolers', href: '#/coolers' }, { label: q.get('attention') === 'all' ? 'All coolers' : 'Needs attention' }];
+      return [{ label: 'Coolers' }];
     case 'issues':
       if (id && sub === 'act') return [{ label: 'Problems', href: '#/issues' }, { label: id, href: `#/issues/${id}` }, { label: 'What to do next' }];
       if (id) return [{ label: 'Problems', href: '#/issues' }, { label: id }];

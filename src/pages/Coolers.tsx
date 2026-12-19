@@ -7,7 +7,7 @@ import { useRoute, setQuery } from '../state/router';
 import { AREAS, ZONES } from '../data/seed';
 import { CONDITION_LABEL, STALE_VISIT_DAYS, type CoolerView } from '../data/derive';
 import { fmtDuration } from '../data/time';
-import { issueAgeHours, issueTargetState, diagnosisOf, DIAGNOSIS_LABEL, symptomState } from '../data/derive';
+import { issueAgeHours } from '../data/derive';
 import { CoolerGlyph, coolerSignal } from '../components/CoolerGlyph';
 import { ConditionBadge, EmptyState, Callout, Pagination, usePaged } from '../components/ui';
 import { visitPlanText, UNASSIGNED_LATE_HOURS } from '../data/derive';
@@ -32,7 +32,7 @@ export function Coolers() {
   const type = query.get('type') ?? '';
   const cond = (query.get('cond') ?? '') as Condition | '';
   const manager = state.role === 'manager';
-  const defaultAttention = manager ? 'all' : 'needs';
+  const defaultAttention = 'all';
   const attention = query.get('attention') ?? defaultAttention;
   const visit = query.get('visit') ?? '';
   const signal = query.get('signal') ?? '';
@@ -89,8 +89,8 @@ export function Coolers() {
     <div className="page page--fill">
       <div className="page-head page-head--compact">
         <div>
-          <h1>{manager ? 'My coolers' : attention === 'all' ? 'All coolers' : 'Needs attention'}</h1>
-          <p className="page-head__sub">{manager ? 'Every cooler in your zone. Coolers with a problem are at the top.' : 'Coolers not cooling are at the top. Then coolers someone needs to check.'}</p>
+          <h1>{manager ? 'My coolers' : 'Coolers'}</h1>
+          <p className="page-head__sub">{manager ? 'Every cooler in your zone. Coolers with a problem are at the top.' : 'Find any cooler. Open it to see the shop, or log a shop complaint.'}</p>
         </div>
         <div className="view-toggle" role="radiogroup" aria-label="Show coolers as">
           <button role="radio" aria-checked={!isMap} className={!isMap ? 'is-on' : ''} onClick={() => setQuery({ view: null })}><List size={15} aria-hidden /> List</button>
@@ -203,7 +203,7 @@ export function Coolers() {
                   <th scope="col" className="col-shop">Shop</th>
                   <th scope="col" className="col-cond">Is it cooling?</th>
                   <th scope="col" className="col-ev">Last checked</th>
-                  <th scope="col" className="col-issue">{manager ? 'Who is on it' : 'Problem'}</th>
+                  <th scope="col" className="col-issue">Who is on it</th>
                 </tr>
               </thead>
               <tbody>
@@ -250,7 +250,7 @@ function MapItem({ v, active, onHover }: { v: CoolerView; active: boolean; onHov
 }
 
 function Row({ v }: { v: CoolerView }) {
-  const { state: { requests, role } } = useStore();
+  const { state: { role } } = useStore();
   const manager = role === 'manager';
   const c = v.cooler;
   const open = () => setQuery({ cooler: c.id }, false);
@@ -276,25 +276,13 @@ function Row({ v }: { v: CoolerView }) {
       <td data-label="Last checked">
         <span className={v.freshness.stale ? 'stale' : ''}>{v.freshness.text}</span>
       </td>
-      {manager ? (
-        <td data-label="Who is on it" className="next-cell"><WhoCell v={v} /></td>
-      ) : (
-      <td data-label="Problem" className="next-cell">
-        {v.issue && (
-          <div className="issue-line">
-            {(() => { const t = issueTargetState(v.issue, requests); return <span className={`strong ${t.tone === 'critical' ? 'text-critical' : t.tone === 'warning' ? 'text-warning' : ''}`} title={t.label}>{fmtDuration(issueAgeHours(v.issue))}</span>; })()}
-            <span className="issue-line__diag">{(() => { const d = diagnosisOf(v.issue); return d ? DIAGNOSIS_LABEL[d.status] : symptomState(v.issue).label; })()}</span>
-          </div>
-        )}
-        <div className="cell-sub next-line">Next: {v.nextAction}{v.visitDays >= STALE_VISIT_DAYS && c.type === 'Basic' && !v.issue ? ` · not visited ${v.visitDays} days` : ''}</div>
-      </td>
-      )}
+      <td data-label="Who is on it" className="next-cell"><WhoCell v={v} desk={!manager} /></td>
     </tr>
   );
 }
 
-/** Manager column: who is dealing with this cooler, or a button to send the rep. */
-function WhoCell({ v }: { v: CoolerView }) {
+/** Who is dealing with this cooler. Same column for both roles; the desk reads it as its own to-do. */
+function WhoCell({ v, desk = false }: { v: CoolerView; desk?: boolean }) {
   const c = v.cooler;
   const req = v.request;
   if (req) {
@@ -308,14 +296,14 @@ function WhoCell({ v }: { v: CoolerView }) {
           : <span className="text-warning">No visit time yet</span>;
     return (<><div className="strong">{who}</div><div className="cell-sub">{line}</div></>);
   }
-  if (v.tier === 'confirmed') return (<><div className="text-warning strong">Nobody yet</div><div className="cell-sub">Service desk will send a technician</div></>);
+  if (v.tier === 'confirmed') return (<><div className="text-warning strong">Nobody yet</div><div className="cell-sub">{desk ? 'Send a technician' : 'Service desk will send a technician'}</div></>);
   const needsEyes = v.tier !== 'none' || (c.type === 'Basic' && v.visitDays >= STALE_VISIT_DAYS);
   if (!needsEyes) return <span className="muted">All fine</span>;
   // Assigning is the service desk's job. The manager only sees if it waited too long.
   const waited = v.issue ? issueAgeHours(v.issue) : 0;
   return (<><div className="text-warning strong">Nobody yet</div>{waited >= UNASSIGNED_LATE_HOURS
-    ? <div className="cell-sub"><span className="text-critical">Waiting {fmtDuration(waited)} for service desk</span></div>
-    : <div className="cell-sub">Service desk will assign</div>}</>);
+    ? <div className="cell-sub"><span className="text-critical">{desk ? `Waiting ${fmtDuration(waited)}` : `Waiting ${fmtDuration(waited)} for service desk`}</span></div>
+    : <div className="cell-sub">{desk ? 'Give it to someone' : 'Service desk will assign'}</div>}</>);
 }
 
 function Select({ label, value, onChange, options, visibleLabel }: { label: string; value: string; onChange: (v: string) => void; options: [string, string][]; visibleLabel?: boolean }) {

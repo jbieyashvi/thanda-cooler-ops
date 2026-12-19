@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import type {
-  ActionType, Cooler, ManagerAskKind, Draft, Inspection, Issue, PendingInspection, Role, ServiceRequest, ShopMessage, TimelineEvent, ZoneFilter, Confirmation, IssueCategory, IssueSource,
+  ActionType, Cooler, Evidence, ManagerAskKind, Draft, Inspection, Issue, PendingInspection, Role, ServiceRequest, ShopMessage, TimelineEvent, ZoneFilter, Confirmation, IssueCategory, IssueSource,
 } from '../data/types';
 import { sampleCoolers, simulatedCoolers, seedState, MANAGERS } from '../data/seed';
 import { nowIso, setClockOffset } from '../data/time';
@@ -96,9 +96,10 @@ export type Action =
   | { type: 'APPLY_INSPECTION'; id: string }
   | { type: 'SENSOR_CHECK'; issueId: string }
   | { type: 'SHOP_CONFIRM'; requestId: string; working: boolean }
-  | { type: 'CLOSE_ISSUE'; issueId: string; followUp: string | null; note: string }
+  | { type: 'CLOSE_ISSUE'; issueId: string; followUp: string | null; note: string; tellShop?: boolean }
   | { type: 'REOPEN_ISSUE'; issueId: string; reason: string }
   | { type: 'MANAGER_ASK'; issueId: string; kind: ManagerAskKind }
+  | { type: 'LOG_COMPLAINT'; coolerId: string; issueId: string; text: string }
   | { type: 'SET_MOBILE'; patch: Partial<AppState['mobile']> }
   | { type: 'WALKTHROUGH'; value: AppState['walkthrough'] };
 
@@ -142,6 +143,34 @@ function reducer(state: AppState, a: Action): AppState {
       const drafts = { ...state.drafts };
       delete drafts[a.issueId];
       return { ...state, drafts };
+    }
+    case 'LOG_COMPLAINT': {
+      // A shop phoned the helpline. Add it to the open problem, or start a new one.
+      const s = tick(state);
+      const by = actorFor(s.role, s.zone);
+      const c = s.coolers.find((x) => x.id === a.coolerId);
+      if (!c) return state;
+      const e: Evidence = { id: `e-c${s.issues.length}-${Date.now() % 100000}`, kind: 'complaint', label: 'Helpline complaint', value: `“${a.text}”`, source: `Helpline · call logged by ${by}`, at: nowIso() };
+      const open = s.issues.find((i) => i.coolerId === a.coolerId && i.status !== 'closed');
+      if (open) return { ...s, issues: s.issues.map((i) => (i.id === open.id ? { ...i, complaint: a.text, evidence: [...i.evidence, e], events: [...i.events, ev('Shop complained again', by, a.text)] } : i)) };
+      if (s.issues.some((i) => i.id === a.issueId)) return state;
+      const seeIt = c.type === 'Smart' && c.condition !== 'no_signal' && c.condition !== 'switched_off';
+      const issue: Issue = {
+        id: a.issueId,
+        coolerId: c.id,
+        title: `Shop says: ${a.text}`,
+        category: seeIt ? 'cooling_fault' : 'condition_unknown',
+        confirmation: 'unverified',
+        source: 'Helpline complaint',
+        reportedAt: nowIso(),
+        reportedBy: `${c.owner} (shop owner) via helpline`,
+        complaint: a.text,
+        status: 'reported',
+        reopenCount: 0,
+        evidence: [e],
+        events: [ev('Complaint logged', by, a.text)],
+      };
+      return { ...s, issues: [...s.issues, issue] };
     }
     case 'CREATE_ISSUE': {
       if (state.issues.some((i) => i.id === a.issue.id)) return state;
@@ -312,7 +341,11 @@ function reducer(state: AppState, a: Action): AppState {
         status: 'closed',
         closedAt: nowIso(),
         followUpVisit: a.followUp,
-        events: [...i.events, ev('Closed — verified', actorFor(s.role, s.zone), [a.note, a.followUp ? `Follow-up visit ${a.followUp}` : ''].filter(Boolean).join(' · '), 'success')],
+        events: [
+          ...i.events,
+          ev('Closed — verified', actorFor(s.role, s.zone), [a.note, a.followUp ? `Follow-up visit ${a.followUp}` : ''].filter(Boolean).join(' · '), 'success'),
+          ...(a.tellShop ? [ev('Shop told it is fixed', 'WhatsApp (simulated)', 'Your cooler is fixed. Reply 2 if it is not cold.')] : []),
+        ],
       }));
       s = { ...s, requests: s.requests.map((r) => (r.issueId === issue.id && r.stage !== 'closed' ? { ...r, stage: 'closed', events: [...r.events, ev('Closed', actorFor(s.role, s.zone), 'Issue verified and closed.', 'success')] } : r)) };
       return s;

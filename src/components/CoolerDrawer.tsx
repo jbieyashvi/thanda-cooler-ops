@@ -1,4 +1,5 @@
-import { Phone, ArrowRight } from 'lucide-react';
+import { useState } from 'react';
+import { Phone, ArrowRight, MessageSquare } from 'lucide-react';
 import { useStore } from '../state/store';
 import { useCooler } from '../state/selectors';
 import { useRoute, setQuery, navigate } from '../state/router';
@@ -13,6 +14,8 @@ export function CoolerDrawer() {
   const id = query.get('cooler');
   const v = useCooler(id);
   const { state, dispatch, toast } = useStore();
+  const [complaint, setComplaint] = useState<string | null>(null);
+  const [complaintErr, setComplaintErr] = useState('');
   const close = () => setQuery({ cooler: null });
   if (!v) return null;
   const c = v.cooler;
@@ -47,6 +50,20 @@ export function CoolerDrawer() {
     }
     navigate(`issues/${issueId}/act?step=assign&from=cooler`);
   };
+
+  // The helpline is the service desk. A shop calls; the desk writes one line and it becomes a problem.
+  const logComplaint = () => {
+    const text = (complaint ?? '').trim();
+    if (text.length < 3) { setComplaintErr('Write what the shop said.'); return; }
+    let issueId = issue?.id ?? `ISS-${c.id.slice(3)}`;
+    if (!issue && state.issues.some((i) => i.id === issueId)) issueId = `${issueId}-${state.issues.filter((i) => i.coolerId === c.id).length + 1}`;
+    dispatch({ type: 'LOG_COMPLAINT', coolerId: c.id, issueId, text });
+    toast(issue ? 'Added to the open problem' : 'Complaint saved as a new problem', 'success');
+    setComplaint(null);
+    setComplaintErr('');
+    navigate(`issues/${issueId}`);
+  };
+  const desk = state.role === 'desk';
 
   const happening = coolerNow(c);
   const late = !!req && v.overdue && !/late/i.test(v.nextAction);
@@ -107,6 +124,20 @@ export function CoolerDrawer() {
         <div className="label-sm">What to do next</div>
         <p className="dsimple__line next-action"><ArrowRight size={16} aria-hidden /> <strong>{v.nextAction}</strong></p>
       </section>}
+
+      {desk && (complaint === null ? (
+        <button className="btn btn--sm complain-btn" onClick={() => setComplaint('')}><MessageSquare size={14} aria-hidden /> Shop complained</button>
+      ) : (
+        <section className="dsimple complain" aria-label="Log a shop complaint">
+          <label className="label-sm" htmlFor="complaint-text">What did the shop say?</label>
+          <textarea id="complaint-text" rows={2} autoFocus value={complaint} placeholder="e.g. Cooler not cold since morning" onChange={(e) => { setComplaint(e.target.value); setComplaintErr(''); }} aria-invalid={!!complaintErr} aria-describedby={complaintErr ? 'complaint-err' : undefined} />
+          {complaintErr && <p id="complaint-err" className="field-error">{complaintErr}</p>}
+          <div className="complain__row">
+            <button className="btn btn--sm" onClick={() => { setComplaint(null); setComplaintErr(''); }}>Cancel</button>
+            <button className="btn btn--sm btn--primary" onClick={logComplaint}>Save complaint</button>
+          </div>
+        </section>
+      ))}
 
       <p className="dsimple__contact">
         <Phone size={13} aria-hidden /> Shop owner {c.owner} ({c.contactPref === 'whatsapp' ? 'WhatsApp' : c.contactPref === 'sms' ? 'SMS' : c.contactPref === 'call' ? 'phone' : 'no updates'}) · Rep {c.rep}
