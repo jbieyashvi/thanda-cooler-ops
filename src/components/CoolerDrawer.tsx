@@ -1,14 +1,19 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Phone, ArrowRight, MessageSquare } from 'lucide-react';
 import { useStore } from '../state/store';
 import { useCooler } from '../state/selectors';
 import { useRoute, setQuery, navigate } from '../state/router';
 import { fmtDateTime, daysSince } from '../data/time';
-import { visitPlanText, coolerNow, basicCheckDue, lastVerified } from '../data/derive';
-import { Drawer, SimTag } from './ui';
+import { visitPlanText, coolerNow, basicCheckDue, lastVerified, stageLabel } from '../data/derive';
+import { Drawer, SimTag, PriorityBadge } from './ui';
+import { NextChip, nextStep } from './NextChip';
 import { CoolerGlyph, coolerSignal } from './CoolerGlyph';
+import { useProblemView, DrawerFoot } from './ProblemView';
 
-/** S4 (smart) / S5 (unknown condition) cooler detail drawer. Opened from any page via ?cooler=ID. */
+/**
+ * S4 (smart) / S5 (unknown condition) cooler detail drawer. Opened from any page via ?cooler=ID.
+ * ?panel=repair swaps the same panel to the repair (problem) view: one drawer, a back button, no page change.
+ */
 export function CoolerDrawer() {
   const { query } = useRoute();
   const id = query.get('cooler');
@@ -16,7 +21,22 @@ export function CoolerDrawer() {
   const { state, dispatch, toast } = useStore();
   const [complaint, setComplaint] = useState<string | null>(null);
   const [complaintErr, setComplaintErr] = useState('');
-  const close = () => setQuery({ cooler: null });
+  const close = () => setQuery({ cooler: null, panel: null });
+  const pv = useProblemView(v?.issue?.id);
+  const repair = query.get('panel') === 'repair' && !!pv;
+  const view = repair ? 'repair' : 'cooler';
+  // Slide forward into the repair, back to the cooler; then put focus where the eye goes.
+  const lastView = useRef(view);
+  const dir = view === 'repair' || lastView.current !== 'repair' ? 'fwd' : 'back';
+  useEffect(() => {
+    if (lastView.current === view) return;
+    lastView.current = view;
+    const t = setTimeout(() => {
+      const panel = document.querySelector<HTMLElement>('.drawer');
+      (panel?.querySelector<HTMLElement>(view === 'repair' ? '[data-view-focus]' : '[data-repair-open]') ?? panel?.querySelector<HTMLElement>('[data-autofocus]'))?.focus();
+    }, 30);
+    return () => clearTimeout(t);
+  }, [view]);
   if (!v) return null;
   const c = v.cooler;
   const issue = v.issue;
@@ -64,12 +84,12 @@ export function CoolerDrawer() {
     toast(issue ? 'Added to the open problem' : 'Complaint saved as a new problem', 'success');
     setComplaint(null);
     setComplaintErr('');
-    // Stay where you are: the new problem opens in its own panel, ready to send.
-    setQuery({ cooler: null, problem: issueId });
+    // Stay in this panel: the new problem opens as the repair view, ready to send.
+    setQuery({ panel: 'repair' });
   };
   const desk = state.role === 'desk';
-  // Desk works the problem in its own panel; the manager gets the full page.
-  const openProblem = (iid: string) => (desk ? setQuery({ cooler: null, problem: iid }) : navigate(`issues/${iid}`));
+  // Both roles see the repair inside this same panel.
+  const openProblem = () => setQuery({ panel: 'repair' });
 
   const happening = coolerNow(c);
   const late = !!req && v.overdue && !/late/i.test(v.nextAction);
@@ -81,22 +101,51 @@ export function CoolerDrawer() {
 
   const primary =
     req
-      ? { label: req.actionType === 'technician' ? 'See the repair' : 'See the job', onClick: () => openProblem(issue!.id) }
+      ? { label: req.actionType === 'technician' ? 'See repair details' : 'See job details', onClick: openProblem, repair: true }
       : unknown && state.role === 'manager'
-        ? (issue ? { label: 'See the problem', onClick: () => navigate(`issues/${issue.id}`) } : { label: 'Request inspection', onClick: requestInspection })
+        ? (issue ? { label: 'See problem details', onClick: openProblem, repair: true } : { label: 'Request inspection', onClick: requestInspection })
       : unknown
         ? { label: 'Request inspection', onClick: requestInspection }
         : issue
-          ? { label: 'See the problem', onClick: () => openProblem(issue.id) }
-          : null;
+          ? { label: 'See problem details', onClick: openProblem, repair: true }
+          : v.priority.level
+            ? { label: 'Request inspection', onClick: requestInspection }
+            : null;
   // The button already says it — don't repeat the same words above it.
   // Unassigned work is the desk's next step, not the manager's.
-  const showNext = v.nextAction !== primary?.label && !(state.role === 'manager' && !req);
+  // Next action: the same role-aware rule the queue and lists use.
+  const step = v.priority.level ? nextStep(issue, c, state.requests, state.role, true) : null;
+  const status = req ? stageLabel(req.stage) + (req.stage === 'assigned' && !req.scheduleConfirmed ? ' · visit time not confirmed' : '') : issue ? 'Open · not assigned yet' : 'No open problem';
+
+  if (repair && pv) {
+    return (
+      <Drawer
+        open
+        onClose={close}
+        view="repair"
+        dir={dir}
+        label={`Repair for cooler ${c.id}`}
+        back={{ label: 'Back to cooler', onClick: () => setQuery({ panel: null }) }}
+        title={
+          <div>
+            <h2 className="drawer__h">{c.shop}</h2>
+            <div className="drawer__eyebrow"><span className="mono">{pv.issue.id}</span> · {pv.issue.source} · <span className="mono">{c.id}</span> {c.simulated && <SimTag />}</div>
+            <p className="drawer-prio drawer-prio--head"><PriorityBadge level={v.priority.level} /> {v.priority.level && <b>{v.priority.reason}</b>}</p>
+          </div>
+        }
+        footer={<DrawerFoot actions={pv.actions} idle="Nothing to do now." link={{ label: 'Open full page', onClick: () => navigate(`issues/${pv.issue.id}`) }} />}
+      >
+        {pv.body}
+      </Drawer>
+    );
+  }
 
   return (
     <Drawer
       open
       onClose={close}
+      view="cooler"
+      dir={dir}
       label={`Cooler ${c.id} details`}
       title={
         <div className="drawer__ident">
@@ -109,26 +158,33 @@ export function CoolerDrawer() {
           </div>
         </div>
       }
-      footer={<DrawerActions idle={smart ? 'Nothing to do. Sensor says it is cold.' : `Nothing to do. Rep checked it ${daysSince(lastVerified(c))} days ago.`} primary={primary} secondary={issue && !req && unknown && state.role !== 'manager' ? { label: 'See the problem', onClick: () => openProblem(issue.id) } : null} />}
+      footer={<DrawerActions idle={smart ? 'Nothing to do. Sensor says it is cold.' : `Nothing to do. Rep checked it ${daysSince(lastVerified(c))} days ago.`} primary={primary} secondary={issue && !req && unknown && state.role !== 'manager' ? { label: 'See problem details', onClick: openProblem, repair: true } : null} />}
     >
-      <section className={`dsimple dsimple--${happening.tone}`} aria-label="What is happening">
-        <div className="label-sm">What is happening</div>
+      <section className="dsimple" aria-label="Priority">
+        <div className="label-sm">Priority</div>
+        <p className="drawer-prio"><PriorityBadge level={v.priority.level} /> {v.priority.level && <b>{v.priority.reason}</b>}</p>
+      </section>
+
+      <section className={`dsimple dsimple--${happening.tone}`} aria-label="Condition">
+        <div className="label-sm">Condition</div>
         <p className="dsimple__main">{happening.text}</p>
         <p className="dsimple__sub">{happening.sub}</p>
+        <p className={`dsimple__sub ${v.freshness.stale ? 'text-warning' : ''}`}>Evidence: {v.freshness.text}</p>
         {issue?.complaint && <p className="dsimple__sub">Shop said: “{issue.complaint}”</p>}
       </section>
 
-      {whoOn && (
-        <section className="dsimple" aria-label="Who is on it">
-          <div className="label-sm">Who is on it</div>
-          <p className={`dsimple__line ${req ? '' : 'text-warning'}`}>{whoOn}</p>
+      {(whoOn || issue) && (
+        <section className="dsimple" aria-label="Owner and status">
+          <div className="label-sm">Owner · status</div>
+          {whoOn && <p className={`dsimple__line ${req ? '' : 'text-warning'}`}>{whoOn}</p>}
+          <p className="dsimple__sub">{status}</p>
           {late && <p className="dsimple__sub text-critical">Late · over 2 days</p>}
         </section>
       )}
 
-      {showNext && <section className="dsimple" aria-label="What to do next">
-        <div className="label-sm">What to do next</div>
-        <p className="dsimple__line next-action"><ArrowRight size={16} aria-hidden /> <strong>{v.nextAction}</strong></p>
+      {step && <section className="dsimple" aria-label="Next action">
+        <div className="label-sm">Next action</div>
+        <p className="dsimple__line"><NextChip step={step} /></p>
       </section>}
 
       {desk && (complaint === null ? (
@@ -153,12 +209,13 @@ export function CoolerDrawer() {
 }
 
 
-function DrawerActions({ idle, primary, secondary }: { idle: string; primary: { label: string; onClick: () => void } | null; secondary: { label: string; onClick: () => void } | null }) {
+type Act = { label: string; onClick: () => void; repair?: boolean };
+function DrawerActions({ idle, primary, secondary }: { idle: string; primary: Act | null; secondary: Act | null }) {
   return (
     <>
-      {secondary && <button className="btn" onClick={secondary.onClick}>{secondary.label}</button>}
+      {secondary && <button className="btn" onClick={secondary.onClick} data-repair-open={secondary.repair || undefined}>{secondary.label}</button>}
       {primary && (
-        <button className="btn btn--primary" onClick={primary.onClick} data-autofocus>
+        <button className="btn btn--primary" onClick={primary.onClick} data-autofocus data-repair-open={primary.repair || undefined}>
           {primary.label} <ArrowRight size={16} aria-hidden />
         </button>
       )}

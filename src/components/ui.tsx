@@ -1,9 +1,9 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  AlertTriangle, CheckCircle2, Circle, CircleDot, Clock, HelpCircle, Power, Snowflake, Thermometer, WifiOff, X, Flame, Info, ChevronDown, Stethoscope, ChevronLeft, ChevronRight,
+  AlertTriangle, CheckCircle2, Circle, CircleDot, Clock, HelpCircle, Power, Snowflake, Thermometer, WifiOff, X, Flame, Info, ChevronDown, Stethoscope, ChevronLeft, ChevronRight, ArrowLeft,
 } from 'lucide-react';
 import type { Condition, Stage, TimelineEvent, Cooler, Issue } from '../data/types';
-import { CONDITION_LABEL, STAGES, TARGET_HOURS, stageLabel, diagnosisOf, DIAGNOSIS_LABEL, type Tier } from '../data/derive';
+import { PRIORITY_LABEL, type PriorityLevel, CONDITION_LABEL, STAGES, TARGET_HOURS, stageLabel, diagnosisOf, DIAGNOSIS_LABEL, type Tier } from '../data/derive';
 import { fmtDateTime, fmtDuration } from '../data/time';
 
 type Tone = 'success' | 'warning' | 'critical' | 'neutral' | 'info' | 'primary';
@@ -78,6 +78,12 @@ export function Disclosure({ summary, count, children, defaultOpen = false }: { 
       <div id={id} hidden={!open} className="disc__body">{children}</div>
     </div>
   );
+}
+
+/** Small, restrained priority badge. Same look on every screen. */
+export function PriorityBadge({ level, reason }: { level: PriorityLevel | null; reason?: string }) {
+  if (!level) return <span className="prio-badge prio-badge--none" title={reason}>No action needed</span>;
+  return <span className={`prio-badge prio-badge--${level}`} title={reason ? `${PRIORITY_LABEL[level]} priority: ${reason}` : undefined}><i aria-hidden />{PRIORITY_LABEL[level]}</span>;
 }
 
 export function Badge({ tone = 'neutral', icon, children, title }: { tone?: Tone; icon?: ReactNode; children: ReactNode; title?: string }) {
@@ -252,16 +258,23 @@ export function KV({ items }: { items: [ReactNode, ReactNode][] }) {
   );
 }
 
+// Open dialogs, newest last. Only the top one reacts to Escape and Tab, so a dialog inside a drawer closes alone.
+const trapStack: HTMLElement[] = [];
+
 function useFocusTrap(open: boolean, onClose: () => void) {
   const ref = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
     const el = ref.current;
+    if (el) trapStack.push(el);
     const focusables = () => Array.from(el?.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])') ?? []).filter((x) => !x.hasAttribute('disabled'));
     setTimeout(() => (el?.querySelector<HTMLElement>('[data-autofocus]') ?? focusables()[0])?.focus(), 30);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (trapStack[trapStack.length - 1] !== el) return;
+      if (e.key === 'Escape') { e.preventDefault(); closeRef.current(); }
       if (e.key === 'Tab') {
         const f = focusables();
         if (!f.length) return;
@@ -277,27 +290,37 @@ function useFocusTrap(open: boolean, onClose: () => void) {
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
-      prev?.focus?.();
+      const at = el ? trapStack.lastIndexOf(el) : -1;
+      if (at >= 0) trapStack.splice(at, 1);
+      if (prev?.isConnected) prev.focus?.();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
   return ref;
 }
 
-export function Drawer({ open, onClose, title, children, footer, label }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode; label: string }) {
+/**
+ * Right-side panel. `view` switches content inside the same panel (no nested drawers);
+ * `back` shows a back button in the header. Header and footer stay put while the body slides.
+ */
+export function Drawer({ open, onClose, title, children, footer, label, back, view = 'main', dir = 'fwd' }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode; label: string; back?: { label: string; onClick: () => void }; view?: string; dir?: 'fwd' | 'back' }) {
   const ref = useFocusTrap(open, onClose);
   if (!open) return null;
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="drawer" role="dialog" aria-modal="true" aria-label={label} ref={ref}>
         <header className="drawer__head">
-          <div className="drawer__title">{title}</div>
+          <div className="drawer__title">
+            {back && <button className="drawer__back" onClick={back.onClick} data-view-focus><ArrowLeft size={14} aria-hidden /> {back.label}</button>}
+            {title}
+          </div>
           <button className="icon-btn" onClick={onClose} aria-label="Close panel">
             <X size={18} />
           </button>
         </header>
-        <div className="drawer__body">{children}</div>
-        {footer && <footer className="drawer__foot">{footer}</footer>}
+        <div className="drawer__body">
+          <div key={view} className={`drawer-view drawer-view--${dir}`}>{children}</div>
+        </div>
+        {footer && <footer key={`f-${view}`} className="drawer__foot drawer-view--fade">{footer}</footer>}
       </div>
     </div>
   );

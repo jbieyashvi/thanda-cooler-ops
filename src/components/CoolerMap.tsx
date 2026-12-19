@@ -8,7 +8,8 @@ import { AREA_LL, coolerLL } from '../data/geo';
 const PIN_ZOOM = 12;
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
-const pinTone = (v: CoolerView) => (v.tier === 'confirmed' ? 'critical' : v.tier === 'verify' ? 'warning' : v.cooler.type === 'Smart' ? 'smart' : 'basic');
+// Pin colour = shared priority (same rules as every screen). Solid = Smart, hollow = Basic.
+const pinTone = (v: CoolerView) => (v.priority.level === 'high' ? 'critical' : v.priority.level === 'medium' ? 'warning' : v.priority.level === 'low' ? 'low' : 'ok');
 
 interface Props {
   views: CoolerView[];
@@ -61,7 +62,7 @@ export function CoolerMap({ views, activeId, hoverId, onOpen, onArea }: Props) {
   }, []);
 
   // Rebuild pins and area bubbles when the filtered set changes, then frame it.
-  const key = views.map((v) => `${v.cooler.id}:${v.tier}`).join('|');
+  const key = views.map((v) => `${v.cooler.id}:${v.priority.level}`).join('|');
   useEffect(() => {
     const m = map.current;
     const ls = layers.current;
@@ -82,7 +83,7 @@ export function CoolerMap({ views, activeId, hoverId, onOpen, onArea }: Props) {
         alt: `${c.id}, ${c.shop}`,
         riseOnHover: true,
       });
-      marker.bindTooltip(`<b>${esc(c.shop)}</b><br><span>${esc(c.id)} · ${c.type}${v.tier === 'confirmed' ? ' · not cooling' : v.tier === 'verify' ? ' · need a check' : ''}</span>`, { direction: 'top', offset: [0, -10], className: 'mtip' });
+      marker.bindTooltip(`<b>${esc(c.shop)}</b><br><span>${esc(c.id)} · ${c.type}${v.priority.level ? ` · ${v.priority.level} priority<br>${esc(v.priority.reason)}` : ' · no action needed'}</span>`, { direction: 'top', offset: [0, -10], className: 'mtip' });
       marker.on('click', () => cb.current.onOpen(c.id));
       marker.addTo(ls.pins);
       markers.current.set(c.id, marker);
@@ -92,8 +93,8 @@ export function CoolerMap({ views, activeId, hoverId, onOpen, onArea }: Props) {
     for (const [area, list] of byArea) {
       const centre = AREA_LL[area];
       if (!centre) continue;
-      const issues = list.filter((v) => v.tier === 'confirmed').length;
-      const verify = list.filter((v) => v.tier === 'verify').length;
+      const issues = list.filter((v) => v.priority.level === 'high').length;
+      const verify = list.filter((v) => v.priority.level === 'medium').length;
       const tone = issues ? 'critical' : verify ? 'warning' : 'neutral';
       L.circle(centre, { radius: 1500, color: '#2b59e8', weight: 1, opacity: 0.35, fillOpacity: 0.05, dashArray: '4 4', interactive: false }).addTo(ls.rings);
       const bubble = L.marker(centre, {
@@ -103,7 +104,7 @@ export function CoolerMap({ views, activeId, hoverId, onOpen, onArea }: Props) {
           iconSize: [44, 44],
           iconAnchor: [22, 22],
         }),
-        title: `${area}: ${list.length} coolers${issues ? `, ${issues} not cooling` : ''}${verify ? `, ${verify} need a check` : ''}`,
+        title: `${area}: ${list.length} coolers${issues ? `, ${issues} high priority` : ''}${verify ? `, ${verify} medium priority` : ''}`,
         alt: `${area}, ${list.length} coolers`,
       });
       bubble.on('click', () => cb.current.onArea(area));

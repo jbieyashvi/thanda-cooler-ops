@@ -3,10 +3,10 @@ import { Inbox } from 'lucide-react';
 import { Search, X, Stethoscope } from 'lucide-react';
 import { useStore } from '../state/store';
 import { useRoute, setQuery, navigate } from '../state/router';
-import { activeRequestsFor, lastAsk, needsDecision, issueAgeHours, isRepairOverdue, issueTargetState, symptomState, CATEGORY_LABEL, diagnosisOf, DIAGNOSIS_LABEL } from '../data/derive';
+import { activeRequestsFor, lastAsk, needsDecision, issueAgeHours, isRepairOverdue, issueTargetState, symptomState, CATEGORY_LABEL, diagnosisOf, DIAGNOSIS_LABEL, viewCooler, PRIORITY_RANK } from '../data/derive';
 import { fmtDateTime, fmtDuration } from '../data/time';
 import { NextChip, nextStep } from '../components/NextChip';
-import { Badge, EmptyState, Pagination, usePaged } from '../components/ui';
+import { Badge, EmptyState, Pagination, usePaged, PriorityBadge } from '../components/ui';
 import type { Issue, ServiceRequest } from '../data/types';
 
 // The four "chase" cards are the filters. Tabs only split open from done.
@@ -33,7 +33,9 @@ export function Issues() {
       .map((i) => {
         const cooler = state.coolers.find((c) => c.id === i.coolerId)!;
         const req = activeRequestsFor(i.id, state.requests)[0];
-        return { i, cooler, req };
+        // Same priority the cooler has everywhere else (shared rules in derive.ts).
+        const prio = i.status === 'closed' ? null : viewCooler(cooler, state.issues, state.requests).priority;
+        return { i, cooler, req, prio };
       })
       .filter((r) => state.zone === 'All' || r.cooler.zone === state.zone)
       .filter(({ i, cooler, req }) => !q.trim() || `${i.id} ${cooler.id} ${cooler.shop} ${cooler.area} ${req?.id ?? ''} ${req?.assignee ?? ''}`.toLowerCase().includes(q.trim().toLowerCase()))
@@ -53,7 +55,9 @@ export function Issues() {
         const ob = b.req && isRepairOverdue(b.req, b.i) ? 1 : 0;
         const ma = a.i.status !== 'closed' && lastAsk(a.i) ? 1 : 0;
         const mb = b.i.status !== 'closed' && lastAsk(b.i) ? 1 : 0;
-        return mb - ma || ob - oa || (a.i.confirmation === 'confirmed' ? -1 : 0) - (b.i.confirmation === 'confirmed' ? -1 : 0) || issueAgeHours(b.i) - issueAgeHours(a.i);
+        const pa = a.prio?.level ? PRIORITY_RANK[a.prio.level] : 9;
+        const pb = b.prio?.level ? PRIORITY_RANK[b.prio.level] : 9;
+        return mb - ma || pa - pb || ob - oa || (a.i.confirmation === 'confirmed' ? -1 : 0) - (b.i.confirmation === 'confirmed' ? -1 : 0) || issueAgeHours(b.i) - issueAgeHours(a.i);
       });
   }, [state, tab, q]);
 
@@ -124,6 +128,7 @@ export function Issues() {
               <thead>
                 <tr>
                   <th scope="col" className="col-id">Problem</th>
+                  <th scope="col" className="col-prio">Priority</th>
                   <th scope="col" className="col-shop">Cooler &amp; shop</th>
                   <th scope="col" className="col-sym">What is wrong</th>
                   <th scope="col" className="col-age">Age</th>
@@ -131,13 +136,16 @@ export function Issues() {
                 </tr>
               </thead>
               <tbody>
-                {pg.rows.map(({ i, cooler, req }) => {
+                {pg.rows.map(({ i, cooler, req, prio }) => {
                   const age = issueAgeHours(i);
                   return (
-                    <tr key={i.id} className={`row-link ${query.get('problem') === i.id ? 'is-selected' : ''}`} onClick={() => (state.role === 'desk' ? setQuery({ problem: i.id }, false) : navigate(`issues/${i.id}`))}>
+                    <tr key={i.id} className={`row-link row--prio-${prio?.level ?? 'none'} ${query.get('problem') === i.id ? 'is-selected' : ''}`} onClick={() => (state.role === 'desk' ? setQuery({ problem: i.id }, false) : navigate(`issues/${i.id}`))}>
                       <td>
                         <a href={`#/issues/${i.id}`} className="cell-link mono" title={i.title} onClick={(e) => e.stopPropagation()}>{i.id}</a>
                         <div className="cell-sub" title={`Reported ${fmtDateTime(i.reportedAt)}`}>{i.source}</div>
+                      </td>
+                      <td data-label="Priority">
+                        {prio ? <div className="prio-cell"><PriorityBadge level={prio.level} reason={prio.reason} />{prio.level && <small>{prio.reason}</small>}</div> : <span className="muted">Closed</span>}
                       </td>
                       <td>
                         <div className="cell-strong">{cooler.shop}</div>

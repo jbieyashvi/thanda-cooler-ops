@@ -89,6 +89,7 @@ export type Action =
   | { type: 'CREATE_REQUEST'; request: ServiceRequest }
   | { type: 'ESCALATE'; requestId: string; to: string; reason: string; note: string }
   | { type: 'CONFIRM_SCHEDULE'; requestId: string; by: string; date?: string }
+  | { type: 'REASSIGN'; requestId: string; assignee: string; reason: string }
   | { type: 'START_WORK'; requestId: string }
   | { type: 'TECH_DONE'; requestId: string; outcome: string }
   | { type: 'QUEUE_INSPECTION'; item: PendingInspection }
@@ -255,6 +256,16 @@ function reducer(state: AppState, a: Action): AppState {
         events: [...r.events, ev('Visit scheduled', a.by, `${a.date ? 'Added to today’s route' : 'Confirmed'} ${date.slice(8)} ${monthOf(date)}, ${r.windowSlot}.`, 'success')],
       }));
       if (notifies(req)) s = { ...s, messages: [...s.messages, msg(req, 'visit')] };
+      return s;
+    }
+    case 'REASSIGN': {
+      let s = tick(state);
+      const req = s.requests.find((r) => r.id === a.requestId);
+      if (!req || req.assignee === a.assignee) return state;
+      const by = actorFor(s.role, s.zone);
+      // A new person means the old visit time no longer holds: it is requested again, not confirmed.
+      s = mapReq(s, a.requestId, (r) => ({ ...r, assignee: a.assignee, scheduleConfirmed: false, stage: 'assigned', events: [...r.events, ev(`Reassigned to ${a.assignee}`, by, `From ${r.assignee}. Reason: ${a.reason}`, 'warning')] }));
+      s = mapIssue(s, req.issueId, (i) => ({ ...i, events: [...i.events, ev(`${req.id} reassigned to ${a.assignee}`, by, `Reason: ${a.reason}. Visit time to be confirmed again.`, 'warning')] }));
       return s;
     }
     case 'START_WORK': {

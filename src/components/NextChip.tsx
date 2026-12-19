@@ -15,7 +15,8 @@ const SEND: Record<string, string> = { technician: 'assign technician', inspecti
 export function nextStep(issue: Issue | undefined, cooler: Cooler, requests: ServiceRequest[], role: Role, needsCheck = false): NextStep | null {
   const desk = role === 'desk';
   // A cooler we can't see, with no problem opened yet: someone has to go and look.
-  if (!issue) return needsCheck ? (desk ? { mine: true, who: 'You', text: 'request inspection', tone: 'primary' } : { mine: false, who: 'Desk', text: 'request inspection', tone: 'neutral' }) : null;
+  // Both roles may ask for an inspection; the desk then sends the rep (the manager never schedules).
+  if (!issue) return needsCheck ? { mine: true, who: 'You', text: 'request inspection', tone: 'primary' } : null;
   if (issue.status === 'closed') return null;
   const req = activeRequestsFor(issue.id, requests)[0];
   const doer = req ? (req.actionType === 'technician' ? req.team.replace(/\s*\(.*\)$/, '').replace(/\s+Technicians?$/, '') : req.assignee) : '';

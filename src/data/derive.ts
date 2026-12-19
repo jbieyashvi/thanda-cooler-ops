@@ -135,6 +135,8 @@ export interface CoolerView {
   freshness: { text: string; source: string; stale: boolean };
   visitDays: number;
   needsVerification: boolean;
+  /** Shared priority: the one ranking every screen uses. Separate from condition, evidence and repair status. */
+  priority: Priority;
 }
 
 export function viewCooler(c: Cooler, issues: Issue[], requests: ServiceRequest[]): CoolerView {
@@ -177,6 +179,7 @@ export function viewCooler(c: Cooler, issues: Issue[], requests: ServiceRequest[
     freshness: freshness(c),
     visitDays,
     needsVerification: needsVerification,
+    priority: priorityOf(c, issue, request, overdue),
   };
 }
 
@@ -335,4 +338,98 @@ export function nextUpdate(r: ServiceRequest | undefined): string {
   if (!r.scheduleConfirmed) return `When ${who} confirms the visit time`;
   if (r.stage === 'in_progress') return 'When the work is finished';
   return `After the visit · ${windowText(r)}`;
+}
+
+// ---------------------------------------------------------------------------
+// Priority. Proposed prototype rules, not agreed policy: every threshold lives here.
+// ---------------------------------------------------------------------------
+
+/** Thresholds behind the priority rules. Change them here; every screen follows. */
+export const PRIORITY_RULES = {
+  /** Smart sensor above 8°C for at least this long counts as a confirmed cooling problem (High). */
+  warmHoursHigh: 2,
+  /** A problem that came back this many times... */
+  repeatFailures: 1,
+  /** ...at a shop selling at least this many cases a month is High (significant business impact). */
+  highImpactCases: 25,
+  /** No power for at least this long, cause unknown (Medium). */
+  noPowerHours: 2,
+  /** Sensor silent for at least this long (Medium). */
+  silentSensorHours: 6,
+  /** Basic cooler not checked by a person for more than this many days: inspection overdue (Medium). */
+  overdueInspectionDays: VERY_STALE_VISIT_DAYS,
+  /** Basic cooler not checked for more than this many days: routine inspection due (Low). */
+  routineInspectionDays: 21,
+} as const;
+
+export type PriorityLevel = 'high' | 'medium' | 'low';
+export interface Priority {
+  /** null = healthy, fresh evidence: "No action needed", outside the priority queue. */
+  level: PriorityLevel | null;
+  /** Why it has this priority, in a few words. */
+  reason: string;
+  /** How long it has waited past its target (overdue repair) or since it started, in hours. Sorts within a level. */
+  waitingHours: number;
+}
+
+export const PRIORITY_LABEL: Record<PriorityLevel, string> = { high: 'High', medium: 'Medium', low: 'Low' };
+export const PRIORITY_HINT: Record<PriorityLevel, string> = {
+  high: 'Confirmed not cooling, repair overdue or repeated failure',
+  medium: 'Condition unknown: no power, sensor silent, inspection overdue, complaint unchecked',
+  low: 'Routine inspection or non-urgent follow-up',
+};
+export const PRIORITY_RANK: Record<PriorityLevel, number> = { high: 0, medium: 1, low: 2 };
+
+const hrs = (h: number) => (h < 48 ? `${Math.round(h)} hour${Math.round(h) === 1 ? '' : 's'}` : `${Math.round(h / 24)} days`);
+
+/**
+ * The one priority rule set, first match wins. Uses the problem's real state, so it moves
+ * as soon as a demo action changes it (assign, verify, close, reopen).
+ * A basic cooler is never High just because it has no sensor.
+ */
+export function priorityOf(c: Cooler, issue: Issue | undefined, request: ServiceRequest | undefined, overdue: boolean): Priority {
+  const R = PRIORITY_RULES;
+  const awaiting = request?.stage === 'awaiting_verification';
+  const age = issue ? issueAgeHours(issue) : 0;
+  const warm = c.condition === 'too_warm' && c.hoursAbove8 >= R.warmHoursHigh;
+  const repConfirmed = issue?.category === 'cooling_fault' && issue.confirmation === 'confirmed';
+  const symptom = c.condition === 'too_warm' ? `Warm for ${hrs(c.hoursAbove8)}` : repConfirmed ? 'Confirmed not cooling' : issue ? CATEGORY_LABEL[issue.category] : '';
+  const checkDays = daysSince(lastVerified(c));
+
+  // ---- High ----
+  if (overdue) return { level: 'high', reason: `${symptom} · Repair overdue`, waitingHours: age - TARGET_HOURS };
+  if (!awaiting && (warm || repConfirmed)) {
+    const again = issue && issue.reopenCount >= R.repeatFailures ? ' · Failed again' : '';
+    return { level: 'high', reason: `${symptom}${again}`, waitingHours: issue ? age : c.hoursAbove8 };
+  }
+  if (issue && issue.status !== 'closed' && issue.reopenCount >= R.repeatFailures && c.casesMonthly >= R.highImpactCases && issue.category === 'cooling_fault')
+    return { level: 'high', reason: `Failed ${issue.reopenCount + 1} times · ${c.casesMonthly} cases a month`, waitingHours: age };
+
+  // ---- Medium ----
+  if (c.condition === 'switched_off' && c.hoursNoPower >= R.noPowerHours) return { level: 'medium', reason: `No power for ${hrs(c.hoursNoPower)} · Cause unknown`, waitingHours: c.hoursNoPower };
+  if (c.condition === 'no_signal' && c.lastSignal && hoursSince(c.lastSignal) >= R.silentSensorHours) return { level: 'medium', reason: `Sensor silent for ${hrs(hoursSince(c.lastSignal))}`, waitingHours: hoursSince(c.lastSignal) };
+  if (c.condition === 'too_warm' && !awaiting) return { level: 'medium', reason: `Warm for ${hrs(c.hoursAbove8)} · Watch`, waitingHours: c.hoursAbove8 };
+  if (c.type === 'Basic' && checkDays > R.overdueInspectionDays) return { level: 'medium', reason: `Last inspected ${checkDays} days ago`, waitingHours: checkDays * 24 };
+  // A requested inspection is not a complaint: it keeps the priority of what caused it (rules above / below).
+  const inspectionAsk = issue && (issue.category === 'condition_unknown' || issue.category === 'no_signal');
+  if (issue && !awaiting && !inspectionAsk && (issue.confirmation === 'unverified' || issue.confirmation === 'suspected') && issue.category !== 'stocking' && issue.category !== 'low_sales')
+    return { level: 'medium', reason: suspectedMisuse(issue) ? 'Suspected misuse · Not confirmed' : issue.source === 'Helpline complaint' ? 'Shop complaint · Not checked yet' : `${CATEGORY_LABEL[issue.category]} · Not checked yet`, waitingHours: age };
+
+  // ---- Low ----
+  if (awaiting) return { level: 'low', reason: 'Repair reported done · Verify cooling', waitingHours: age };
+  if (issue && issue.category === 'low_sales') return { level: 'low', reason: `Low sales · ${c.casesMonthly} cases a month`, waitingHours: age };
+  if (issue && issue.category === 'stocking') return { level: 'low', reason: `Other drinks in cooler · Thanda ${c.share}%`, waitingHours: age };
+  if (inspectionAsk) return { level: 'low', reason: `Inspection requested · checked ${checkDays} days ago`, waitingHours: age };
+  if (issue) return { level: 'low', reason: `${CATEGORY_LABEL[issue.category]} · Follow-up open`, waitingHours: age };
+  if (c.type === 'Basic' && checkDays > R.routineInspectionDays) return { level: 'low', reason: `Routine inspection due · ${checkDays} days`, waitingHours: checkDays * 24 };
+  if (c.condition === 'switched_off' || c.condition === 'no_signal') return { level: 'low', reason: 'Brief signal gap · Planned check', waitingHours: 0 };
+
+  return { level: null, reason: 'No action needed', waitingHours: 0 };
+}
+
+/** Sort by urgency, then by how long it has waited, then by sales. */
+export function byPriority(a: CoolerView, b: CoolerView) {
+  const ra = a.priority.level ? PRIORITY_RANK[a.priority.level] : 9;
+  const rb = b.priority.level ? PRIORITY_RANK[b.priority.level] : 9;
+  return ra - rb || b.priority.waitingHours - a.priority.waitingHours || b.cooler.casesMonthly - a.cooler.casesMonthly;
 }

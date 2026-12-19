@@ -5,12 +5,12 @@ import { useStore } from '../state/store';
 import { useViews } from '../state/selectors';
 import { useRoute, setQuery } from '../state/router';
 import { AREAS, ZONES } from '../data/seed';
-import { CONDITION_LABEL, basicCheckDue, type CoolerView } from '../data/derive';
+import { CONDITION_LABEL, basicCheckDue, byPriority, type CoolerView } from '../data/derive';
 import { fmtDuration } from '../data/time';
 import { issueAgeHours } from '../data/derive';
 import { NextChip, nextStep } from '../components/NextChip';
 import { CoolerGlyph, coolerSignal } from '../components/CoolerGlyph';
-import { ConditionBadge, EmptyState, Callout, Pagination, usePaged } from '../components/ui';
+import { ConditionBadge, EmptyState, Callout, Pagination, usePaged, PriorityBadge } from '../components/ui';
 import { needsDecision, UNASSIGNED_LATE_HOURS } from '../data/derive';
 import type { Condition, ZoneFilter } from '../data/types';
 
@@ -22,6 +22,7 @@ const ATTENTION: Record<string, string> = {
   unknown: "Can't see right now",
   all: 'All coolers',
 };
+const PRIORITY_FILTER: Record<string, string> = { '': 'Any priority', any: 'High, medium or low', high: 'High', medium: 'Medium', low: 'Low', none: 'No action needed' };
 
 
 export function Coolers() {
@@ -35,6 +36,7 @@ export function Coolers() {
   const manager = state.role === 'manager';
   const defaultAttention = 'all';
   const attention = query.get('attention') ?? defaultAttention;
+  const prio = query.get('priority') ?? '';
   const visit = query.get('visit') ?? '';
   const signal = query.get('signal') ?? '';
   const sort = query.get('sort') ?? 'priority';
@@ -59,6 +61,7 @@ export function Coolers() {
       if (cond && c.condition !== cond) return false;
       if (visit === 'within30' ? v.visitDays > 30 : visit && v.visitDays < Number(visit)) return false;
       if (signal === 'live' && !(c.type === 'Smart' && (c.condition === 'cooling' || c.condition === 'too_warm'))) return false;
+      if (prio === 'any' ? !v.priority.level : prio === 'none' ? !!v.priority.level : prio && v.priority.level !== prio) return false;
       if (attention === 'needs' && v.tier === 'none') return false;
       if (attention === 'confirmed' && v.tier !== 'confirmed') return false;
       if (attention === 'overdue' && !v.overdue) return false;
@@ -66,15 +69,16 @@ export function Coolers() {
       if (attention === 'unknown' && !(c.type === 'Basic' || c.condition === 'no_signal' || c.condition === 'switched_off')) return false;
       return true;
     });
-    list = [...list].sort((a, b) => (sort === 'visit' ? b.visitDays - a.visitDays : b.score - a.score || b.visitDays - a.visitDays));
+    list = [...list].sort((a, b) => (sort === 'visit' ? b.visitDays - a.visitDays : byPriority(a, b)));
     return list;
-  }, [views, q, area, type, cond, attention, visit, signal, sort]);
+  }, [views, q, area, type, cond, attention, prio, visit, signal, sort]);
 
   const pg = usePaged(filtered, query);
   const moreActive = [cond, visit, signal].filter(Boolean).length;
 
   const chips: { key: string; label: string; clear: Record<string, null> }[] = [];
   if (attention !== defaultAttention) chips.push({ key: 'attention', label: `Status: ${ATTENTION[attention]}`, clear: { attention: null } });
+  if (prio) chips.push({ key: 'priority', label: `Priority: ${PRIORITY_FILTER[prio]}`, clear: { priority: null } });
   if (q) chips.push({ key: 'q', label: `Search: “${q}”`, clear: { q: null } });
   if (area) chips.push({ key: 'area', label: `Area: ${area}`, clear: { area: null } });
   if (type) chips.push({ key: 'type', label: `Type: ${type}`, clear: { type: null } });
@@ -82,7 +86,7 @@ export function Coolers() {
   if (visit) chips.push({ key: 'visit', label: visit === 'within30' ? 'Checked in last 30 days' : `Last visit ${visit}+ days ago`, clear: { visit: null } });
   if (signal) chips.push({ key: 'signal', label: 'Sensor working', clear: { signal: null } });
 
-  const clearAll = () => { setSearch(''); setQuery({ q: null, area: null, type: null, cond: null, attention: null, visit: null, signal: null, page: null }, false); };
+  const clearAll = () => { setSearch(''); setQuery({ q: null, area: null, type: null, cond: null, attention: null, priority: null, visit: null, signal: null, page: null }, false); };
   const basicOnly = type === 'Basic';
   const areas = (state.zone === 'All' ? ZONES : [state.zone]).flatMap((z) => AREAS[z]);
 
@@ -113,6 +117,7 @@ export function Coolers() {
             }}
           />
         </label>
+        <Select label="Priority" value={prio} onChange={(v) => setQuery({ priority: v || null, page: null })} options={Object.entries(PRIORITY_FILTER)} />
         <Select label="Status" value={attention} onChange={(v) => setQuery({ attention: v === defaultAttention ? null : v, page: null })} options={Object.entries(ATTENTION)} />
         <Select label="Area" value={area} onChange={(v) => setQuery({ area: v || null, page: null })} options={[['', 'All areas'], ...areas.map((a) => [a.area, a.area] as [string, string])]} />
         <Select label="Cooler type" value={type} onChange={(v) => setQuery({ type: v || null, page: null })} options={[['', 'All types'], ['Smart', 'Smart'], ['Basic', 'Basic']]} />
@@ -140,8 +145,8 @@ export function Coolers() {
             </div>
             <p className="mapview__note">
               Bubble numbers count coolers matching the current filters. Badges:{' '}
-              <span className="mapview__key"><i className="mbub__b mbub__b--red" aria-hidden /> not cooling</span>{' '}
-              <span className="mapview__key"><i className="mbub__b mbub__b--amber" aria-hidden /> need a check</span>
+              <span className="mapview__key"><i className="mbub__b mbub__b--red" aria-hidden /> high priority</span>{' '}
+              <span className="mapview__key"><i className="mbub__b mbub__b--amber" aria-hidden /> medium priority</span>
             </p>
             {filtered.length === 0 ? (
               <EmptyState icon={<SearchX size={20} />} title="No coolers match these filters" body="Try removing a filter or switching zone." action={<button className="btn" onClick={clearAll}>Clear filters</button>} />
@@ -154,10 +159,10 @@ export function Coolers() {
           <div className="mapview__map">
             <CoolerMap views={filtered} activeId={openId} hoverId={hoverId} onOpen={(id) => setQuery({ cooler: id }, false)} onArea={(a) => setQuery({ area: a, page: null })} />
             <div className="map-legend" aria-label="Map legend">
-              <span><i className="mpin mpin--critical mpin--smart" />Not cooling</span>
-              <span><i className="mpin mpin--warning mpin--smart" />Need a check</span>
-              <span><i className="mpin mpin--smart mpin--smart" />Sensor · all fine</span>
-              <span><i className="mpin mpin--basic mpin--basic" />No sensor · checked recently</span>
+              <span><i className="mpin mpin--critical mpin--smart" />High priority</span>
+              <span><i className="mpin mpin--warning mpin--smart" />Medium priority</span>
+              <span><i className="mpin mpin--low mpin--smart" />Low priority</span>
+              <span><i className="mpin mpin--ok mpin--smart" />No action needed</span>
               <span className="map-legend__note">Filled = has sensor · empty = no sensor · places are approximate</span>
             </div>
           </div>
@@ -202,6 +207,7 @@ export function Coolers() {
                 <tr>
                   <th scope="col" className="col-id">Cooler</th>
                   <th scope="col" className="col-shop">Shop</th>
+                  <th scope="col" className="col-prio">Priority</th>
                   <th scope="col" className="col-cond">Is it cooling?</th>
                   <th scope="col" className="col-ev">Last checked</th>
                   <th scope="col" className="col-issue">Who is on it</th>
@@ -229,7 +235,7 @@ function MapItem({ v, active, onHover }: { v: CoolerView; active: boolean; onHov
     <li>
       <button
         ref={ref}
-        className={`mapitem mapitem--${v.tier} ${active ? 'is-active' : ''}`}
+        className={`mapitem mapitem--${v.priority.level ?? 'none'} ${active ? 'is-active' : ''}`}
         onClick={() => setQuery({ cooler: c.id }, false)}
         onMouseEnter={() => onHover(c.id)}
         onMouseLeave={() => onHover(null)}
@@ -242,7 +248,7 @@ function MapItem({ v, active, onHover }: { v: CoolerView; active: boolean; onHov
           <span className="mapitem__sub">{c.area}, {c.city}</span>
           <span className="mapitem__meta">
             <ConditionBadge c={c} />
-            {v.tier !== 'none' && <span className={`tier-text tier-text--${v.tier}`}><span className={`prio-dot prio-dot--${v.tier}`} aria-hidden />{v.tier === 'confirmed' ? (v.overdue ? 'Not cooling · repair late' : 'Not cooling') : 'Need a check'}</span>}
+            {v.priority.level && <PriorityBadge level={v.priority.level} reason={v.priority.reason} />}
           </span>
         </span>
       </button>
@@ -252,12 +258,16 @@ function MapItem({ v, active, onHover }: { v: CoolerView; active: boolean; onHov
 
 function Row({ v }: { v: CoolerView }) {
   const { state: { role } } = useStore();
+  const { query } = useRoute();
   const manager = role === 'manager';
   const c = v.cooler;
-  const open = () => setQuery({ cooler: c.id }, false);
+  // Only the query changes: filters, page and scroll stay as they are.
+  const open = () => setQuery({ cooler: c.id, panel: null }, false);
+  const openRepair = (e: React.MouseEvent) => { e.stopPropagation(); setQuery({ cooler: c.id, panel: 'repair' }, false); };
   const sig = coolerSignal(c);
+  const selected = query.get('cooler') === c.id;
   return (
-    <tr className={`row-link row--${v.tier}`} onClick={open}>
+    <tr className={`row-link row--prio-${v.priority.level ?? 'none'} ${selected ? 'is-selected' : ''}`} onClick={open} aria-selected={selected}>
       <td>
         <div className="cid">
           <CoolerGlyph kind={sig.kind} state={sig.state} size={26} title={sig.detail} />
@@ -270,14 +280,20 @@ function Row({ v }: { v: CoolerView }) {
         <div className="cell-strong">{c.shop}</div>
         <div className="cell-sub">{c.area}, {c.city}</div>
       </td>
+      <td data-label="Priority">
+        <div className="prio-cell"><PriorityBadge level={v.priority.level} reason={v.priority.reason} />{v.priority.level && <small>{v.priority.reason}</small>}</div>
+      </td>
       <td data-label="Is it cooling?">
         <ConditionBadge c={c} />
-        {v.overdue && !manager ? <div className="cell-sub text-critical strong">Repair late</div> : v.tier === 'verify' && <div className="cell-sub tier-text tier-text--verify"><span className="prio-dot prio-dot--verify" aria-hidden />Need a check</div>}
       </td>
       <td data-label="Last checked">
         <span className={v.freshness.stale ? 'stale' : ''}>{v.freshness.text}</span>
       </td>
-      <td data-label="Who is on it" className="next-cell"><WhoCell v={v} desk={!manager} /></td>
+      <td data-label="Who is on it" className="next-cell">
+        {v.issue ? (
+          <button className="cell-repair" onClick={openRepair} aria-label={`Repair details, ${c.shop}`}><WhoCell v={v} desk={!manager} /></button>
+        ) : <WhoCell v={v} desk={!manager} />}
+      </td>
     </tr>
   );
 }
@@ -290,16 +306,16 @@ function WhoCell({ v, desk = false }: { v: CoolerView; desk?: boolean }) {
   const step = nextStep(v.issue, c, state.requests, state.role);
   if (req) {
     const who = req.actionType === 'technician' ? req.team.replace(/\s*\(.*\)$/, '') : req.assignee;
-    return (<><div className="strong">{who}</div>{v.overdue && !desk && <div className="cell-sub text-critical strong">Repair late</div>}<div><NextChip step={step} shown={who} /></div></>);
+    return (<><span className="strong">{who}</span>{v.overdue && !desk && <span className="cell-sub text-critical strong">Repair late</span>}<span><NextChip step={step} shown={who} /></span></>);
   }
-  if (v.issue && needsDecision(v.issue, state.requests)) return (<><div className="strong">Waiting for manager</div><div><NextChip step={step} /></div></>);
+  if (v.issue && needsDecision(v.issue, state.requests)) return (<><span className="strong">Waiting for manager</span><span><NextChip step={step} /></span></>);
   const needsEyes = v.tier !== 'none' || basicCheckDue(c);
   // Only a fresh sensor reading can say "fine". A basic cooler only says when it was last seen.
   if (!needsEyes && !v.issue) return <span className="muted">{c.type === 'Basic' ? 'Checked recently' : 'All fine'}</span>;
-  if (!v.issue) return (<><div className="text-warning strong">Nobody yet</div><div><NextChip step={nextStep(undefined, c, state.requests, state.role, true)} /></div></>);
+  if (!v.issue) return (<><span className="text-warning strong">Nobody yet</span><span><NextChip step={nextStep(undefined, c, state.requests, state.role, true)} /></span></>);
   // Assigning is the service desk's job. The manager only sees if it waited too long.
   const waited = issueAgeHours(v.issue);
-  return (<><div className="text-warning strong">Nobody yet{waited >= UNASSIGNED_LATE_HOURS && <span className="text-critical"> · {fmtDuration(waited)}</span>}</div><div><NextChip step={step} /></div></>);
+  return (<><span className="text-warning strong">Nobody yet{waited >= UNASSIGNED_LATE_HOURS && <span className="text-critical"> · {fmtDuration(waited)}</span>}</span><span><NextChip step={step} /></span></>);
 }
 
 function Select({ label, value, onChange, options, visibleLabel }: { label: string; value: string; onChange: (v: string) => void; options: [string, string][]; visibleLabel?: boolean }) {
