@@ -191,6 +191,7 @@ export function Coolers() {
 
 /** The cooler table. Coolers and the Overview priority queue share it, so rows look and behave the same. */
 export function CoolerTable({ rows, label, sort }: { rows: CoolerView[]; label?: string; sort?: SortState }) {
+  const manager = useStore().state.role === 'manager';
   const [inline, setInline] = useState<InlinePick | null>(null);
   return (
     <div className="table-wrap">
@@ -203,7 +204,7 @@ export function CoolerTable({ rows, label, sort }: { rows: CoolerView[]; label?:
               <SortTh k="priority" sort={sort} className="col-prio">Priority</SortTh>
               <SortTh k="cond" sort={sort} className="col-cond">Is it cooling?</SortTh>
               <SortTh k="checked" sort={sort} className="col-ev">Last checked</SortTh>
-              <SortTh k="work" sort={sort} className="col-issue">Who is on it</SortTh>
+              <SortTh k="work" sort={sort} className="col-issue">{manager ? 'Action' : 'Who is on it'}</SortTh>
             </tr>
           </thead>
           <tbody>
@@ -218,7 +219,7 @@ export function CoolerTable({ rows, label, sort }: { rows: CoolerView[]; label?:
 
 /* ---------- Manager inline actions: one button under "Who is on it", straight to a centred dialog ---------- */
 
-type InlineKind = 'escalate' | 'inspect' | 'repair' | 'resolution';
+type InlineKind = 'escalate' | 'inspect' | 'repair' | 'resolution' | 'review';
 interface InlinePick { kind: InlineKind; coolerId: string; issueId?: string }
 const InlineCtx = createContext<(p: InlinePick) => void>(() => {});
 
@@ -239,7 +240,8 @@ export function inlineFor(v: CoolerView, requests: ServiceRequest[], issues: Iss
     return w.stage === 'healthy' ? null : { kind: 'inspect', label: 'Request inspection' };
   }
   const w = workOf(c, issue, requests);
-  if (w.owner === 'manager' || w.stage === 'decided') return null;
+  if (w.owner === 'manager') return { kind: 'review', label: 'Review', issueId: issue.id };
+  if (w.stage === 'decided') return null;
   const req = w.req;
   if (req) {
     if (v.overdue) {
@@ -258,7 +260,7 @@ function InlineAction({ v }: { v: CoolerView }) {
   const { state } = useStore();
   const pick = useContext(InlineCtx);
   const a = inlineFor(v, state.requests, state.issues);
-  if (!a) return null;
+  if (!a) return <span className="muted">—</span>;
   if ('done' in a) return <span className={`inline-act__done text-${a.tone}`}>{a.done}</span>;
   return (
     <button
@@ -286,7 +288,9 @@ function ActionRunner({ p, onDone }: { p: InlinePick; onDone: () => void }) {
   useEffect(() => {
     if (!wa || started.current) return;
     started.current = true;
-    if (p.kind === 'escalate') wa.open.escalate(); else wa.open.askInspection();
+    if (p.kind === 'escalate') wa.open.escalate();
+    else if (p.kind === 'review') wa.open.business();
+    else wa.open.askInspection();
     const t = setTimeout(() => { if (!seen.current) onDone(); }, 150);
     return () => clearTimeout(t);
   }, []);
@@ -362,9 +366,9 @@ function Row({ v }: { v: CoolerView }) {
       <td data-label="Last checked">
         <span className={v.freshness.stale ? 'stale' : ''}>{v.freshness.text}</span>
       </td>
-      <td data-label="Who is on it" className="next-cell">
+      <td data-label={manager ? 'Action' : 'Who is on it'} className="next-cell">
         {manager ? (
-          <><WhoCell v={v} /><InlineAction v={v} /></>
+          <InlineAction v={v} />
         ) : v.issue ? (
           <button className="cell-repair" onClick={openRepair} aria-label={`Repair details, ${c.shop}`}><WhoCell v={v} desk /></button>
         ) : <WhoCell v={v} desk />}

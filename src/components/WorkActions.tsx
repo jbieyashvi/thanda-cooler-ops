@@ -346,6 +346,7 @@ export function useWorkActions(coolerId: string | undefined, issueId?: string) {
     reopen,
     escalate,
     askInspection,
+    business: () => setBusiness(true),
   };
   const busy = !!confirm || !!assign || !!dialog || !!decision || business || ownerOpen || (verifyOpen && req?.stage === 'awaiting_verification');
   return { cooler, issue, req, work: w, step, primary, more: menu, node, priority: prio, open, busy };

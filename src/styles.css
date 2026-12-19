@@ -2303,3 +2303,4 @@ body:has(.drawer) .toasts { top: auto; bottom: 80px; }
 .inline-act__done { font-size: 12px; font-weight: 600; white-space: nowrap; }
 .repair-modal__history { margin-top: 14px; }
 .repair-modal__history .label-sm { margin-bottom: 6px; }
+.next-cell > .inline-act:only-child, .next-cell > .inline-act__done:only-child { margin-top: 0; }
