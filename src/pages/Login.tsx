@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react';
 import { useStore } from '../state/store';
 import { navigate } from '../state/router';
-import { MANAGERS, NETWORK, ZONES } from '../data/seed';
+import { MANAGERS, NETWORK } from '../data/seed';
 import type { Role, Zone } from '../data/types';
 import { CoolerGlyph } from '../components/CoolerGlyph';
 
@@ -34,7 +34,7 @@ const nf = new Intl.NumberFormat('en-IN');
 export function Login({ next }: { next?: string } = {}) {
   const { dispatch } = useStore();
   const [role, setRole] = useState<Role>('manager');
-  const [zone, setZone] = useState<Zone>('North');
+  const zone: Zone = 'North';
   const [email, setEmail] = useState(emailFor('manager', 'North'));
   const [password, setPassword] = useState('demo-cooler-2026');
   const [show, setShow] = useState(false);
@@ -42,10 +42,9 @@ export function Login({ next }: { next?: string } = {}) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
-  const pick = (r: Role, z: Zone = zone) => {
+  const pick = (r: Role) => {
     setRole(r);
-    setZone(z);
-    setEmail(emailFor(r, z));
+    setEmail(emailFor(r, zone));
     setErr('');
   };
 
@@ -149,24 +148,12 @@ export function Login({ next }: { next?: string } = {}) {
                 <span className="login__avatar">{r === 'manager' ? MANAGERS[zone].split(' ').map((p) => p[0]).join('') : 'RM'}</span>
                 <span>
                   <b>{r === 'manager' ? 'Zonal manager' : 'Service desk'}</b>
-                  <small>{r === 'manager' ? MANAGERS[zone] : 'Rahul Menon'}</small>
+                  <small>{r === 'manager' ? `${MANAGERS[zone]} · ${zone}` : 'Rahul Menon'}</small>
                 </span>
               </button>
             ))}
           </div>
 
-          {role === 'manager' && (
-            <label className="login__field">
-              <span className="login__label">Zone</span>
-              <select className="login__input login__select" value={zone} onChange={(e) => pick('manager', e.target.value as Zone)}>
-                {ZONES.map((z) => (
-                  <option key={z} value={z}>
-                    {z} zone · {MANAGERS[z]}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
 
           <label className="login__field">
             <span className="login__label">Work email</span>

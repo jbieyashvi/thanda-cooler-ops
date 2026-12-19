@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  LayoutDashboard, Refrigerator, AlertCircle, Wrench, ClipboardList, Layers, BookOpen, FileText, RotateCcw, LogOut, Menu, X, CheckCircle2, Info, AlertTriangle,
+  LayoutDashboard, Refrigerator, AlertCircle, Wrench, ClipboardList, Layers, BookOpen, FileText, RotateCcw, LogOut, Menu, Briefcase, Headset, X, CheckCircle2, Info, AlertTriangle,
 } from 'lucide-react';
 import { useStore, freshState, resetDemo } from './state/store';
 import { useRoute, navigate } from './state/router';
@@ -48,6 +48,7 @@ function Shell() {
   const [guideOpen, setGuideOpen] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmOut, setConfirmOut] = useState(false);
   const page = route.path[0];
 
   useEffect(() => setNavOpen(false), [route.raw]);
@@ -84,6 +85,17 @@ function Shell() {
             <span className="brand__sub">Cooler Operations</span>
           </span>
           <button className="icon-btn sidebar__close" onClick={() => setNavOpen(false)} aria-label="Close menu"><X size={18} /></button>
+        </div>
+        <div className="role-tabs" role="radiogroup" aria-label="View as role">
+          {(['manager', 'desk'] as const).map((r) => {
+            const Icon = r === 'manager' ? Briefcase : Headset;
+            return (
+              <button key={r} role="radio" aria-checked={state.role === r} className={`role-tabs__tab ${state.role === r ? 'is-on' : ''}`} onClick={() => dispatch({ type: 'SET_ROLE', role: r })}>
+                <Icon size={14} aria-hidden />
+                {r === 'manager' ? 'Manager' : 'Service desk'}
+              </button>
+            );
+          })}
         </div>
         <nav className="nav">
           <div className="nav__group" aria-hidden>Operations</div>
@@ -127,7 +139,7 @@ function Shell() {
               <span className="profile__name">{profile.name}</span>
               <span className="profile__role">{profile.role}</span>
             </span>
-            <button className="icon-btn profile__out" onClick={signOut} aria-label="Sign out" title="Sign out"><LogOut size={16} /></button>
+            <button className="icon-btn profile__out" onClick={() => setConfirmOut(true)} aria-label="Sign out" title="Sign out"><LogOut size={16} /></button>
           </div>
         </div>
       </aside>
@@ -156,13 +168,6 @@ function Shell() {
             <span className="updated" title="Sensor and visit data reference time for this prototype">
               <span className="updated__dot" aria-hidden /> Data updated {fmtDateYear(DATA_AS_OF)}, {fmtTime(DATA_AS_OF)} IST
             </span>
-            <div className="segmented" role="radiogroup" aria-label="View as role">
-              {(['manager', 'desk'] as const).map((r) => (
-                <button key={r} role="radio" aria-checked={state.role === r} className={state.role === r ? 'is-on' : ''} onClick={() => dispatch({ type: 'SET_ROLE', role: r })}>
-                  {r === 'manager' ? 'Manager' : 'Service desk'}
-                </button>
-              ))}
-            </div>
           </div>
         </header>
 
@@ -174,6 +179,21 @@ function Shell() {
       <CoolerDrawer />
       <WalkthroughTracker onOpenGuide={() => setGuideOpen(true)} />
       <GuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
+      <Modal
+        open={confirmOut}
+        onClose={() => setConfirmOut(false)}
+        title="Sign out?"
+        footer={
+          <>
+            <button className="btn" onClick={() => setConfirmOut(false)}>Cancel</button>
+            <button className="btn btn--primary" onClick={() => { setConfirmOut(false); signOut(); }}>
+              <LogOut size={16} aria-hidden /> Sign out
+            </button>
+          </>
+        }
+      >
+        <p>You’ll return to the sign-in screen as <b>{profile.name}</b>. Changes you made to the demo data stay saved in this browser.</p>
+      </Modal>
       <Modal
         open={confirmReset}
         onClose={() => setConfirmReset(false)}
