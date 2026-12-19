@@ -69,9 +69,10 @@ export function Issues() {
       <div className="page-head page-head--compact">
         <div>
           <h1>Problems</h1>
-          <p className="page-head__sub">Every problem: shop complaints, sensor alerts and rep reports. Late ones are at the top.</p>
+          <p className="page-head__sub">{state.role === 'desk' ? 'Every problem: shop complaints, sensor alerts and rep reports. Late ones are at the top.' : 'Every problem in your zone, late ones at the top. Service desk gives each one to a technician or rep.'}</p>
         </div>
       </div>
+      {state.role === 'desk' && (
       <section className="desk-today" aria-label="What to chase today">
         <h2 className="desk-today__h">What to chase today</h2>
         <div className="desk-today__grid">
@@ -81,6 +82,7 @@ export function Issues() {
           <button type="button" onClick={() => setQuery({ tab: 'verify', page: null })} className={`dt dt--green ${today.check ? '' : 'is-zero'}`}><b>{today.check}</b><span>fixed? check them</span><small>Check it is cold, then close</small></button>
         </div>
       </section>
+      )}
       <div className="filters filters--tabs">
         <div className="tabs" role="tablist" aria-label="Problem status">
           {TABS.map(([k, l]) => (

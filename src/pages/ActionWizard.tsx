@@ -7,6 +7,7 @@ import { TECH_PARTNER, MANAGERS } from '../data/seed';
 import { fmtDuration, nowIso, isoDateOnly, addHours, fmtDateTime, fmtDate, fmtDaysAgo, todayIso } from '../data/time';
 import { Card, Callout, KV, Badge, StageBadge, EmptyState } from '../components/ui';
 import type { ActionType, Cooler, Draft, Issue, ServiceRequest, ContactPref } from '../data/types';
+import { DeskOnly } from '../components/Role';
 
 const STEPS = [
   { key: 'select', label: 'What to do' },
@@ -66,6 +67,13 @@ export function ActionWizard({ issueId }: { issueId: string }) {
   if (!issue) return <div className="page"><EmptyState title="Problem not found" body={`${issueId} is not in this demo.`} action={<a className="btn" href="#/issues">Back to issues</a>} /></div>;
   const cooler = state.coolers.find((c) => c.id === issue.coolerId)!;
   const idx = STEPS.findIndex((s) => s.key === step);
+  if (state.role === 'manager')
+    return (
+      <div className="page page--narrow">
+        <button className="back-link" onClick={() => navigate(`issues/${issue.id}`)}><ArrowLeft size={14} aria-hidden /> {issue.id}</button>
+        <EmptyState title="Service desk gives the work" body={`Giving ${issue.id} to a technician or rep is the Service desk's job. You can see how it is going on the problem page.`} action={<DeskOnly what="give this to a technician or rep">{null}</DeskOnly>} />
+      </div>
+    );
 
   return (
     <div className="page page--narrow">

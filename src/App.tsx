@@ -21,6 +21,7 @@ import { Brief } from './pages/Brief';
 import { MobileStandalone } from './flows/MobileApp';
 import { Login, isSignedIn, signOut } from './pages/Login';
 import { WalkthroughTracker } from './components/Guide';
+import { RoleBanner, ROLE_HOME, ROLE_NAV } from './components/Role';
 import howItWorks from './assets/how-it-works.jpg';
 import { CoolerDrawer } from './components/CoolerDrawer';
 import { Modal, useTruncationTitles } from './components/ui';
@@ -105,7 +106,7 @@ function Shell() {
         </div>
         <nav className="nav">
           <div className="nav__group" aria-hidden>Operations</div>
-          {NAV.map((n) => {
+          {NAV.filter((n) => ROLE_NAV[state.role].includes(n.key)).sort((a, b) => ROLE_NAV[state.role].indexOf(a.key) - ROLE_NAV[state.role].indexOf(b.key)).map((n) => {
             const Icon = n.icon;
             const active = page === n.key;
             const count = n.key === 'issues' ? counts.issues : n.key === 'requests' ? counts.requests : n.key === 'field' ? counts.field : 0;
@@ -167,7 +168,7 @@ function Shell() {
             <label className="zone-select">
               <span className="sr-only">Zone</span>
               <select value={state.zone} onChange={(e) => dispatch({ type: 'SET_ZONE', zone: e.target.value as ZoneFilter })}>
-                <option value="All">All zones</option>
+                {state.role === 'desk' && <option value="All">All zones</option>}
                 {ZONES.map((z) => <option key={z} value={z}>{z} zone</option>)}
               </select>
             </label>
@@ -176,7 +177,7 @@ function Shell() {
             </span>
             <div className="segmented" role="radiogroup" aria-label="View as role">
               {(['manager', 'desk'] as const).map((r) => (
-                <button key={r} role="radio" aria-checked={state.role === r} className={state.role === r ? 'is-on' : ''} onClick={() => dispatch({ type: 'SET_ROLE', role: r })}>
+                <button key={r} role="radio" aria-checked={state.role === r} className={state.role === r ? 'is-on' : ''} onClick={() => { if (state.role !== r) { dispatch({ type: 'SET_ROLE', role: r }); navigate(ROLE_HOME[r]); } }}>
                   {r === 'manager' ? 'Manager' : 'Service desk'}
                 </button>
               ))}
@@ -185,6 +186,7 @@ function Shell() {
         </header>
 
         <main id="main" tabIndex={-1} className="content" aria-label={`${crumbs[crumbs.length - 1]?.label ?? ''} — ${zoneName}`}>
+          <RoleBanner />
           <Page />
         </main>
       </div>

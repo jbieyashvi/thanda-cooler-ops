@@ -130,7 +130,7 @@ const notifies = (r: ServiceRequest) => r.shopkeeperPref === 'whatsapp' || r.sho
 function reducer(state: AppState, a: Action): AppState {
   switch (a.type) {
     case 'SET_ROLE':
-      return { ...state, role: a.role };
+      return { ...state, role: a.role, zone: a.role === 'manager' && state.zone === 'All' ? 'North' : state.zone };
     case 'SET_ZONE':
       return { ...state, zone: a.zone };
     case 'RESET':

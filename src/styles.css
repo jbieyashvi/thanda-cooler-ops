@@ -1866,3 +1866,16 @@ h3 { font-size: 14px; }
 /* How it works */
 .modal--wide:has(.how-img) { width: min(1100px, 100%); }
 .how-img { display: block; width: 100%; height: auto; border-radius: 8px; }
+
+/* Role split */
+.role-banner { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 16px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border, #e4e7ec); background: var(--surface, #fff); font-size: 13px; line-height: 1.45; color: var(--text-2, #475467); }
+.role-banner p { margin: 0; }
+.role-banner b { color: var(--text, #101828); }
+.role-banner__icon { flex: none; margin-top: 2px; }
+.role-banner--manager { border-left: 3px solid var(--primary); }
+.role-banner--manager .role-banner__icon { color: var(--primary); }
+.role-banner--desk { border-left: 3px solid var(--success); }
+.role-banner--desk .role-banner__icon { color: var(--success); }
+.role-banner__not { color: var(--text-3, #667085); }
+.desk-only { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.desk-only__note { font-size: 13px; color: var(--text-3, #667085); }

@@ -7,6 +7,7 @@ import { ACTION_LABEL, issueAgeHours, isRepairOverdue, nextUpdateDue, windowText
 import { fmtDateTime, fmtDuration, hoursSince } from '../data/time';
 import { MESSAGE_KIND_LABEL } from '../data/messages';
 import { Card, KV, SlaBar, Stepper, Timeline, Callout, Badge, StageBadge, Modal, EmptyState } from '../components/ui';
+import { DeskOnly } from '../components/Role';
 
 /** A5 — confirmation and tracking. */
 export function RequestTracking({ requestId }: { requestId: string }) {
@@ -59,7 +60,7 @@ export function RequestTracking({ requestId }: { requestId: string }) {
           {!closed && req.actionType === 'technician' && (
             <button className={`btn ${overdue ? 'btn--danger' : ''}`} onClick={() => setEscOpen(true)}>Tell a senior</button>
           )}
-          {req.stage === 'awaiting_verification' && <a className="btn btn--primary" href={`#/flows/w4?issue=${issue.id}`}>Check it is cold, then close</a>}
+          {req.stage === 'awaiting_verification' && <DeskOnly what="check it is cold and close it"><a className="btn btn--primary" href={`#/flows/w4?issue=${issue.id}`}>Check it is cold, then close</a></DeskOnly>}
         </div>
       </div>
 

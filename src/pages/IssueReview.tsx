@@ -5,6 +5,7 @@ import { navigate } from '../state/router';
 import { activeRequestsFor, issueAgeHours, isRepairOverdue, ACTION_LABEL, windowText, visitPlanText, nextUpdateDue, CONDITION_LABEL, symptomState, CATEGORY_LABEL, diagnosisOf, stageLabel } from '../data/derive';
 import { fmtDateTime, fmtDuration, fmtDate, fmtAgo } from '../data/time';
 import { Card, KV, SlaBar, StageBadge, Timeline, Callout, Badge, ConditionBadge, ShareBar, SimTag, EmptyState, DiagnosisBadge, Disclosure } from '../components/ui';
+import { DeskOnly } from '../components/Role';
 import type { Evidence } from '../data/types';
 
 const EV_ICON: Record<Evidence['kind'], typeof Radio> = { sensor: Radio, complaint: MessageSquare, inspection: ClipboardCheck, system: Server };
@@ -39,11 +40,11 @@ export function IssueReview({ issueId }: { issueId: string }) {
   const primary = closed ? (
     <a className="btn" href={`#/flows/w4?issue=${issue.id}`}>See how it was closed</a>
   ) : awaitingVerification ? (
-    <a className="btn btn--primary" href={`#/flows/w4?issue=${issue.id}`}>Check it is cold, then close <ArrowRight size={16} aria-hidden /></a>
+    <DeskOnly what="check it is cold and close it"><a className="btn btn--primary" href={`#/flows/w4?issue=${issue.id}`}>Check it is cold, then close <ArrowRight size={16} aria-hidden /></a></DeskOnly>
   ) : (
     <>
       {overdue && req && <a className="btn btn--danger-ghost" href={`#/requests/${req.id}?escalate=1`}>Repair late · tell a senior</a>}
-      <button className="btn btn--primary" onClick={() => navigate(`issues/${issue.id}/act`)}>What to do next <ArrowRight size={16} aria-hidden /></button>
+      <DeskOnly what={req ? 'follow this job' : 'give this to a technician or rep'}><button className="btn btn--primary" onClick={() => navigate(`issues/${issue.id}/act`)}>What to do next <ArrowRight size={16} aria-hidden /></button></DeskOnly>
     </>
   );
 
