@@ -266,43 +266,6 @@ export function Overview() {
             ))}
           </ul>
         </Card>
-
-        <Card title="All areas and reps" info="Each area is one rep's beat. “Not visited” counts no-sensor coolers the rep has not seen in 30+ days. Sales and Thanda share come from the last rep visit; they do not show if a cooler is cooling." className="card--flush">
-          <div className="table-wrap">
-            <table className="table table--compact table--areas table--soft">
-              <thead>
-                <tr>
-                  <th scope="col">Area</th>
-                  <th scope="col" className="num">Coolers</th>
-                  <th scope="col" className="num">Not cooling</th>
-                  <th scope="col" className="num">Repair late</th>
-                  <th scope="col" className="num">Need check</th>
-                  <th scope="col" className="num" title="No-sensor coolers with no rep visit in 30+ days">Not visited 30+ days</th>
-                  <th scope="col" className="num" title="Average cases per cooler per month">Cases/mo</th>
-                  <th scope="col" className="num">Avg share</th>
-                </tr>
-              </thead>
-              <tbody>
-                {areas.map((a) => (
-                  <tr key={a.area} className="row-link" onClick={() => navigate(`coolers?area=${encodeURIComponent(a.area)}`)}>
-                    <td>
-                      <a href={`#/coolers?area=${encodeURIComponent(a.area)}`} onClick={(e) => e.stopPropagation()} className="cell-link">{a.area}</a>
-                      <div className="cell-sub">{a.city}{state.zone === 'All' ? ` · ${a.zone}` : ''} · Rep {a.rep}</div>
-                    </td>
-                    <td className="num">{a.count}</td>
-                    <td className="num">{a.confirmed ? <span className="num-tone num-tone--critical">{a.confirmed}</span> : <span className="muted">0</span>}</td>
-                    <td className="num">{a.overdue ? <span className="num-tone num-tone--critical">{a.overdue}</span> : <span className="muted">0</span>}</td>
-                    <td className="num">{a.verify ? <span className="num-tone num-tone--warning">{a.verify}</span> : <span className="muted">0</span>}</td>
-                    <td className="num">{a.stale ? <span className="num-tone num-tone--warning">{a.stale}</span> : <span className="muted">0</span>}</td>
-                    <td className="num">{a.avgCases}</td>
-                    <td className="num">{a.avgShare}%</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="card__foot-note">Last verified dates vary by cooler — share figures can be up to {Math.max(...views.map((v) => v.visitDays))} days old.</p>
-        </Card>
       </div>
     </div>
   );

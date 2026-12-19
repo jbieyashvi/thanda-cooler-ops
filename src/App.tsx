@@ -20,7 +20,8 @@ import { SupportingFlows } from './flows/SupportingFlows';
 import { Brief } from './pages/Brief';
 import { MobileStandalone } from './flows/MobileApp';
 import { Login, isSignedIn, signOut } from './pages/Login';
-import { GuideModal, WalkthroughTracker } from './components/Guide';
+import { WalkthroughTracker } from './components/Guide';
+import howItWorks from './assets/how-it-works.jpg';
 import { CoolerDrawer } from './components/CoolerDrawer';
 import { Modal, useTruncationTitles } from './components/ui';
 
@@ -132,8 +133,8 @@ function Shell() {
           </a>
         </nav>
         <div className="sidebar__foot">
-          <button className="proto-link" onClick={() => setGuideOpen(true)} title={collapsed ? 'Prototype guide' : undefined}>
-            <BookOpen size={16} aria-hidden /> <span className="side-label">Prototype guide</span>
+          <button className="proto-link" onClick={() => setGuideOpen(true)} title={collapsed ? 'How it works' : undefined}>
+            <BookOpen size={16} aria-hidden /> <span className="side-label">How it works</span>
           </button>
           <button className="proto-link" onClick={() => setConfirmReset(true)} title={collapsed ? 'Reset demo' : undefined}>
             <RotateCcw size={16} aria-hidden /> <span className="side-label">Reset demo</span>
@@ -189,8 +190,10 @@ function Shell() {
       </div>
 
       <CoolerDrawer />
-      <WalkthroughTracker onOpenGuide={() => setGuideOpen(true)} />
-      <GuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
+      <WalkthroughTracker />
+      <Modal open={guideOpen} onClose={() => setGuideOpen(false)} title="How Thanda works" wide>
+        <img src={howItWorks} className="how-img" alt="How Thanda works, in 8 steps: 1 Shopkeeper reports a cooler not cooling. 2 Check evidence: sensor for smart coolers, rep visit for basic ones. 3 Manager picks which cooler needs help first. 4 Service desk checks the cause. 5 Work is given to a field rep or technician. 6 Field team visits and records what they find, repairing if a fault is confirmed. 7 Shopkeeper is told the visit time. 8 Cooling is checked and the problem is closed." />
+      </Modal>
       <Modal
         open={confirmOut}
         onClose={() => setConfirmOut(false)}

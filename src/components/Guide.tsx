@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Play, X, CheckCircle2, BookOpen, Minus, ChevronUp } from 'lucide-react';
+import { Play, X, CheckCircle2, Minus, ChevronUp } from 'lucide-react';
 import { useStore, freshState, resetDemo, type AppState } from '../state/store';
 import { useRoute, navigate, type Route } from '../state/router';
 import { Modal } from './ui';
@@ -85,7 +85,7 @@ export function GuideModal({ open, onClose }: { open: boolean; onClose: () => vo
 
 const MIN_KEY = 'thanda-wt-minimised';
 
-export function WalkthroughTracker({ onOpenGuide }: { onOpenGuide: () => void }) {
+export function WalkthroughTracker() {
   const { state, dispatch } = useStore();
   const route = useRoute();
   const wt = state.walkthrough;
@@ -99,13 +99,7 @@ export function WalkthroughTracker({ onOpenGuide }: { onOpenGuide: () => void })
     if (wt.step < def.steps.length - 1 && step.advance(route, state)) dispatch({ type: 'WALKTHROUGH', value: { id: wt.id, step: wt.step + 1 } });
   }, [route, state, wt, def, step, dispatch]);
 
-  if (!wt || !def || !step) {
-    return (
-      <button className="guide-fab" onClick={onOpenGuide} aria-label="Open prototype guide">
-        <BookOpen size={16} aria-hidden /> <span>Guide</span>
-      </button>
-    );
-  }
+  if (!wt || !def || !step) return null;
   const done = wt.step === def.steps.length - 1;
   const progress = done ? 'complete' : `step ${wt.step + 1} of ${def.steps.length - 1}`;
   if (min) {
