@@ -1,5 +1,6 @@
 import { useMemo, useState, useEffect, useRef } from 'react';
-import { Search, X, SearchX, Info, SlidersHorizontal } from 'lucide-react';
+import { Search, X, SearchX, Info, SlidersHorizontal, List, Map as MapIcon } from 'lucide-react';
+import { CoolerMap } from '../components/CoolerMap';
 import { useStore } from '../state/store';
 import { useViews } from '../state/selectors';
 import { useRoute, setQuery } from '../state/router';
@@ -39,6 +40,9 @@ export function Coolers() {
   const visit = query.get('visit') ?? '';
   const signal = query.get('signal') ?? '';
   const sort = query.get('sort') ?? 'priority';
+  const isMap = query.get('view') === 'map';
+  const openId = query.get('cooler');
+  const [hoverId, setHoverId] = useState<string | null>(null);
   const [search, setSearch] = useState(q);
   useEffect(() => setSearch(q), [q]);
 
@@ -91,6 +95,10 @@ export function Coolers() {
           <h1>{attention === 'all' ? 'All coolers' : 'Attention queue'}</h1>
           <p className="page-head__sub">Detected cooling issues first, then coolers that need a check. Condition and Thanda share are kept separate.</p>
         </div>
+        <div className="view-toggle" role="radiogroup" aria-label="Show coolers as">
+          <button role="radio" aria-checked={!isMap} className={!isMap ? 'is-on' : ''} onClick={() => setQuery({ view: null })}><List size={15} aria-hidden /> List</button>
+          <button role="radio" aria-checked={isMap} className={isMap ? 'is-on' : ''} onClick={() => setQuery({ view: 'map', page: null })}><MapIcon size={15} aria-hidden /> Map</button>
+        </div>
       </div>
 
       <div className="presets" role="group" aria-label="Saved views">
@@ -136,6 +144,34 @@ export function Coolers() {
         </Callout>
       )}
 
+      {isMap ? (
+        <div className="mapview">
+          <div className="mapview__list">
+            <div className="mapview__head" aria-live="polite">
+              <strong>{filtered.length}</strong> {filtered.length === 1 ? 'cooler' : 'coolers'}
+              <span className="muted"> · {area || (state.zone === 'All' ? 'all zones' : `${state.zone} zone`)}</span>
+              {chips.length > 0 && <button className="link-btn" onClick={clearAll}>Clear filters</button>}
+            </div>
+            {filtered.length === 0 ? (
+              <EmptyState icon={<SearchX size={20} />} title="No coolers match these filters" body="Try removing a filter or switching zone." action={<button className="btn" onClick={clearAll}>Clear filters</button>} />
+            ) : (
+              <ul className="mapview__items">
+                {filtered.map((v) => <MapItem key={v.cooler.id} v={v} active={v.cooler.id === openId} onHover={setHoverId} />)}
+              </ul>
+            )}
+          </div>
+          <div className="mapview__map">
+            <CoolerMap views={filtered} activeId={openId} hoverId={hoverId} onOpen={(id) => setQuery({ cooler: id }, false)} onArea={(a) => setQuery({ area: a, page: null })} />
+            <div className="map-legend" aria-label="Map legend">
+              <span><i className="mpin mpin--critical mpin--smart" />Cooling issue</span>
+              <span><i className="mpin mpin--warning mpin--smart" />Needs verification</span>
+              <span><i className="mpin mpin--smart mpin--smart" />Smart · no action</span>
+              <span><i className="mpin mpin--basic mpin--basic" />Basic · no action</span>
+              <span className="map-legend__note">Solid = Smart · hollow = Basic · locations approximate</span>
+            </div>
+          </div>
+        </div>
+      ) : (
       <div className="table-card">
         <div className="table-toolbar">
           <span className="table-toolbar__count" aria-live="polite">
@@ -188,7 +224,38 @@ export function Coolers() {
         )}
         <Pagination {...pg} noun="Coolers" onPage={(p) => setQuery({ page: p === 1 ? null : String(p) })} onSize={(n) => setQuery({ size: n === 10 ? null : String(n), page: null })} />
       </div>
+      )}
     </div>
+  );
+}
+
+function MapItem({ v, active, onHover }: { v: CoolerView; active: boolean; onHover: (id: string | null) => void }) {
+  const c = v.cooler;
+  const sig = coolerSignal(c);
+  const ref = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (active) ref.current?.scrollIntoView({ block: 'nearest' }); }, [active]);
+  return (
+    <li>
+      <button
+        ref={ref}
+        className={`mapitem mapitem--${v.tier} ${active ? 'is-active' : ''}`}
+        onClick={() => setQuery({ cooler: c.id }, false)}
+        onMouseEnter={() => onHover(c.id)}
+        onMouseLeave={() => onHover(null)}
+        onFocus={() => onHover(c.id)}
+        onBlur={() => onHover(null)}
+      >
+        <CoolerGlyph kind={sig.kind} state={sig.state} size={24} title={sig.detail} />
+        <span className="mapitem__body">
+          <span className="mapitem__top"><b>{c.shop}</b><span className="mono muted">{c.id}</span></span>
+          <span className="mapitem__sub">{c.area}, {c.city}</span>
+          <span className="mapitem__meta">
+            <ConditionBadge c={c} />
+            {v.tier !== 'none' && <span className={`tier-text tier-text--${v.tier}`}><span className={`prio-dot prio-dot--${v.tier}`} aria-hidden />{v.tier === 'confirmed' ? (v.overdue ? 'Cooling issue · overdue' : 'Cooling issue') : 'Needs verification'}</span>}
+          </span>
+        </span>
+      </button>
+    </li>
   );
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  LayoutDashboard, Refrigerator, AlertCircle, Wrench, ClipboardList, Layers, BookOpen, FileText, RotateCcw, LogOut, Menu, Briefcase, Headset, X, CheckCircle2, Info, AlertTriangle,
+  LayoutDashboard, Refrigerator, AlertCircle, Wrench, ClipboardList, Layers, BookOpen, FileText, RotateCcw, LogOut, Menu, Briefcase, Headset, PanelLeftClose, PanelLeftOpen, X, CheckCircle2, Info, AlertTriangle,
 } from 'lucide-react';
 import { useStore, freshState, resetDemo } from './state/store';
 import { useRoute, navigate } from './state/router';
@@ -50,6 +50,19 @@ function Shell() {
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmOut, setConfirmOut] = useState(false);
   const page = route.path[0];
+  const [navPref, setNavPref] = useState(() => {
+    try { return localStorage.getItem('thanda.nav') === 'collapsed'; } catch { return false; }
+  });
+  // Map view collapses the sidebar to give the map room; toggling there is temporary and doesn't change the saved preference.
+  const isMap = page === 'coolers' && route.query.get('view') === 'map';
+  const [mapNav, setMapNav] = useState<boolean | null>(null);
+  useEffect(() => setMapNav(null), [isMap]);
+  const collapsed = isMap ? mapNav ?? true : navPref;
+  const toggleNav = () => {
+    if (isMap) return setMapNav(!collapsed);
+    setNavPref(!collapsed);
+    try { localStorage.setItem('thanda.nav', collapsed ? 'open' : 'collapsed'); } catch { /* storage blocked */ }
+  };
 
   useEffect(() => setNavOpen(false), [route.raw]);
   useEffect(() => {
@@ -75,24 +88,27 @@ function Shell() {
   return (
     <div className="app">
       <a className="skip" href="#main">Skip to content</a>
-      <aside className={`sidebar ${navOpen ? 'sidebar--open' : ''}`} aria-label="Primary">
+      <aside className={`sidebar ${navOpen ? 'sidebar--open' : ''} ${collapsed ? 'sidebar--collapsed' : ''}`} aria-label="Primary">
         <div className="brand">
           <span className="brand__mark" aria-hidden>
             <svg viewBox="0 0 32 32" width="28" height="28"><rect width="32" height="32" rx="8" fill="currentColor" /><path d="M16 7v18M8.2 11.5l15.6 9M8.2 20.5l15.6-9" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" /></svg>
           </span>
-          <span>
+          <span className="brand__text">
             <span className="brand__name">Thanda</span>
             <span className="brand__sub">Cooler Operations</span>
           </span>
+          <button className="icon-btn sidebar__toggle" onClick={toggleNav} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
+            {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+          </button>
           <button className="icon-btn sidebar__close" onClick={() => setNavOpen(false)} aria-label="Close menu"><X size={18} /></button>
         </div>
         <div className="role-tabs" role="radiogroup" aria-label="View as role">
           {(['manager', 'desk'] as const).map((r) => {
             const Icon = r === 'manager' ? Briefcase : Headset;
             return (
-              <button key={r} role="radio" aria-checked={state.role === r} className={`role-tabs__tab ${state.role === r ? 'is-on' : ''}`} onClick={() => dispatch({ type: 'SET_ROLE', role: r })}>
+              <button key={r} role="radio" aria-checked={state.role === r} className={`role-tabs__tab ${state.role === r ? 'is-on' : ''}`} title={collapsed ? (r === 'manager' ? 'Zonal manager' : 'Service desk') : undefined} onClick={() => dispatch({ type: 'SET_ROLE', role: r })}>
                 <Icon size={14} aria-hidden />
-                {r === 'manager' ? 'Manager' : 'Service desk'}
+                <span className="side-label">{r === 'manager' ? 'Manager' : 'Service desk'}</span>
               </button>
             );
           })}
@@ -104,9 +120,9 @@ function Shell() {
             const active = page === n.key;
             const count = n.key === 'issues' ? counts.issues : n.key === 'requests' ? counts.requests : n.key === 'field' ? counts.field : 0;
             return (
-              <a key={n.key} href={`#/${n.key}`} className={`nav__item ${active ? 'nav__item--active' : ''}`} aria-current={active ? 'page' : undefined}>
+              <a key={n.key} href={`#/${n.key}`} className={`nav__item ${active ? 'nav__item--active' : ''}`} aria-current={active ? 'page' : undefined} title={collapsed ? n.label : undefined}>
                 <Icon size={18} aria-hidden />
-                <span>{n.label}</span>
+                <span className="side-label">{n.label}</span>
                 {count > 0 && (
                   <span className={`nav__count ${n.key === 'requests' ? 'nav__count--critical' : ''}`} title={n.key === 'requests' ? 'Overdue repairs' : undefined}>
                     {count}
@@ -117,25 +133,25 @@ function Shell() {
             );
           })}
           <div className="nav__group nav__group--sep" aria-hidden>Submission</div>
-          <a href="#/brief" className={`nav__item nav__item--muted ${page === 'brief' ? 'nav__item--active' : ''}`} aria-current={page === 'brief' ? 'page' : undefined}>
+          <a href="#/brief" className={`nav__item nav__item--muted ${page === 'brief' ? 'nav__item--active' : ''}`} aria-current={page === 'brief' ? 'page' : undefined} title={collapsed ? 'Brief & flow map' : undefined}>
             <FileText size={18} aria-hidden />
-            <span>Brief &amp; flow map</span>
+            <span className="side-label">Brief &amp; flow map</span>
           </a>
-          <a href="#/flows/w1" className={`nav__item nav__item--muted ${page === 'flows' ? 'nav__item--active' : ''}`}>
+          <a href="#/flows/w1" className={`nav__item nav__item--muted ${page === 'flows' ? 'nav__item--active' : ''}`} title={collapsed ? 'Wireframes W1–W4' : undefined}>
             <Layers size={18} aria-hidden />
-            <span>Wireframes W1–W4</span>
+            <span className="side-label">Wireframes W1–W4</span>
           </a>
         </nav>
         <div className="sidebar__foot">
-          <button className="proto-link" onClick={() => setGuideOpen(true)}>
-            <BookOpen size={16} aria-hidden /> Prototype guide
+          <button className="proto-link" onClick={() => setGuideOpen(true)} title={collapsed ? 'Prototype guide' : undefined}>
+            <BookOpen size={16} aria-hidden /> <span className="side-label">Prototype guide</span>
           </button>
-          <button className="proto-link" onClick={() => setConfirmReset(true)}>
-            <RotateCcw size={16} aria-hidden /> Reset demo
+          <button className="proto-link" onClick={() => setConfirmReset(true)} title={collapsed ? 'Reset demo' : undefined}>
+            <RotateCcw size={16} aria-hidden /> <span className="side-label">Reset demo</span>
           </button>
           <div className="profile">
-            <span className="avatar" aria-hidden>{profile.name.split(' ').map((p) => p[0]).join('')}</span>
-            <span>
+            <span className="avatar" aria-hidden title={collapsed ? `${profile.name} · ${profile.role}` : undefined}>{profile.name.split(' ').map((p) => p[0]).join('')}</span>
+            <span className="profile__text">
               <span className="profile__name">{profile.name}</span>
               <span className="profile__role">{profile.role}</span>
             </span>
