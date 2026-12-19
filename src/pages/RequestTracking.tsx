@@ -60,7 +60,7 @@ export function RequestTracking({ requestId }: { requestId: string }) {
           {!closed && req.actionType === 'technician' && (
             <button className={`btn ${overdue ? 'btn--danger' : ''}`} onClick={() => setEscOpen(true)}>Tell a senior</button>
           )}
-          {req.stage === 'awaiting_verification' && <DeskOnly what="check it is cold and close it"><a className="btn btn--primary" href={`#/issues?problem=${issue.id}`}>Verify cooling</a></DeskOnly>}
+          {req.stage === 'awaiting_verification' && <DeskOnly what="check it is cold and close it"><a className="btn btn--primary" href={`#/issues?problem=${issue.id}`}>Verify resolution</a></DeskOnly>}
         </div>
       </div>
 

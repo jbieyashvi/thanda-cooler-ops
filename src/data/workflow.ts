@@ -37,7 +37,7 @@ export interface Work {
   owner: Owner;
   /** Who acts next, as people read it: "Service desk", "Zonal manager", "CoolServe", "Vikram Singh". */
   ownerName: string;
-  /** The next action, in the words of the table everyone agreed: "Request diagnosis", "Confirm visit time"… */
+  /** The next action, in the words of the table everyone agreed: "Request inspection", "Confirm visit time"… */
   action: string;
   /** One line on why this is the next step. */
   why: string;
@@ -66,8 +66,11 @@ export function workOf(c: Cooler, issue: Issue | undefined, requests: ServiceReq
   const desk = (stage: StageKey, action: string, why: string, extra: Partial<Work> = {}): Work => ({ stage, owner: 'desk', ownerName: 'Service desk', action, why, proof: null, ...extra });
 
   if (!issue) {
-    if (c.condition === 'too_warm') return desk('diagnose', 'Request diagnosis', 'Sensor says warm. The cause is not known.');
-    if (needsLook(c)) return desk('inspect', 'Assign inspection', c.condition === 'no_signal' ? 'Sensor is not sending.' : c.condition === 'switched_off' ? 'No power. Cause not known.' : `No sensor. Last checked ${daysSince(lastVerified(c))} days ago.`);
+    if (c.condition === 'too_warm') return desk('diagnose', 'Request inspection', 'Sensor says warm. Cause not known yet.');
+    if (needsLook(c)) {
+      if (c.condition === 'no_signal' || c.condition === 'switched_off') return desk('inspect', 'Assign inspection', c.condition === 'no_signal' ? 'Sensor is not sending. Cause not known.' : 'No power. Could be a power cut or switched off.');
+      return desk('inspect', 'Request inspection', `Basic cooler, data stale. Last checked ${daysSince(lastVerified(c))} days ago.`);
+    }
     return { stage: 'healthy', owner: null, ownerName: '', action: 'No action', why: c.type === 'Smart' ? 'Sensor says it is cold.' : 'Checked recently.', proof: null };
   }
   if (issue.status === 'closed') return { stage: 'closed', owner: null, ownerName: '', action: 'No action', why: 'Fixed, verified and closed.', proof: null };
@@ -90,22 +93,23 @@ export function workOf(c: Cooler, issue: Issue | undefined, requests: ServiceReq
       const proof = proofOf(issue, req);
       if (proof && !proof.ok) return desk('reopen', 'Reopen', `${proof.source} found it still not cold.`, { req, proof });
       if (proof?.ok) return desk('close', 'Close issue', `Fresh proof it is cold: ${proof.source.toLowerCase()}.`, { req, proof });
-      return desk('verify', 'Verify cooling', `${req.actionType === 'technician' ? 'Technician says fixed' : 'Visit done'}. Not proof until checked.`, { req, proof });
+      return desk('verify', 'Verify resolution', `${req.actionType === 'technician' ? 'Technician says fixed' : 'Visit done'}. Needs fresh proof it is cold.`, { req, proof });
     }
     if (isRepairOverdue(req, issue)) return desk('overdue', 'Follow up on repair', `Open ${Math.round(issueAgeHours(issue))}h, past the 48h target.`, { req, proof: null, pending: nudge });
     if (!req.scheduleConfirmed) return desk('schedule', 'Confirm visit time', `${who} has not confirmed a visit time.`, { req, pending: nudge });
-    return { stage: 'in_field', owner: 'field', ownerName: who, action: req.stage === 'in_progress' ? 'At the shop now' : 'Visit booked', why: req.actionType === 'technician' ? 'The desk records what the technician reports.' : `${who} updates it from the phone app.`, req, proof: null, pending: nudge };
+    return { stage: 'in_field', owner: 'field', ownerName: who, action: req.actionType === 'technician' ? 'Update repair status' : req.stage === 'in_progress' ? 'At the shop now' : 'Visit booked', why: req.actionType === 'technician' ? 'Record what the technician reports.' : `${who} updates it from the phone app.`, req, proof: null, pending: nudge };
   }
 
   if (needsDecision(issue, requests)) return { stage: 'business', owner: 'manager', ownerName: 'Zonal manager', action: 'Business review', why: 'Low sales. Only the manager decides to keep or move the cooler.', proof: null };
   const pending = asked ?? nudge ?? `Waiting ${Math.round(issueAgeHours(issue))}h · not assigned yet`;
-  if (suspectedMisuse(issue)) return desk('misuse', 'Review evidence', 'Misuse is only suspected from a photo. Not confirmed.', { pending });
-  if (issue.category === 'stocking') return desk('shopkeeper', 'Contact shopkeeper', 'Other drinks fill the cooler. Cooling is not in question.', { pending });
-  if (issue.category === 'cooling_fault') {
-    if (faultConfirmed(issue)) return desk('assign_tech', 'Assign technician', 'Fault seen on site or diagnosed. A technician repairs it.', { pending });
-    if (c.type === 'Smart' && c.condition === 'too_warm') return desk('diagnose', 'Request diagnosis', 'Sensor says warm. The cause is not known yet.', { pending });
-  }
-  return desk('inspect', 'Assign inspection', issue.category === 'power' ? 'No power. Could be a power cut or switched off.' : c.type === 'Basic' ? 'No sensor. Someone must check on site.' : 'No live data. Someone must check on site.', { pending });
+  // Power is never misuse: misuse is only ever suspected for a cooler that has power.
+  if (suspectedMisuse(issue) && issue.category !== 'power' && c.condition !== 'switched_off') return desk('misuse', 'Review evidence', 'Misuse only suspected from a photo. Not confirmed.', { pending });
+  if (issue.category === 'stocking') return desk('shopkeeper', 'Contact shopkeeper', 'Other drinks fill the cooler. Cooling is fine.', { pending });
+  if (issue.category === 'cooling_fault' && faultConfirmed(issue)) return desk('assign_tech', 'Assign technician', 'Fault confirmed on site. A technician repairs it.', { pending });
+  if (issue.category === 'power' || c.condition === 'switched_off' || c.condition === 'no_signal') return desk('inspect', 'Assign inspection', issue.category === 'power' || c.condition === 'switched_off' ? 'No power. Could be a power cut or switched off.' : 'Sensor is not sending. Cause not known.', { pending });
+  if (issue.source === 'Helpline complaint') return desk('diagnose', 'Request inspection', 'Shop complaint, not checked yet.', { pending });
+  if (issue.category === 'cooling_fault') return desk('diagnose', 'Request inspection', c.type === 'Smart' && c.condition === 'too_warm' ? 'Sensor says warm. Cause not known yet.' : 'Fault suspected, not confirmed.', { pending });
+  return desk('inspect', c.type === 'Basic' ? 'Request inspection' : 'Assign inspection', c.type === 'Basic' ? 'Basic cooler, data stale. Someone must check on site.' : 'No live data. Someone must check on site.', { pending });
 }
 
 /** Has the manager been waiting on the desk long enough to ask for a follow-up? */
@@ -152,6 +156,8 @@ export function stepFor(w: Work, issue: Issue | undefined, role: 'manager' | 'de
     if (!lastAsk(issue, ['remind'])) return { mine: true, who: 'You', text: 'request follow-up', tone: 'critical', act: 'request_follow_up' };
     if (!w.req?.escalations.length) return { mine: true, who: 'You', text: 'escalate', tone: 'critical', act: 'escalate' };
   }
+  // A basic cooler nobody has looked at: the manager's ask is an inspection, said in those words.
+  if (w.stage === 'inspect' && !w.req && issue.source === 'Visit gap' && !lastAsk(issue, ['remind'])) return { mine: true, who: 'You', text: 'ask desk for inspection', tone: 'primary', act: 'ask_inspection' };
   if (deskIsLate(issue, w)) return { mine: true, who: 'You', text: 'request follow-up', tone: 'warning', act: 'request_follow_up' };
   return { mine: false, who: w.owner === 'field' ? w.ownerName : 'Desk', text: lower(w.action), tone: 'neutral' };
 }

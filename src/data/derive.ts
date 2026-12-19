@@ -472,10 +472,10 @@ export function priorityOf(c: Cooler, issue: Issue | undefined, request: Service
   // A requested inspection is not a complaint: it keeps the priority of what caused it (rules above / below).
   const inspectionAsk = issue && (issue.category === 'condition_unknown' || issue.category === 'no_signal');
   if (issue && !awaiting && !inspectionAsk && (issue.confirmation === 'unverified' || issue.confirmation === 'suspected') && issue.category !== 'stocking' && issue.category !== 'low_sales')
-    return { level: 'medium', reason: suspectedMisuse(issue) ? 'Suspected misuse · Not confirmed' : issue.source === 'Helpline complaint' ? 'Shop complaint · Not checked yet' : `${CATEGORY_LABEL[issue.category]} · Not checked yet`, waitingHours: age };
+    return { level: 'medium', reason: suspectedMisuse(issue) && issue.category !== 'power' && c.condition !== 'switched_off' ? 'Suspected misuse · Not confirmed' : issue.source === 'Helpline complaint' ? 'Shop complaint · Not checked yet' : `${CATEGORY_LABEL[issue.category]} · Not checked yet`, waitingHours: age };
 
   // ---- Low ----
-  if (awaiting) return { level: 'low', reason: 'Repair reported done · Verify cooling', waitingHours: age };
+  if (awaiting) return { level: 'low', reason: 'Repair reported done · Verify resolution', waitingHours: age };
   if (issue && issue.category === 'low_sales') return { level: 'low', reason: `Low sales · ${c.casesMonthly} cases a month`, waitingHours: age };
   if (issue && issue.category === 'stocking') return { level: 'low', reason: `Other drinks in cooler · Thanda ${c.share}%`, waitingHours: age };
   if (inspectionAsk) return { level: 'low', reason: `Inspection requested · checked ${checkDays} days ago`, waitingHours: age };
@@ -491,4 +491,23 @@ export function byPriority(a: CoolerView, b: CoolerView) {
   const ra = a.priority.level ? PRIORITY_RANK[a.priority.level] : 9;
   const rb = b.priority.level ? PRIORITY_RANK[b.priority.level] : 9;
   return ra - rb || b.priority.waitingHours - a.priority.waitingHours || b.cooler.casesMonthly - a.cooler.casesMonthly;
+}
+
+/** A problem's condition in a few words: the table's Condition column and the drawer's headline. Never misuse for no power. */
+export function problemCondition(i: Issue, c: Cooler): { tone: 'critical' | 'warning' | 'success' | 'neutral'; text: string; sub: string; rank: number } {
+  const seen = c.type === 'Smart' ? (c.lastSignal ? `Sensor ${fmtAgo(c.lastSignal)}` : 'No sensor reading') : `Checked ${fmtAgo(lastVerified(c))}`;
+  const stale = c.type !== 'Smart' && basicCheckDue(c);
+  const sub = stale ? `${seen} · out of date` : seen;
+  if (i.status === 'closed') return { tone: 'success', text: 'Fixed', sub: `Closed ${i.closedAt ? fmtAgo(i.closedAt) : ''}`.trim(), rank: 9 };
+  if (i.category === 'power' || (c.type === 'Smart' && c.condition === 'switched_off')) return { tone: 'warning', text: 'No power', sub: 'Cause unknown', rank: 2 };
+  if (i.category === 'stocking') return { tone: 'neutral', text: 'Stocking concern', sub: `Thanda ${c.share}% of the cooler`, rank: 6 };
+  if (i.category === 'low_sales') return { tone: 'neutral', text: 'Low sales', sub: `${c.casesMonthly} cases a month`, rank: 7 };
+  if (faultConfirmed(i)) return { tone: 'critical', text: 'Fault confirmed', sub, rank: 0 };
+  if (suspectedMisuse(i) && c.condition !== 'switched_off') return { tone: 'warning', text: 'Misuse suspected', sub: 'Not confirmed', rank: 3 };
+  if (c.type === 'Smart' && c.condition === 'too_warm') return { tone: 'critical', text: `Not cooling · ${c.tempC}°C`, sub, rank: 1 };
+  if (i.source === 'Helpline complaint' && i.confirmation !== 'confirmed') return { tone: 'warning', text: 'Shop says not cooling', sub: 'Not checked yet', rank: 4 };
+  const cond = conditionOf(c);
+  if (cond.unknown) return { tone: 'warning', text: 'Condition unknown', sub, rank: 5 };
+  const sym = symptomState(i);
+  return { tone: sym.tone === 'critical' ? 'critical' : cond.tone === 'critical' ? 'critical' : 'neutral', text: sym.tone === 'critical' ? sym.label : cond.tone === 'critical' ? 'Not cold at last check' : 'Reported, not checked', sub, rank: 4 };
 }

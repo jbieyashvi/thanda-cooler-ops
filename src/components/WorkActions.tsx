@@ -153,6 +153,18 @@ export function useWorkActions(coolerId: string | undefined, issueId?: string) {
   };
   const askInspection = () => {
     const n = noIssueCase();
+    if (issue) {
+      // The problem is already open: the ask goes to the desk on it, no second problem.
+      setConfirm({
+        title: 'Ask the service desk for an inspection?',
+        intro: 'The service desk sees your request at the top of its list and assigns a rep. You do not assign anyone.',
+        facts: [['Shop', `${cooler.shop} · ${cooler.area}`], ['Cooler', `${cooler.id} · ${cooler.type}`], ['Why', n.detail], ['Open for', fmtDuration(age)], ['Then', `Service desk assigns a rep (usually ${cooler.rep})`]],
+        note: { label: 'Note for the service desk', placeholder: 'e.g. Owner is a key account, please send someone today' },
+        ok: 'Ask for inspection',
+        run: (note) => withUndo('Inspection requested · waiting for the service desk', 'success', () => dispatch({ type: 'MANAGER_ASK', issueId: issue.id, kind: 'remind', reason: note || 'Please send a rep to inspect this cooler.' })),
+      });
+      return;
+    }
     setConfirm({
       title: 'Send inspection request to the service desk?',
       intro: 'The service desk gets this request and assigns a rep to check the cooler on site. You do not assign anyone.',
@@ -230,13 +242,13 @@ export function useWorkActions(coolerId: string | undefined, issueId?: string) {
   };
 
   // ---- The one primary action, by workflow step ----
-  const DIAG = 'Sensor says warm. A rep checks why before any repair is booked.';
+  // Labels come from the shared workflow, so the button, the table and the menu say the same thing.
   const run: Record<ActKey, (() => void) | undefined> = {
-    inspect: () => send('inspection', 'Assign inspection', w.why),
-    diagnose: () => send('inspection', 'Request diagnosis', DIAG),
-    assign_tech: () => send('technician', 'Assign technician', w.why),
+    inspect: () => send('inspection', w.action, w.why),
+    diagnose: () => send('inspection', w.action, w.why),
+    assign_tech: () => send('technician', w.action, w.why),
     review_misuse: reviewMisuse,
-    contact_shop: () => send('conversation', 'Contact shopkeeper', w.why),
+    contact_shop: () => send('conversation', w.action, w.why),
     act_decision: actOnDecision,
     confirm_time: confirmTime,
     follow_up: escalate,
@@ -269,9 +281,12 @@ export function useWorkActions(coolerId: string | undefined, issueId?: string) {
     const rec = REC_BY_STAGE[w.stage];
     if (rec && !req) {
       const opts = sendOptions(issue?.category ?? noIssueCase().category, w.stage);
-      [rec, ...opts.filter((t) => t !== rec)]
-        .filter((t) => !activeRequestForCooler(cooler.id, state.requests, t))
-        .forEach((t) => more.push({ label: SEND_LABEL[t], onClick: () => openWhoWhen(t, t === rec), tag: t === rec ? 'Recommended' : undefined }));
+      // The recommended work is already the footer button: the menu offers it again only to pick who and when.
+      const recFree = !activeRequestForCooler(cooler.id, state.requests, rec);
+      const primaryIsRec = !!step?.mine && step.act !== 'review_misuse';
+      if (recFree) more.push(primaryIsRec ? { label: w.stage === 'shopkeeper' ? 'Contact via field rep…' : 'Choose who and when…', onClick: () => openWhoWhen(rec, true) } : { label: SEND_LABEL[rec], onClick: () => openWhoWhen(rec, true), tag: 'Recommended' });
+      opts.filter((t) => t !== rec && !activeRequestForCooler(cooler.id, state.requests, t))
+        .forEach((t) => more.push({ label: SEND_LABEL[t], onClick: () => openWhoWhen(t, false) }));
     }
     if (req && ['schedule', 'overdue', 'in_field'].includes(w.stage)) {
       // Late, but the job still moves: its own next step sits in the menu under the follow-up.
@@ -280,7 +295,7 @@ export function useWorkActions(coolerId: string | undefined, issueId?: string) {
     }
     if (w.stage === 'close') more.push({ label: 'Check again', onClick: () => setVerifyOpen(true) });
   } else if (issue) {
-    if (w.owner !== 'manager' && w.stage !== 'verify' && w.stage !== 'close' && w.stage !== 'reopen' && !lastAsk(issue, ['remind']) && step?.act !== 'request_follow_up') more.push({ label: 'Request follow-up', onClick: remind });
+    if (w.owner !== 'manager' && w.stage !== 'verify' && w.stage !== 'close' && w.stage !== 'reopen' && !lastAsk(issue, ['remind']) && step?.act !== 'request_follow_up' && step?.act !== 'ask_inspection') more.push({ label: 'Request follow-up', onClick: remind });
     if (w.stage === 'overdue' && !req?.escalations.length && step?.act !== 'escalate') more.push({ label: 'Escalate', onClick: escalate, tone: 'danger' });
     if (canReplace(issue, req) && w.stage !== 'decided') more.push({ label: 'Review replacement…', onClick: () => setDecision('replace') });
   }

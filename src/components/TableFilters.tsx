@@ -1,7 +1,7 @@
 // Compact table toolbar pieces shared by Coolers and Problems:
 // inline selects, one Filters popover for the advanced options, active chips, and sortable headers.
 import { useEffect, useRef, useState } from 'react';
-import { SlidersHorizontal, X, ArrowUp, ArrowDown, ChevronsUpDown } from 'lucide-react';
+import { SlidersHorizontal, X, ArrowUp, ArrowDown, ChevronsUpDown, Columns3 } from 'lucide-react';
 import { useRoute, setQuery } from '../state/router';
 import type { SortDir } from '../data/filters';
 
@@ -90,5 +90,62 @@ export function SortTh({ k, sort, children, className }: { k: string; sort?: Sor
         {children}<Icon size={13} aria-hidden />
       </button>
     </th>
+  );
+}
+
+/** Column visibility, remembered per table in this browser. Columns in `locked` can't be hidden. */
+export function useColumns<K extends string>(storeKey: string, all: readonly K[]) {
+  const read = (): K[] => {
+    try { const v = JSON.parse(localStorage.getItem(storeKey) ?? 'null'); if (Array.isArray(v)) return all.filter((k) => !v.includes(k)); } catch { /* ignore */ }
+    return [...all];
+  };
+  const [shown, setShown] = useState<K[]>(read);
+  const toggle = (k: K) => setShown((s) => {
+    const next = s.includes(k) ? s.filter((x) => x !== k) : all.filter((x) => x === k || s.includes(x));
+    try { localStorage.setItem(storeKey, JSON.stringify(all.filter((x) => !next.includes(x)))); } catch { /* ignore */ }
+    return next;
+  });
+  const reset = () => { try { localStorage.removeItem(storeKey); } catch { /* ignore */ } setShown([...all]); };
+  return { shown, has: (k: K) => shown.includes(k), toggle, reset };
+}
+
+export function ColumnsButton<K extends string>({ cols, labels, locked = [] }: { cols: ReturnType<typeof useColumns<K>>; labels: Record<K, string>; locked?: K[] }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); ref.current?.querySelector<HTMLButtonElement>('.more-filters__btn')?.focus(); } };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [open]);
+  const keys = Object.keys(labels) as K[];
+  const hidden = keys.filter((k) => !cols.has(k)).length;
+  return (
+    <div className="more-filters cols-menu" ref={ref}>
+      <button type="button" className={`more-filters__btn ${hidden ? 'is-active' : ''}`} aria-expanded={open} aria-haspopup="true" onClick={() => setOpen((o) => !o)}>
+        <Columns3 size={15} aria-hidden /> Columns{hidden ? <span className="more-filters__count">{keys.length - hidden}/{keys.length}</span> : null}
+      </button>
+      {open && (
+        <div className="more-filters__panel cols-menu__panel" role="group" aria-label="Show columns">
+          <div className="more-filters__head">Show columns</div>
+          <ul className="cols-menu__list">
+            {keys.map((k) => (
+              <li key={k}>
+                <label className={locked.includes(k) ? 'is-locked' : ''}>
+                  <input type="checkbox" checked={cols.has(k)} disabled={locked.includes(k)} onChange={() => cols.toggle(k)} />
+                  {labels[k]}{locked.includes(k) && <small>Always shown</small>}
+                </label>
+              </li>
+            ))}
+          </ul>
+          <div className="more-filters__foot">
+            {hidden ? <button type="button" className="link-btn" onClick={cols.reset}>Show all</button> : <span />}
+            <button type="button" className="btn btn--sm btn--primary" onClick={() => setOpen(false)}>Done</button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

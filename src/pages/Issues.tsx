@@ -1,32 +1,41 @@
 import { useMemo, useState, useEffect } from 'react';
 import { Inbox } from 'lucide-react';
-import { Search, Stethoscope } from 'lucide-react';
-import { Select, FiltersButton, FilterChips, SortTh, useSort, type Chip } from '../components/TableFilters';
+import { Search } from 'lucide-react';
+import { Select, FiltersButton, FilterChips, SortTh, useSort, useColumns, ColumnsButton, type Chip } from '../components/TableFilters';
 import { AGE_FILTER, ageMatches, WORK_FILTER, WORK_RANK, workKey, PRIORITY_FILTER, priorityMatches, sortBy } from '../data/filters';
 import { workOf } from '../data/workflow';
 import { useStore } from '../state/store';
-import { useRoute, setQuery, navigate } from '../state/router';
-import { activeRequestsFor, lastAsk, needsDecision, issueAgeHours, isRepairOverdue, issueTargetState, symptomState, CATEGORY_LABEL, diagnosisOf, DIAGNOSIS_LABEL, viewCooler, typeLabel, PRIORITY_RANK } from '../data/derive';
-import { fmtDateTime, fmtDuration } from '../data/time';
+import { useRoute, setQuery } from '../state/router';
+import { activeRequestsFor, lastAsk, needsDecision, issueAgeHours, isRepairOverdue, issueTargetState, symptomState, CATEGORY_LABEL, viewCooler, PRIORITY_RANK, problemCondition } from '../data/derive';
+import { fmtDateTime, fmtDuration, fmtAgo } from '../data/time';
 import { NextChip, nextStep } from '../components/NextChip';
 import { Badge, EmptyState, Pagination, usePaged, PriorityBadge } from '../components/ui';
 import type { Issue, ServiceRequest } from '../data/types';
 
-// The four "chase" cards are the filters. Tabs only split open from done.
+// The summary-line counts are the filters. Tabs only split open from done.
 const TABS = [
   ['open', 'Open'],
   ['reps', 'Rep visits'],
   ['closed', 'Done'],
 ] as const;
 const CARD_TABS = ['overdue', 'unassigned', 'notime', 'verify'];
-const CARD_LABEL: Record<string, string> = { overdue: 'Repairs late', unassigned: 'Not given to anyone', notime: 'No visit time yet', verify: 'Fixed? Check them' };
+const CARD_LABEL: Record<string, string> = { overdue: 'Overdue', unassigned: 'Unassigned', notime: 'Awaiting visit', verify: 'Fixed? Check them' };
 
 const doerOf = (r: ServiceRequest) => (r.actionType === 'technician' ? r.team.replace(/\s*\(.*\)$/, '') : r.assignee);
 const NOBODY = '_nobody', MANAGER = '_manager';
 /** Every filter this table reads from the URL. Clear all removes exactly these (the tab stays). */
 const FILTER_KEYS = ['q', 'priority', 'type', 'cat', 'work', 'who', 'age', 'area'] as const;
 const ADVANCED = ['cat', 'work', 'who', 'age', 'area'] as const;
-const SORT_FIRST = { id: 'asc', priority: 'asc', shop: 'asc', cat: 'asc', age: 'desc', who: 'asc' } as const;
+const SORT_FIRST = { id: 'asc', priority: 'asc', shop: 'asc', cond: 'asc', age: 'desc', work: 'asc' } as const;
+/** The six columns. Problem always shows; the rest can be hidden from "Columns". */
+const COLS = ['problem', 'shop', 'cond', 'prio', 'work', 'age'] as const;
+type Col = (typeof COLS)[number];
+const COL_LABEL: Record<Col, string> = { problem: 'Problem', shop: 'Cooler & Shop', cond: 'Condition', prio: 'Priority', work: 'Owner / Status', age: 'Age' };
+
+/**
+ * What the cooler is doing, for this problem, in two or three words, with how fresh that is.
+ * Kept apart from priority. No power is never called misuse; misuse is only ever "suspected".
+ */
 const opts = (r: Record<string, string>, any = 'Any'): [string, string][] => [['', any], ...Object.entries(r)];
 
 export function Issues() {
@@ -53,7 +62,8 @@ export function Issues() {
         const who = req ? doerOf(req) : i.status === 'closed' ? '' : needsDecision(i, state.requests) ? MANAGER : NOBODY;
         const age = issueAgeHours(i);
         const late = i.status !== 'closed' && issueTargetState(i, state.requests).tone !== 'neutral';
-        return { i, cooler, req, prio, work, who, age, late };
+        const cond = problemCondition(i, cooler);
+        return { i, cooler, req, prio, work, who, age, late, cond };
       })
       .filter((r) => state.zone === 'All' || r.cooler.zone === state.zone)
       .filter(({ i, req }) => {
@@ -96,10 +106,9 @@ export function Issues() {
     const get: Record<string, (r: R) => string | number> = {
       id: (r) => r.i.id,
       shop: (r) => r.cooler.shop,
-      cat: (r) => CATEGORY_LABEL[r.i.category],
+      cond: (r) => r.cond.rank,
       age: (r) => r.age,
-      who: (r) => (r.who === NOBODY ? ' ' : r.who === MANAGER ? '~' : r.who || '~~') ,
-      work: (r) => WORK_RANK[r.work],
+      work: (r) => WORK_RANK[r.work] * 1000 + (r.who === NOBODY ? 0 : r.who === MANAGER ? 1 : 2),
     };
     return sortBy(list, get[sort.key] ?? get.age, sort.dir, byDefault);
   }, [base, q, f.priority, f.type, f.cat, f.work, f.who, f.age, f.area, sort.key, sort.dir]);
@@ -127,44 +136,53 @@ export function Issues() {
   const filtersOn = chips.length > 0;
 
   const pg = usePaged(rows, query);
+  const cols = useColumns<Col>('thanda.problems.hiddenCols', COLS);
 
-  // Desk "today" strip: the four things the service desk must chase, in plain words.
+  // Desk summary line: the open count and the three things the desk chases. Each count is a filter.
   const today = useMemo(() => {
     const inZone = state.issues.filter((i) => i.status !== 'closed' && (state.zone === 'All' || state.coolers.find((c) => c.id === i.coolerId)?.zone === state.zone));
-    let late = 0, noTime = 0, check = 0, nobody = 0;
+    let late = 0, noTime = 0, nobody = 0;
     for (const i of inZone) {
       const r = activeRequestsFor(i.id, state.requests)[0];
       if (!r) { if (!needsDecision(i, state.requests)) nobody++; continue; }
       if (isRepairOverdue(r, i)) late++;
-      if (r.stage === 'awaiting_verification') check++;
-      else if (!r.scheduleConfirmed && r.stage === 'assigned') noTime++;
+      if (r.stage === 'assigned' && !r.scheduleConfirmed) noTime++;
     }
-    return { late, noTime, check, nobody };
+    return { open: inZone.length, late, noTime, nobody };
   }, [state]);
+  const summary = [
+    [null, today.open, today.open === 1 ? 'open problem' : 'open problems', ''],
+    ['overdue', today.late, 'overdue', 'red'],
+    ['unassigned', today.nobody, 'unassigned', 'amber'],
+    ['notime', today.noTime, 'awaiting visit', 'amber'],
+  ] as const;
 
   return (
     <div className="page page--fill">
       <div className="page-head page-head--compact">
         <div>
           <h1>Problems</h1>
-          <p className="page-head__sub">{state.role === 'desk' ? 'Every problem: shop complaints, sensor alerts and rep reports. Late ones are at the top.' : 'Every problem in your zone, late ones at the top. Service desk gives each one to a technician or rep.'}</p>
+          {state.role === 'desk' ? (
+            <p className="psum" aria-label="Open problems summary">
+              {summary.map(([k, n, label, tone], idx) => {
+                const on = k ? tab === k : tab === 'open';
+                return (
+                  <span key={label} className="psum__item">
+                    {idx > 0 && <span className="psum__dot" aria-hidden>·</span>}
+                    <button type="button" aria-pressed={on} title={k ? `Show only ${label}` : 'Show all open problems'}
+                      className={`psum__btn ${tone ? `psum__btn--${tone}` : ''} ${n ? '' : 'is-zero'} ${on ? 'is-on' : ''}`}
+                      onClick={() => setQuery({ tab: k && tab !== k ? k : null, page: null })}>
+                      <b>{n}</b> {label}
+                    </button>
+                  </span>
+                );
+              })}
+            </p>
+          ) : (
+            <p className="page-head__sub">Every problem in your zone, late ones at the top. Service desk gives each one to a technician or rep.</p>
+          )}
         </div>
       </div>
-      {state.role === 'desk' && (
-      <section className="desk-today" aria-label="What to chase today">
-        <h2 className="desk-today__h">What to chase today</h2>
-        <div className="desk-today__grid">
-          {([
-            ['overdue', 'red', today.late, today.late === 1 ? 'repair is late' : 'repairs are late', 'Follow up on repair'],
-            ['unassigned', 'amber', today.nobody, 'not given to anyone', 'Assign or request inspection'],
-            ['notime', 'amber', today.noTime, 'no visit time yet', 'Confirm visit time'],
-            ['verify', 'green', today.check, 'fixed? check them', 'Verify cooling, then close'],
-          ] as const).map(([k, tone, n, label, hint]) => (
-            <button key={k} type="button" aria-pressed={tab === k} onClick={() => setQuery({ tab: tab === k ? null : k, page: null })} className={`dt dt--${tone} ${n ? '' : 'is-zero'} ${tab === k ? 'is-on' : ''}`}><b>{n}</b><span>{label}</span><small>{hint}</small></button>
-          ))}
-        </div>
-      </section>
-      )}
       <div className="filters filters--tabs">
         <div className="tabs" role="tablist" aria-label="Problem status">
           {TABS.map(([k, l]) => (
@@ -190,6 +208,7 @@ export function Issues() {
       </div>
       <div className="table-card">
         <div className="table-toolbar">
+          <ColumnsButton cols={cols} labels={COL_LABEL} locked={['problem']} />
           <span className="table-toolbar__count" aria-live="polite"><strong>{rows.length}</strong>{rows.length !== base.length && <span className="muted"> of {base.length}</span>} {base.length === 1 ? 'problem' : 'problems'}<span className="muted"> · {state.zone === 'All' ? 'all zones' : `${state.zone} zone`}</span></span>
           <FilterChips chips={chips} onRemove={removeChip} onClearAll={clearAll} />
         </div>
@@ -197,56 +216,58 @@ export function Issues() {
           <EmptyState icon={<Inbox size={20} />} title={filtersOn ? 'No problems match these filters' : 'Nothing here'} body={filtersOn ? 'Try removing a filter, or search by cooler ID, shop or area.' : 'Nothing matches this view in the selected zone.'} action={filtersOn ? <button className="btn" onClick={clearAll}>Clear all</button> : undefined} />
         ) : (
           <div className="table-wrap">
-            <table className="table table--clean table--issues">
+            <table className={`table table--clean table--issues table--issues-v2 cols-${cols.shown.length}`}>
               <thead>
                 <tr>
                   <SortTh k="id" sort={sort} className="col-id">Problem</SortTh>
-                  <SortTh k="priority" sort={sort} className="col-prio">Priority</SortTh>
-                  <SortTh k="shop" sort={sort} className="col-shop">Cooler &amp; shop</SortTh>
-                  <SortTh k="cat" sort={sort} className="col-sym">What is wrong</SortTh>
-                  <SortTh k="age" sort={sort} className="col-age">Age</SortTh>
-                  <SortTh k="who" sort={sort} className="col-work">Who is on it</SortTh>
+                  {cols.has('shop') && <SortTh k="shop" sort={sort} className="col-shop">Cooler &amp; Shop</SortTh>}
+                  {cols.has('cond') && <SortTh k="cond" sort={sort} className="col-cond">Condition</SortTh>}
+                  {cols.has('prio') && <SortTh k="priority" sort={sort} className="col-prio">Priority</SortTh>}
+                  {cols.has('work') && <SortTh k="work" sort={sort} className="col-work">Owner / Status</SortTh>}
+                  {cols.has('age') && <SortTh k="age" sort={sort} className="col-age">Age</SortTh>}
                 </tr>
               </thead>
               <tbody>
-                {pg.rows.map(({ i, cooler, req, prio }) => {
+                {pg.rows.map(({ i, cooler, req, prio, work, cond }) => {
                   const age = issueAgeHours(i);
+                  const step = nextStep(i, cooler, state.requests, state.role);
+                  const ask = i.status !== 'closed' ? lastAsk(i) : undefined;
+                  const owner = req ? doerOf(req) : i.status === 'closed' ? '—' : needsDecision(i, state.requests) ? 'Zonal manager' : 'Service desk';
+                  const workTone = work === 'overdue' ? 'critical' : work === 'unassigned' || work === 'no_time' ? 'warning' : work === 'verify' ? 'success' : 'neutral';
                   return (
-                    <tr key={i.id} className={`row-link row--prio-${prio?.level ?? 'none'} ${query.get('problem') === i.id ? 'is-selected' : ''}`} onClick={() => (state.role === 'desk' ? setQuery({ problem: i.id }, false) : navigate(`issues/${i.id}`))}>
+                    <tr key={i.id} className={`row-link row--prio-${prio?.level ?? 'none'} ${query.get('problem') === i.id ? 'is-selected' : ''}`} onClick={() => setQuery({ problem: i.id }, false)}>
                       <td>
-                        <a href={`#/issues/${i.id}`} className="cell-link mono" title={i.title} onClick={(e) => e.stopPropagation()}>{i.id}</a>
-                        <div className="cell-sub" title={`Reported ${fmtDateTime(i.reportedAt)}`}>{i.source}</div>
+                        <a href={`#/issues/${i.id}`} className="cell-link mono" title={`${i.title} · reported ${fmtDateTime(i.reportedAt)} (${i.source})`} onClick={(e) => e.stopPropagation()}>{i.id}</a>
+                        <div className="cell-sub">{i.source === 'Helpline complaint' ? 'Shop complaint' : i.source}</div>
                       </td>
-                      <td data-label="Priority">
-                        {prio ? <div className="prio-cell"><PriorityBadge level={prio.level} reason={prio.reason} />{prio.level && <small>{prio.reason}</small>}</div> : <span className="muted">Closed</span>}
-                      </td>
-                      <td>
-                        <div className="cell-strong">{cooler.shop}</div>
-                        <div className="cell-sub">{cooler.area} · <span className="mono">{cooler.id}</span></div>
-                        <div className="cooler-type">{typeLabel(cooler)}</div>
-                        {(() => { const a = lastAsk(i); return a && i.status !== 'closed' ? <div className="ask-chip">Manager: {a.kind === 'remind' ? 'hurry' : a.kind === 'replace' ? 'new cooler' : a.kind === 'move' ? 'move cooler' : 'keep cooler'}</div> : null; })()}
-                      </td>
-                      <td data-label="What is wrong">
-                        <Conf i={i} withCategory={false} />
-                        {(() => { const d = diagnosisOf(i); return d
-                          ? <div className={`cell-sub diag-text diag-text--${d.status}`}><Stethoscope size={12} aria-hidden />{DIAGNOSIS_LABEL[d.status]}</div>
-                          : i.category !== 'cooling_fault' ? <div className="cell-sub">{CATEGORY_LABEL[i.category]}</div> : null; })()}
-                      </td>
-                      <td data-label="Age">
-                        {i.status === 'closed' ? <span className="muted">Closed in {fmtDuration(age)}</span> : (() => { const t = issueTargetState(i, state.requests); return <><span className={t.tone === 'critical' ? 'text-critical strong' : t.tone === 'warning' ? 'text-warning strong' : 'strong'}>{fmtDuration(age)}</span><div className={`cell-sub ${t.tone === 'critical' ? 'text-critical' : t.tone === 'warning' ? 'text-warning' : ''}`}>{t.label}</div></>; })()}
-                      </td>
-                      <td data-label="Who is on it">
-                        {req ? (
-                          <div className="strong" title={req.team}>{doerOf(req)}</div>
-                        ) : i.status === 'closed' ? (
-                          <Badge tone="success">Done</Badge>
-                        ) : needsDecision(i, state.requests) ? (
-                          <Badge tone="neutral">Waiting for manager</Badge>
-                        ) : (
-                          <Badge tone="warning">Nobody yet</Badge>
-                        )}
-                        <div><NextChip step={nextStep(i, cooler, state.requests, state.role)} shown={req ? doerOf(req) : undefined} /></div>
-                      </td>
+                      {cols.has('shop') && (
+                        <td data-label="Cooler & Shop">
+                          <div className="cell-strong" title={`${cooler.shop} · ${cooler.area}`}>{cooler.shop}</div>
+                          <div className="cell-sub"><span className="mono">{cooler.id}</span> · {cooler.type} · {cooler.area}</div>
+                        </td>
+                      )}
+                      {cols.has('cond') && (
+                        <td data-label="Condition">
+                          <div className={`cond-text cond-text--${cond.tone}`}>{cond.text}</div>
+                          <div className="cell-sub">{cond.sub}</div>
+                        </td>
+                      )}
+                      {cols.has('prio') && (
+                        <td data-label="Priority">
+                          {prio ? <PriorityBadge level={prio.level} reason={prio.reason} /> : <span className="muted">Closed</span>}
+                        </td>
+                      )}
+                      {cols.has('work') && (
+                        <td data-label="Owner / Status">
+                          <div className="cell-strong owner-line" title={req?.team}>{owner}{ask && <span className="ask-chip" title={`${ask.by} · ${fmtAgo(ask.at)}`}>Manager: {ask.kind === 'remind' ? 'hurry' : ask.kind === 'replace' ? 'new cooler' : ask.kind === 'move' ? 'move cooler' : 'keep cooler'}</span>}</div>
+                          {step?.mine ? <NextChip step={step} /> : <div className={`cell-sub wtext wtext--${workTone}`}>{WORK_FILTER[work]}</div>}
+                        </td>
+                      )}
+                      {cols.has('age') && (
+                        <td data-label="Age">
+                          {i.status === 'closed' ? <span className="muted">Closed in {fmtDuration(age)}</span> : (() => { const t = issueTargetState(i, state.requests); return <><span className={t.tone === 'critical' ? 'text-critical strong' : t.tone === 'warning' ? 'text-warning strong' : 'strong'}>{fmtDuration(age)}</span><div className={`cell-sub ${t.tone === 'critical' ? 'text-critical' : t.tone === 'warning' ? 'text-warning' : ''}`}>{t.label}</div></>; })()}
+                        </td>
+                      )}
                     </tr>
                   );
                 })}

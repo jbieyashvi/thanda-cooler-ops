@@ -28,7 +28,7 @@ export function VerifyDialog({ open, issue, cooler, req, onClose }: { open: bool
     <Modal
       open
       onClose={onClose}
-      title="Verify cooling"
+      title="Verify resolution"
       footer={<>
         <button className="btn" onClick={onClose}>Cancel</button>
         <button className="btn btn--primary" onClick={record} data-autofocus>{smart ? 'Read sensor now' : 'Record rep check'}</button>

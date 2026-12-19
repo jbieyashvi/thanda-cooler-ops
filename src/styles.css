@@ -1848,20 +1848,19 @@ h3 { font-size: 14px; }
   .today__line { font-size: 16px; }
 }
 
-/* Service desk — what to chase today */
-.desk-today { margin: 0 0 12px; }
-.desk-today__h { margin: 0 0 8px; font-size: 15px; font-weight: 650; color: var(--text); }
-.desk-today__grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-.dt { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: var(--radius, 10px); border: 1px solid var(--border); border-left-width: 4px; background: var(--surface, #fff); text-align: left; font: inherit; color: var(--text); text-decoration: none; cursor: pointer; }
-.dt:hover { background: var(--surface-2, #f7f8fa); }
-.dt b { font-size: 24px; line-height: 1.1; }
-.dt span { font-size: 15px; font-weight: 600; }
-.dt small { font-size: 13px; color: var(--text-2); }
-.dt--red { border-left-color: #dc2626; } .dt--red b { color: #dc2626; }
-.dt--amber { border-left-color: #d97706; } .dt--amber b { color: #b45309; }
-.dt--green { border-left-color: #16a34a; } .dt--green b { color: #15803d; }
-.dt.is-zero { opacity: .6; } .dt.is-zero b { color: var(--text-2); }
-@media (max-width: 900px) { .desk-today__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Service desk — one-line summary under the Problems heading; each count is a filter. */
+.psum { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 0; margin: 2px 0 0; font-size: 13px; color: var(--text-2); }
+.psum__item { display: inline-flex; align-items: center; }
+.psum__dot { margin: 0 4px; color: var(--text-3, #98a2b3); }
+.psum__btn { display: inline-flex; align-items: baseline; gap: 4px; padding: 2px 8px; border: 1px solid transparent; border-radius: 999px; background: none; font: inherit; color: var(--text-2); cursor: pointer; }
+.psum__btn b { font-weight: 650; color: var(--text); }
+.psum__btn--red b { color: #dc2626; }
+.psum__btn--amber b { color: #b45309; }
+.psum__btn.is-zero b { color: var(--text-3, #98a2b3); }
+.psum__btn:hover { background: var(--surface-2, #f2f4f7); color: var(--text); }
+.psum__btn:focus-visible { outline: 2px solid var(--primary, #2563eb); outline-offset: 1px; }
+.psum__btn.is-on { background: var(--primary-soft, #eff4ff); border-color: var(--primary-border, #c7d7fe); color: var(--primary, #1d4ed8); }
+.psum__btn.is-on b { color: inherit; }
 
 /* How it works */
 .modal--wide:has(.how-img) { width: min(1100px, 100%); }
@@ -2141,3 +2140,80 @@ tr.is-selected > td { background: var(--primary-soft); }
 .filters--tabs { justify-content: flex-start; gap: 8px; }
 .filters--tabs .tabs { margin-right: 4px; }
 .filters--tabs .search { flex: 1 1 240px; max-width: 340px; }
+
+/* ---- Drawer polish: one right-side panel, 220ms slide, header and footer stay put ---- */
+@keyframes drawer-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
+.overlay:has(> .drawer) { animation: fade 220ms ease-out; }
+.drawer { animation: drawer-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1); will-change: transform; }
+.drawer__head { position: sticky; top: 0; z-index: 2; background: var(--surface); padding: 16px 24px 14px; }
+.drawer__foot { position: sticky; bottom: 0; z-index: 2; }
+.drawer__ident-text { min-width: 0; }
+.drawer__ident .drawer__h { margin: 0 0 4px; line-height: 1.3; }
+.drawer__ident .drawer__eyebrow { gap: 5px; color: var(--text-2); }
+.drawer__ident .drawer__eyebrow [aria-hidden] { color: var(--text-3); }
+@media (prefers-reduced-motion: reduce) { .drawer, .overlay:has(> .drawer) { animation: none; } }
+
+/* Compact sections: issue summary, next action, repair progress, details */
+.drawer .psec { padding: 14px 0; }
+.drawer .psec:first-child { padding-top: 6px; }
+.psec__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.psec__head .label-sm { margin: 0; }
+.drawer .psec__main { font-size: 16px; line-height: 1.35; }
+.drawer .psec__facts { grid-template-columns: 112px 1fr; gap: 5px 12px; margin-top: 8px; }
+.drawer .psec__facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.drawer .psec__facts dd svg { vertical-align: -1px; color: var(--text-3); }
+.drawer .psec__line .next-chip { margin-top: 0; font-size: 13px; line-height: 22px; padding: 0 10px; white-space: normal; }
+.drawer .psec__line .next-chip--other { padding: 0; font-size: 14px; color: var(--text); }
+.psec--fold > summary { list-style: none; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; cursor: pointer; padding: 2px 0; border-radius: var(--r-sm); }
+.psec--fold > summary::-webkit-details-marker { display: none; }
+.psec--fold > summary .label-sm { margin: 0; display: inline-flex; align-items: center; gap: 6px; }
+.psec--fold > summary .label-sm::before { content: ''; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform 160ms ease; }
+.psec--fold[open] > summary .label-sm::before { transform: rotate(45deg); }
+.psec--fold > summary:focus-visible { outline: none; box-shadow: var(--focus); }
+.psec__fold-hint { font-size: 12.5px; color: var(--text-3); white-space: nowrap; }
+.psec__history { margin-top: 12px; }
+
+/* ---- Problems table v2: six columns, compact rows, nothing important cut off ---- */
+.table--issues-v2 { table-layout: auto; }
+@media (min-width: 721px) {
+  .table-card .table--issues-v2 td { padding-top: 8px; padding-bottom: 8px; line-height: 19px; }
+  .table-card .table--issues-v2 th { padding-top: 8px; padding-bottom: 8px; }
+  .table-card .table--issues-v2 td .cell-sub,
+  .table-card .table--issues-v2 td .cell-strong { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: break-word; }
+  .table--issues-v2.cols-6 { min-width: 980px; } .table--issues-v2.cols-5 { min-width: 860px; }
+  .table--issues-v2 .col-id { width: 140px; }
+  .table--issues-v2 .col-shop { width: auto; min-width: 200px; }
+  .table--issues-v2 .col-cond { width: 18%; }
+  .table--issues-v2 .col-prio { width: 110px; }
+  .table--issues-v2 .col-work { width: 22%; }
+  .table--issues-v2 .col-age { width: 120px; }
+  .table-card .table--issues-v2 .next-chip { white-space: normal; text-align: left; }
+}
+.table--issues-v2 .cell-sub .mono { font-size: 11.5px; }
+.cond-text { font-weight: 500; }
+.cond-text--critical { color: var(--critical); }
+.cond-text--warning { color: var(--warning); }
+.cond-text--success { color: var(--success); }
+.wtext--critical { color: var(--critical) !important; font-weight: 500; }
+.wtext--warning { color: var(--warning) !important; }
+.wtext--success { color: var(--success) !important; }
+.owner-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.owner-line .ask-chip { margin-top: 0; font-size: 11px; line-height: 16px; }
+.table--issues-v2 .next-chip { margin-top: 2px; }
+
+/* Column visibility menu */
+.table-toolbar .cols-menu { order: 99; margin-left: auto; }
+.cols-menu__panel { width: 240px; }
+.cols-menu__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.cols-menu__list label { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-radius: var(--r-sm); font-size: 13.5px; cursor: pointer; }
+.cols-menu__list label:hover { background: var(--surface-2); }
+.cols-menu__list label.is-locked { cursor: default; color: var(--text-2); }
+.cols-menu__list label small { margin-left: auto; font-size: 11.5px; color: var(--text-3); }
+.cols-menu__list input { accent-color: var(--primary); width: 15px; height: 15px; margin: 0; }
+
+/* With a drawer open, toasts sit just above its footer instead of over its header. */
+body:has(.drawer) .toasts { top: auto; bottom: 80px; }
+
+/* Cooler type sits under the IDs: one quiet line, the demo tag beside it. */
+.drawer__type { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin-top: 2px; font-size: 12px; color: var(--text-3); }
+.drawer__type > span:first-child { color: var(--text-2); font-weight: 500; }

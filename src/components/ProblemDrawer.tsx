@@ -4,14 +4,14 @@ import { Drawer } from './ui';
 import { useCoolerPanel, PanelHeader, DrawerFoot } from './ProblemView';
 
 /**
- * Service desk works a problem from the list without leaving it: opened with ?problem=ID.
+ * Desk and manager work a problem from the list without leaving it: opened with ?problem=ID.
  * Same content, order and footer as the cooler drawer's repair details.
  */
 export function ProblemDrawer() {
   const { query } = useRoute();
   const { state } = useStore();
   const id = query.get('problem');
-  const issue = state.role === 'desk' && id ? state.issues.find((i) => i.id === id) : undefined;
+  const issue = id ? state.issues.find((i) => i.id === id) : undefined;
   const panel = useCoolerPanel(issue?.coolerId, { issueId: issue?.id, expanded: true, openFull: () => navigate(`issues/${id}`) });
   if (!issue || !panel) return null;
   return (
@@ -20,7 +20,7 @@ export function ProblemDrawer() {
       wide
       onClose={() => setQuery({ problem: null })}
       label={`Problem ${issue.id}`}
-      title={<PanelHeader c={panel.cooler} />}
+      title={<PanelHeader c={panel.cooler} issueId={issue.id} />}
       footer={<DrawerFoot primary={panel.primary} more={panel.more} idle="Nothing to do now." />}
     >
       {panel.body}

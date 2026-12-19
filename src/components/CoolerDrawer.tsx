@@ -39,6 +39,10 @@ export function CoolerDrawer() {
   if (!panel) return null;
   const { cooler: c, issue } = panel;
   const close = () => setQuery({ cooler: null, panel: null });
+  const openRepair = () => setQuery({ panel: 'repair' });
+  // Manager, active repair, nothing to chase: the useful next step is to look at the repair.
+  const viewRepair = !desk && !repair && !panel.primary && !!panel.req && !!issue;
+  const primary = viewRepair ? { label: 'View repair', onClick: openRepair } : panel.primary;
 
   // The helpline is the service desk. A shop calls; the desk writes one line and it becomes a problem.
   const logComplaint = () => {
@@ -74,12 +78,12 @@ export function CoolerDrawer() {
       dir={dir}
       label={repair ? `Repair details for cooler ${c.id}` : `Cooler ${c.id} details`}
       back={repair ? { label: 'Back to cooler', onClick: () => setQuery({ panel: null }) } : undefined}
-      title={<PanelHeader c={c} />}
+      title={<PanelHeader c={c} issueId={issue?.id} />}
       footer={<DrawerFoot
-        primary={panel.primary}
+        primary={primary}
         more={panel.more}
         idle="Nothing to do now."
-        link={issue && !repair ? { label: 'Repair details', onClick: () => setQuery({ panel: 'repair' }), repair: true } : undefined}
+        link={issue && !repair && !viewRepair ? { label: 'Repair details', onClick: openRepair, repair: true } : undefined}
       />}
     >
       {complaintForm}
