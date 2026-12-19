@@ -2048,7 +2048,7 @@ tr.is-selected > td { background: var(--primary-soft); }
 /* ── Table: IDs and priority reasons never clip ── */
 @media (min-width: 721px) {
   .table--coolers .col-id { width: 148px; } .table--coolers .col-shop { width: auto; } .table--coolers .col-prio { width: 22%; } .table--coolers .col-ev { width: 16%; } .table--coolers .col-issue { width: 26%; }
-  .table--issues .col-id { width: 132px; } .table--issues .col-shop { width: auto; } .table--issues .col-prio { width: 17%; } .table--issues .col-sym { width: 15%; } .table--issues .col-age { width: 10%; } .table--issues .col-work { width: 22%; } .table--issues .col-owner { width: auto; }
+  .table--issues .col-id { width: 148px; } .table--issues .col-shop { width: auto; } .table--issues .col-prio { width: 17%; } .table--issues .col-sym { width: 15%; } .table--issues .col-age { width: 10%; } .table--issues .col-work { width: 22%; } .table--issues .col-owner { width: auto; }
   .table-card .table--clean .prio-cell { min-width: 0; max-width: 100%; }
   .table-card .table--clean .prio-cell small { display: block; white-space: normal; overflow: visible; text-overflow: clip; max-width: 100%; line-height: 16px; overflow-wrap: anywhere; }
   .table-card .table--clean .cid { min-width: 0; }
@@ -2304,3 +2304,42 @@ body:has(.drawer) .toasts { top: auto; bottom: 80px; }
 .repair-modal__history { margin-top: 14px; }
 .repair-modal__history .label-sm { margin-bottom: 6px; }
 .next-cell > .inline-act:only-child, .next-cell > .inline-act__done:only-child { margin-top: 0; }
+
+/* ---------- Coolers table: Owner + Action columns, room to breathe, scroll instead of squeeze ---------- */
+.table-card .table.table--coolers { table-layout: fixed; width: 100%; min-width: 980px; }
+.table--coolers th, .table--coolers td { padding-left: 16px; padding-right: 16px; }
+.table--coolers td { padding-top: 12px; padding-bottom: 12px; vertical-align: top; }
+.table--coolers th:first-child, .table--coolers td:first-child { padding-left: 20px; }
+.table--coolers th:last-child, .table--coolers td:last-child { padding-right: 20px; }
+.table-card .table--coolers .col-id { width: 148px; }
+.table-card .table--coolers .col-shop { width: auto; }
+.table-card .table--coolers .col-prio { width: 220px; }
+.table-card .table--coolers .col-cond { width: 140px; }
+.table-card .table--coolers .col-ev { width: 180px; }
+.table-card .table--coolers .col-act { width: 200px; text-align: right; }
+.table--coolers .col-act .sort-th, .table--coolers th.col-act { text-align: right; }
+/* One rhythm: 20px primary line, 18px subtext, everywhere in the row */
+.table--coolers .cell-strong, .table--coolers .cell-link, .table--coolers .stale, .table--coolers td[data-label="Last checked"] > span { line-height: 20px; }
+.table--coolers .cell-sub, .table--coolers .cooler-type, .table--coolers .prio-cell small { line-height: 18px; margin-top: 2px; }
+.table-card .table--coolers td .cell-strong { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: break-word; }
+.table-card .table--coolers .cell-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.table--coolers .badge, .table--coolers .prio-badge { white-space: nowrap; max-width: none; }
+.table--coolers td.act-cell { text-align: right; white-space: nowrap; }
+.table--coolers td.act-cell > .inline-act, .table--coolers td.act-cell > .inline-act__done { margin: -3px 0 0; display: inline-flex; }
+.table--coolers td.act-cell > .inline-act__done { margin-top: 0; line-height: 20px; }
+
+/* Small screens: keep the columns and scroll sideways, never stack or squeeze */
+@media (max-width: 720px) {
+  .table-card .table.table--coolers { display: table !important; width: 100%; min-width: 980px; }
+  .table-card .table.table--coolers thead { position: static; width: auto; height: auto; overflow: visible; clip: auto; display: table-header-group; }
+  .table-card .table.table--coolers tbody { display: table-row-group; width: auto; }
+  .table-card .table.table--coolers tr { display: table-row !important; width: auto; padding: 0; }
+  .table-card .table.table--coolers td, .table-card .table.table--coolers th { display: table-cell !important; width: auto; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+  .table-card .table.table--coolers td[data-label]::before { content: none; }
+  .table-card .table.table--coolers td:nth-child(1) .cid { display: flex; }
+  .table-card .table.table--coolers td:nth-child(2) .cell-strong { font-size: inherit; }
+}
+.table-card .table--coolers td { overflow: visible; text-overflow: clip; }
+.table--coolers td[data-label="Last checked"] > span { font-size: 13.5px; white-space: nowrap; }
+.table-card .table--coolers .prio-cell small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+.table--coolers .inline-act { padding: 2px 9px; }

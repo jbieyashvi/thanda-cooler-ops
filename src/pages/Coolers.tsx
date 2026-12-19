@@ -6,16 +6,14 @@ import { useViews } from '../state/selectors';
 import { useRoute, setQuery } from '../state/router';
 import { AREAS, ZONES } from '../data/seed';
 import { byPriority, typeLabel, PRIORITY_RANK, type CoolerView } from '../data/derive';
-import { fmtDuration, fmtAgo } from '../data/time';
+import { fmtAgo } from '../data/time';
 import { useWorkActions } from '../components/WorkActions';
 import { RepairModal } from '../components/RepairModal';
 import type { Issue, ServiceRequest } from '../data/types';
-import { issueAgeHours, lastAsk, recentlyClosed } from '../data/derive';
-import { NextChip } from '../components/NextChip';
+import { lastAsk, recentlyClosed } from '../data/derive';
 import { workOf, stepFor } from '../data/workflow';
 import { CoolerGlyph, coolerSignal } from '../components/CoolerGlyph';
 import { ConditionBadge, EmptyState, Callout, Pagination, usePaged, PriorityBadge } from '../components/ui';
-import { UNASSIGNED_LATE_HOURS } from '../data/derive';
 import { Select, FiltersButton, FilterChips, SortTh, useSort, type Chip, type SortState } from '../components/TableFilters';
 import { COND_FILTER, COND_RANK, condKey, EVIDENCE_FILTER, evidenceKey, CHECKED_FILTER, checkedMatches, checkedHours, WORK_FILTER, WORK_RANK, workKey, PRIORITY_FILTER, priorityMatches, sortBy } from '../data/filters';
 import type { ZoneFilter } from '../data/types';
@@ -191,7 +189,6 @@ export function Coolers() {
 
 /** The cooler table. Coolers and the Overview priority queue share it, so rows look and behave the same. */
 export function CoolerTable({ rows, label, sort }: { rows: CoolerView[]; label?: string; sort?: SortState }) {
-  const manager = useStore().state.role === 'manager';
   const [inline, setInline] = useState<InlinePick | null>(null);
   return (
     <div className="table-wrap">
@@ -204,7 +201,7 @@ export function CoolerTable({ rows, label, sort }: { rows: CoolerView[]; label?:
               <SortTh k="priority" sort={sort} className="col-prio">Priority</SortTh>
               <SortTh k="cond" sort={sort} className="col-cond">Is it cooling?</SortTh>
               <SortTh k="checked" sort={sort} className="col-ev">Last checked</SortTh>
-              <SortTh k="work" sort={sort} className="col-issue">{manager ? 'Action' : 'Who is on it'}</SortTh>
+              <th scope="col" className="col-act">Action</th>
             </tr>
           </thead>
           <tbody>
@@ -219,7 +216,7 @@ export function CoolerTable({ rows, label, sort }: { rows: CoolerView[]; label?:
 
 /* ---------- Manager inline actions: one button under "Who is on it", straight to a centred dialog ---------- */
 
-type InlineKind = 'escalate' | 'inspect' | 'repair' | 'resolution' | 'review';
+type InlineKind = 'escalate' | 'inspect' | 'repair' | 'resolution' | 'review' | 'desk';
 interface InlinePick { kind: InlineKind; coolerId: string; issueId?: string }
 const InlineCtx = createContext<(p: InlinePick) => void>(() => {});
 
@@ -256,16 +253,37 @@ export function inlineFor(v: CoolerView, requests: ServiceRequest[], issues: Iss
   return { kind: 'inspect', label: 'Request inspection', issueId: issue.id };
 }
 
+/**
+ * Service desk: its own next step from the shared workflow (assign, confirm time, verify…), opened as a dialog.
+ * When the next move is someone else's, the job summary instead.
+ */
+export function deskInlineFor(v: CoolerView, requests: ServiceRequest[], issues: Issue[]):
+  | { kind: InlineKind; label: string; issueId?: string; tone?: 'danger' }
+  | null {
+  const w = workOf(v.cooler, v.issue, requests);
+  const step = stepFor(w, v.issue, 'desk');
+  if (step?.mine && step.act) {
+    const danger = step.act === 'follow_up' || step.act === 'reopen';
+    return { kind: 'desk', label: step.text[0].toUpperCase() + step.text.slice(1), issueId: v.issue?.id, tone: danger ? 'danger' : undefined };
+  }
+  if (v.issue && w.req) return { kind: 'repair', label: w.req.actionType === 'technician' ? 'View repair' : 'View visit', issueId: v.issue.id };
+  if (!v.issue) {
+    const closed = recentlyClosed(v.cooler.id, issues);
+    if (closed) return { kind: 'resolution', label: 'View resolution', issueId: closed.id };
+  }
+  return null;
+}
+
 function InlineAction({ v }: { v: CoolerView }) {
   const { state } = useStore();
   const pick = useContext(InlineCtx);
-  const a = inlineFor(v, state.requests, state.issues);
+  const a = state.role === 'manager' ? inlineFor(v, state.requests, state.issues) : deskInlineFor(v, state.requests, state.issues);
   if (!a) return <span className="muted">—</span>;
   if ('done' in a) return <span className={`inline-act__done text-${a.tone}`}>{a.done}</span>;
   return (
     <button
       type="button"
-      className={`inline-act inline-act--${a.kind}`}
+      className={`inline-act inline-act--${a.kind}${'tone' in a && a.tone === 'danger' ? ' inline-act--escalate' : ''}`}
       onClick={(e) => { e.stopPropagation(); pick({ kind: a.kind, coolerId: v.cooler.id, issueId: a.issueId }); }}
       aria-label={`${a.label}, ${v.cooler.id} ${v.cooler.shop}`}
       aria-haspopup="dialog"
@@ -288,7 +306,8 @@ function ActionRunner({ p, onDone }: { p: InlinePick; onDone: () => void }) {
   useEffect(() => {
     if (!wa || started.current) return;
     started.current = true;
-    if (p.kind === 'escalate') wa.open.escalate();
+    if (p.kind === 'desk') wa.primary?.onClick();
+    else if (p.kind === 'escalate') wa.open.escalate();
     else if (p.kind === 'review') wa.open.business();
     else wa.open.askInspection();
     const t = setTimeout(() => { if (!seen.current) onDone(); }, 150);
@@ -333,13 +352,10 @@ function MapItem({ v, active, onHover }: { v: CoolerView; active: boolean; onHov
 }
 
 function Row({ v }: { v: CoolerView }) {
-  const { state: { role } } = useStore();
   const { query } = useRoute();
-  const manager = role === 'manager';
   const c = v.cooler;
   // Only the query changes: filters, page and scroll stay as they are.
   const open = () => setQuery({ cooler: c.id, panel: null }, false);
-  const openRepair = (e: React.MouseEvent) => { e.stopPropagation(); setQuery({ cooler: c.id, panel: 'repair' }, false); };
   const sig = coolerSignal(c);
   const selected = query.get('cooler') === c.id;
   return (
@@ -358,7 +374,7 @@ function Row({ v }: { v: CoolerView }) {
         <div className="cell-sub">{c.area}, {c.city}</div>
       </td>
       <td data-label="Priority">
-        <div className="prio-cell"><PriorityBadge level={v.priority.level} reason={v.priority.reason} />{v.priority.level && <small>{v.priority.reason}</small>}</div>
+        <div className="prio-cell"><PriorityBadge level={v.priority.level} reason={v.priority.reason} />{v.priority.level && <small title={v.priority.reason}>{v.priority.reason}</small>}</div>
       </td>
       <td data-label="Is it cooling?">
         <ConditionBadge c={c} />
@@ -366,32 +382,8 @@ function Row({ v }: { v: CoolerView }) {
       <td data-label="Last checked">
         <span className={v.freshness.stale ? 'stale' : ''}>{v.freshness.text}</span>
       </td>
-      <td data-label={manager ? 'Action' : 'Who is on it'} className="next-cell">
-        {manager ? (
-          <InlineAction v={v} />
-        ) : v.issue ? (
-          <button className="cell-repair" onClick={openRepair} aria-label={`Repair details, ${c.shop}`}><WhoCell v={v} desk /></button>
-        ) : <WhoCell v={v} desk />}
-      </td>
+      <td data-label="Action" className="act-cell"><InlineAction v={v} /></td>
     </tr>
   );
 }
 
-/** Who is dealing with this cooler, and one small line for the next step and whose it is. Read from the shared workflow. */
-function WhoCell({ v, desk = false }: { v: CoolerView; desk?: boolean }) {
-  const { state } = useStore();
-  const c = v.cooler;
-  const w = workOf(c, v.issue, state.requests);
-  const step = stepFor(w, v.issue, state.role);
-  if (w.stage === 'healthy') return <span className="muted">{c.type === 'Basic' ? 'Checked recently' : 'All fine'}</span>;
-  if (w.owner === 'manager') return (<><span className="strong">Waiting for manager</span><span><NextChip step={step} /></span></>);
-  if (w.req && w.stage !== 'decided') {
-    const who = w.req.actionType === 'technician' ? w.req.team.replace(/\s*\(.*\)$/, '') : w.req.assignee;
-    return (<><span className="strong">{who}</span>{v.overdue && !desk && <span className="cell-sub text-critical strong">Repair late</span>}<span><NextChip step={step} shown={who} /></span></>);
-  }
-  if (w.stage === 'decided') return (<><span className="strong">Service desk</span><span><NextChip step={step} shown="Desk" /></span></>);
-  if (!v.issue) return (<><span className="text-warning strong">Nobody yet</span><span><NextChip step={step} /></span></>);
-  // Assigning is the service desk's job. The manager only sees if it waited too long.
-  const waited = issueAgeHours(v.issue);
-  return (<><span className="text-warning strong">Nobody yet{waited >= UNASSIGNED_LATE_HOURS && <span className="text-critical"> · {fmtDuration(waited)}</span>}</span><span><NextChip step={step} /></span></>);
-}
