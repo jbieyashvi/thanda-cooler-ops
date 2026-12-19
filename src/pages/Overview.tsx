@@ -121,7 +121,7 @@ export function Overview() {
         </div>
         <div className="page-head__actions">
           <button className="btn btn--primary" onClick={() => navigate('coolers')}>
-            See all problems <ArrowRight size={16} aria-hidden />
+            See all coolers <ArrowRight size={16} aria-hidden />
           </button>
         </div>
       </div>
@@ -231,7 +231,7 @@ export function Overview() {
           <ul className="partner-list">
             {partners.map((p) => (
               <li key={p.name}>
-                <button className="partner-row" onClick={() => navigate('issues')}>
+                <button className="partner-row" onClick={() => navigate('coolers?attention=confirmed')}>
                   <Wrench size={16} aria-hidden className="muted" />
                   <b>{p.name}</b>
                   <span>{p.open} open</span>

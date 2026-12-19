@@ -6,7 +6,7 @@ import type { Role } from '../data/types';
 /** Where each role lands, and which pages it has in the sidebar. */
 export const ROLE_HOME: Record<Role, string> = { manager: 'overview', desk: 'issues' };
 export const ROLE_NAV: Record<Role, string[]> = {
-  manager: ['overview', 'coolers', 'issues'],
+  manager: ['overview', 'coolers'],
   desk: ['issues', 'requests', 'field', 'coolers'],
 };
 

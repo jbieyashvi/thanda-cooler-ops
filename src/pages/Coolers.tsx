@@ -10,6 +10,8 @@ import { fmtDuration } from '../data/time';
 import { issueAgeHours, issueTargetState, diagnosisOf, DIAGNOSIS_LABEL, symptomState } from '../data/derive';
 import { CoolerGlyph, coolerSignal } from '../components/CoolerGlyph';
 import { ConditionBadge, EmptyState, Callout, Pagination, usePaged } from '../components/ui';
+import { useSendRep } from '../state/sendRep';
+import { visitPlanText } from '../data/derive';
 import type { Condition, ZoneFilter } from '../data/types';
 
 const ATTENTION: Record<string, string> = {
@@ -30,7 +32,9 @@ export function Coolers() {
   const area = query.get('area') ?? '';
   const type = query.get('type') ?? '';
   const cond = (query.get('cond') ?? '') as Condition | '';
-  const attention = query.get('attention') ?? 'needs';
+  const manager = state.role === 'manager';
+  const defaultAttention = manager ? 'all' : 'needs';
+  const attention = query.get('attention') ?? defaultAttention;
   const visit = query.get('visit') ?? '';
   const signal = query.get('signal') ?? '';
   const sort = query.get('sort') ?? 'priority';
@@ -70,7 +74,7 @@ export function Coolers() {
   const moreActive = [cond, visit, signal].filter(Boolean).length;
 
   const chips: { key: string; label: string; clear: Record<string, null> }[] = [];
-  if (attention !== 'needs') chips.push({ key: 'attention', label: `Status: ${ATTENTION[attention]}`, clear: { attention: null } });
+  if (attention !== defaultAttention) chips.push({ key: 'attention', label: `Status: ${ATTENTION[attention]}`, clear: { attention: null } });
   if (q) chips.push({ key: 'q', label: `Search: “${q}”`, clear: { q: null } });
   if (area) chips.push({ key: 'area', label: `Area: ${area}`, clear: { area: null } });
   if (type) chips.push({ key: 'type', label: `Type: ${type}`, clear: { type: null } });
@@ -86,8 +90,8 @@ export function Coolers() {
     <div className="page page--fill">
       <div className="page-head page-head--compact">
         <div>
-          <h1>{attention === 'all' ? 'All coolers' : 'Needs attention'}</h1>
-          <p className="page-head__sub">Coolers not cooling are at the top. Then coolers someone needs to check.</p>
+          <h1>{manager ? 'My coolers' : attention === 'all' ? 'All coolers' : 'Needs attention'}</h1>
+          <p className="page-head__sub">{manager ? 'Every cooler in your zone. Coolers with a problem are at the top.' : 'Coolers not cooling are at the top. Then coolers someone needs to check.'}</p>
         </div>
         <div className="view-toggle" role="radiogroup" aria-label="Show coolers as">
           <button role="radio" aria-checked={!isMap} className={!isMap ? 'is-on' : ''} onClick={() => setQuery({ view: null })}><List size={15} aria-hidden /> List</button>
@@ -109,7 +113,7 @@ export function Coolers() {
             }}
           />
         </label>
-        <Select label="Status" value={attention} onChange={(v) => setQuery({ attention: v === 'needs' ? null : v, page: null })} options={Object.entries(ATTENTION)} />
+        <Select label="Status" value={attention} onChange={(v) => setQuery({ attention: v === defaultAttention ? null : v, page: null })} options={Object.entries(ATTENTION)} />
         <Select label="Area" value={area} onChange={(v) => setQuery({ area: v || null, page: null })} options={[['', 'All areas'], ...areas.map((a) => [a.area, a.area] as [string, string])]} />
         <Select label="Cooler type" value={type} onChange={(v) => setQuery({ type: v || null, page: null })} options={[['', 'All types'], ['Smart', 'Smart'], ['Basic', 'Basic']]} />
         <MoreFilters count={moreActive} onReset={() => setQuery({ cond: null, visit: null, signal: null, page: null })}>
@@ -200,7 +204,7 @@ export function Coolers() {
                   <th scope="col" className="col-shop">Shop</th>
                   <th scope="col" className="col-cond">Is it cooling?</th>
                   <th scope="col" className="col-ev">Last checked</th>
-                  <th scope="col" className="col-issue">Problem</th>
+                  <th scope="col" className="col-issue">{manager ? 'Who is on it' : 'Problem'}</th>
                 </tr>
               </thead>
               <tbody>
@@ -247,7 +251,8 @@ function MapItem({ v, active, onHover }: { v: CoolerView; active: boolean; onHov
 }
 
 function Row({ v }: { v: CoolerView }) {
-  const { state: { requests } } = useStore();
+  const { state: { requests, role } } = useStore();
+  const manager = role === 'manager';
   const c = v.cooler;
   const open = () => setQuery({ cooler: c.id }, false);
   const sig = coolerSignal(c);
@@ -267,23 +272,52 @@ function Row({ v }: { v: CoolerView }) {
       </td>
       <td data-label="Is it cooling?">
         <ConditionBadge c={c} />
-        {v.overdue ? <div className="cell-sub text-critical strong">Repair late</div> : v.tier === 'verify' && <div className="cell-sub tier-text tier-text--verify"><span className="prio-dot prio-dot--verify" aria-hidden />Need a check</div>}
+        {v.overdue && !manager ? <div className="cell-sub text-critical strong">Repair late</div> : v.tier === 'verify' && <div className="cell-sub tier-text tier-text--verify"><span className="prio-dot prio-dot--verify" aria-hidden />Need a check</div>}
       </td>
       <td data-label="Last checked">
         <span className={v.freshness.stale ? 'stale' : ''}>{v.freshness.text}</span>
       </td>
+      {manager ? (
+        <td data-label="Who is on it" className="next-cell"><WhoCell v={v} /></td>
+      ) : (
       <td data-label="Problem" className="next-cell">
-        {v.issue ? (
+        {v.issue && (
           <div className="issue-line">
             {(() => { const t = issueTargetState(v.issue, requests); return <span className={`strong ${t.tone === 'critical' ? 'text-critical' : t.tone === 'warning' ? 'text-warning' : ''}`} title={t.label}>{fmtDuration(issueAgeHours(v.issue))}</span>; })()}
             <span className="issue-line__diag">{(() => { const d = diagnosisOf(v.issue); return d ? DIAGNOSIS_LABEL[d.status] : symptomState(v.issue).label; })()}</span>
           </div>
-        ) : (
-          <span className="muted">No problem</span>
         )}
         <div className="cell-sub next-line">Next: {v.nextAction}{v.visitDays >= STALE_VISIT_DAYS && c.type === 'Basic' && !v.issue ? ` · not visited ${v.visitDays} days` : ''}</div>
       </td>
+      )}
     </tr>
+  );
+}
+
+/** Manager column: who is dealing with this cooler, or a button to send the rep. */
+function WhoCell({ v }: { v: CoolerView }) {
+  const sendRep = useSendRep();
+  const c = v.cooler;
+  const req = v.request;
+  if (req) {
+    const who = req.actionType === 'technician' ? req.team.replace(/\s*\(.*\)$/, '') : req.assignee;
+    const line = v.overdue
+      ? <span className="text-critical strong">Repair late</span>
+      : req.stage === 'awaiting_verification'
+        ? 'Repair done · checking it is cold'
+        : req.scheduleConfirmed
+          ? visitPlanText(req)
+          : <span className="text-warning">No visit time yet</span>;
+    return (<><div className="strong">{who}</div><div className="cell-sub">{line}</div></>);
+  }
+  if (v.tier === 'confirmed') return (<><div className="text-warning strong">Nobody yet</div><div className="cell-sub">Service desk will send a technician</div></>);
+  const needsEyes = v.tier !== 'none' || (c.type === 'Basic' && v.visitDays >= STALE_VISIT_DAYS);
+  if (!needsEyes) return <span className="muted">All fine</span>;
+  return (
+    <div className="who-send">
+      <span className="text-warning strong">Nobody yet</span>
+      <button className="btn btn--sm" onClick={(e) => { e.stopPropagation(); sendRep(c, v.issue ?? undefined); }} title={`Send ${c.rep} to check`}>Send rep</button>
+    </div>
   );
 }
 

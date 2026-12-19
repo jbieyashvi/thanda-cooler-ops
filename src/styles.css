@@ -1940,3 +1940,4 @@ h3 { font-size: 14px; }
   .decide-row__btns { padding: 0 16px; }
   .decide-row__btns .btn { flex: 1; }
 }
+.who-send { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }

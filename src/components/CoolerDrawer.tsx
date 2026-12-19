@@ -5,6 +5,7 @@ import { useRoute, setQuery, navigate } from '../state/router';
 import { fmtDateTime, daysSince } from '../data/time';
 import { visitPlanText, coolerNow } from '../data/derive';
 import { Drawer, SimTag } from './ui';
+import { useSendRep } from '../state/sendRep';
 import { CoolerGlyph, coolerSignal } from './CoolerGlyph';
 
 /** S4 (smart) / S5 (unknown condition) cooler detail drawer. Opened from any page via ?cooler=ID. */
@@ -13,6 +14,7 @@ export function CoolerDrawer() {
   const id = query.get('cooler');
   const v = useCooler(id);
   const { state, dispatch, toast } = useStore();
+  const sendRep = useSendRep();
   const close = () => setQuery({ cooler: null });
   if (!v) return null;
   const c = v.cooler;
@@ -59,6 +61,8 @@ export function CoolerDrawer() {
   const primary =
     req
       ? { label: req.actionType === 'technician' ? 'See the repair' : 'See the job', onClick: () => navigate(`issues/${issue!.id}`) }
+      : unknown && state.role === 'manager'
+        ? { label: 'Send rep', onClick: () => sendRep(c, issue ?? undefined) }
       : unknown
         ? { label: 'Ask rep to visit', onClick: requestInspection }
         : issue
