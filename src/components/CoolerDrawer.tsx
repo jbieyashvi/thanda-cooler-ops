@@ -64,6 +64,8 @@ export function CoolerDrawer() {
     navigate(`issues/${issueId}`);
   };
   const desk = state.role === 'desk';
+  // Desk works the problem in its own panel; the manager gets the full page.
+  const openProblem = (iid: string) => (desk ? setQuery({ cooler: null, problem: iid }) : navigate(`issues/${iid}`));
 
   const happening = coolerNow(c);
   const late = !!req && v.overdue && !/late/i.test(v.nextAction);
@@ -75,13 +77,13 @@ export function CoolerDrawer() {
 
   const primary =
     req
-      ? { label: req.actionType === 'technician' ? 'See the repair' : 'See the job', onClick: () => navigate(`issues/${issue!.id}`) }
+      ? { label: req.actionType === 'technician' ? 'See the repair' : 'See the job', onClick: () => openProblem(issue!.id) }
       : unknown && state.role === 'manager'
         ? (issue ? { label: 'See the problem', onClick: () => navigate(`issues/${issue.id}`) } : null)
       : unknown
         ? { label: 'Ask rep to visit', onClick: requestInspection }
         : issue
-          ? { label: 'See the problem', onClick: () => navigate(`issues/${issue.id}`) }
+          ? { label: 'See the problem', onClick: () => openProblem(issue.id) }
           : null;
   // The button already says it — don't repeat the same words above it.
   // Unassigned work is the desk's next step, not the manager's.
@@ -103,7 +105,7 @@ export function CoolerDrawer() {
           </div>
         </div>
       }
-      footer={<DrawerActions primary={primary} secondary={issue && !req && unknown && state.role !== 'manager' ? { label: 'See the problem', onClick: () => navigate(`issues/${issue.id}`) } : null} />}
+      footer={<DrawerActions primary={primary} secondary={issue && !req && unknown && state.role !== 'manager' ? { label: 'See the problem', onClick: () => openProblem(issue.id) } : null} />}
     >
       <section className={`dsimple dsimple--${happening.tone}`} aria-label="What is happening">
         <div className="label-sm">What is happening</div>

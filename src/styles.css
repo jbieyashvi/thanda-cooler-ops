@@ -1946,3 +1946,13 @@ h3 { font-size: 14px; }
 .complain__row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
 .check-row { display: flex; gap: 8px; align-items: center; font-size: 14px; margin: 4px 0 10px; }
 .shop-ask .form-actions { margin-top: 6px; }
+
+/* Problem drawer (service desk works a problem without leaving the list) */
+.drawer .mi-status { margin: 8px 0 4px; }
+.pd-ask { margin: 8px 0 0; font-size: 13px; color: var(--warning); font-weight: 600; }
+.quick-send { border: 1px solid var(--border); border-radius: var(--r); padding: 10px 12px; margin: 4px 0 10px; background: var(--surface-2); }
+.quick-send__title { font-weight: 600; color: var(--text); }
+.quick-send__line { font-size: 13px; color: var(--text-2); margin-top: 2px; }
+.drawer .dsimple .mi-actions { margin-top: 8px; }
+.toast__action { background: none; border: 0; color: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; padding: 0 4px; font-size: 13px; }
+tr.is-selected > td { background: var(--primary-soft); }

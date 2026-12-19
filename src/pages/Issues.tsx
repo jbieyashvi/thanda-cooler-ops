@@ -131,7 +131,7 @@ export function Issues() {
                 {pg.rows.map(({ i, cooler, req }) => {
                   const age = issueAgeHours(i);
                   return (
-                    <tr key={i.id} className="row-link" onClick={() => navigate(`issues/${i.id}`)}>
+                    <tr key={i.id} className={`row-link ${query.get('problem') === i.id ? 'is-selected' : ''}`} onClick={() => (state.role === 'desk' ? setQuery({ problem: i.id }, false) : navigate(`issues/${i.id}`))}>
                       <td>
                         <a href={`#/issues/${i.id}`} className="cell-link mono" title={i.title} onClick={(e) => e.stopPropagation()}>{i.id}</a>
                         <div className="cell-sub" title={`Reported ${fmtDateTime(i.reportedAt)}`}>{i.source}</div>

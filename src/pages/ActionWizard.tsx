@@ -45,7 +45,7 @@ const OPTIONS: Option[] = [
   { type: 'manager_review', icon: UserCheck, title: 'Manager to decide', what: 'The zonal manager decides if the cooler should move to another shop.', when: 'When sales stay low again and again.' },
 ];
 
-function recommend(issue: Issue, c: Cooler): { type: ActionType; because: string } {
+export function recommend(issue: Issue, c: Cooler): { type: ActionType; because: string } {
   if (issue.category === 'cooling_fault' && issue.confirmation === 'confirmed')
     return { type: 'technician', because: (c.type === 'Smart' && c.condition === 'too_warm' ? `Sensor shows ${c.tempC ?? '—'}°C, ${c.hoursAbove8}h above 8°C — a cooling issue is detected.` : 'A rep inspection found the cooler not cooling.') + (issue.diagnosis?.status === 'confirmed' ? ' We already know why.' : ' We don’t know why yet — the technician will find out.') };
   if (issue.category === 'power')

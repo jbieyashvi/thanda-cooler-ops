@@ -24,6 +24,7 @@ import { WalkthroughTracker } from './components/Guide';
 import { ROLE_HOME, ROLE_NAV } from './components/Role';
 import howItWorks from './assets/how-it-works.jpg';
 import { CoolerDrawer } from './components/CoolerDrawer';
+import { ProblemDrawer } from './components/ProblemDrawer';
 import { Modal, useTruncationTitles } from './components/ui';
 
 const NAV = [
@@ -191,6 +192,7 @@ function Shell() {
       </div>
 
       <CoolerDrawer />
+      <ProblemDrawer />
       <WalkthroughTracker />
       <Modal open={guideOpen} onClose={() => setGuideOpen(false)} title="How Thanda works" wide>
         <img src={howItWorks} className="how-img" alt="How Thanda works, in 8 steps: 1 Shopkeeper reports a cooler not cooling. 2 Check evidence: sensor for smart coolers, rep visit for basic ones. 3 Manager picks which cooler needs help first. 4 Service desk checks the cause. 5 Work is given to a field rep or technician. 6 Field team visits and records what they find, repairing if a fault is confirmed. 7 Shopkeeper is told the visit time. 8 Cooling is checked and the problem is closed." />
@@ -239,6 +241,7 @@ function Shell() {
           <div key={t.id} className={`toast toast--${t.tone ?? 'info'}`}>
             {t.tone === 'success' ? <CheckCircle2 size={16} aria-hidden /> : t.tone === 'warning' ? <AlertTriangle size={16} aria-hidden /> : <Info size={16} aria-hidden />}
             <span>{t.text}</span>
+            {t.action && <button className="toast__action" onClick={() => { t.action!.run(); dismissToast(t.id); }}>{t.action.label}</button>}
             <button className="icon-btn icon-btn--sm" onClick={() => dismissToast(t.id)} aria-label="Dismiss"><X size={14} /></button>
           </div>
         ))}

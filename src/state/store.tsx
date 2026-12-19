@@ -382,12 +382,12 @@ export function inspectionSummary(d: Inspection) {
 
 // ---------- Context ----------
 
-interface Toast { id: number; text: string; tone?: 'success' | 'info' | 'warning' }
+interface Toast { id: number; text: string; tone?: 'success' | 'info' | 'warning'; action?: { label: string; run: () => void } }
 
 interface Ctx {
   state: AppState;
   dispatch: (a: Action) => void;
-  toast: (text: string, tone?: Toast['tone']) => void;
+  toast: (text: string, tone?: Toast['tone'], action?: Toast['action']) => void;
   toasts: Toast[];
   dismissToast: (id: number) => void;
 }
@@ -406,10 +406,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, [state]);
 
-  const toast = useCallback((text: string, tone?: Toast['tone']) => {
+  const toast = useCallback((text: string, tone?: Toast['tone'], action?: Toast['action']) => {
     const id = ++toastId.current;
-    setToasts((t) => [...t, { id, text, tone }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4200);
+    // Only the latest action can be undone: an older Undo would also wipe out what came after it.
+    setToasts((t) => [...(action ? t.filter((x) => !x.action) : t), { id, text, tone, action }]);
+    // A toast with Undo stays a little longer so there is time to press it.
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), action ? 6500 : 4200);
   }, []);
   const dismissToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
 
