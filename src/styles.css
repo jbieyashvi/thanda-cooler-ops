@@ -2411,3 +2411,34 @@ body:has(.drawer) .toasts { top: auto; bottom: 80px; }
 .resolution.is-pending { border-color: var(--warning-line, #f0d9a8); background: var(--warning-soft, #fdf3e1); }
 .resolution.is-done { border-color: var(--success-line, #bfe3cc); }
 .resolution__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-weight: 600; }
+
+/* ---------- Problems table: same layout as Manager → Coolers (fixed columns, 12/16px rhythm, right-aligned actions) ---------- */
+.table-card .table.table--issues-v2 { table-layout: fixed; width: 100%; min-width: 980px; }
+.table-card .table.table--issues-v2.cols-6 { min-width: 1160px; }
+.table-card .table--issues-v2 th, .table-card .table--issues-v2 td { padding-left: 16px; padding-right: 16px; }
+.table-card .table--issues-v2 td { padding-top: 10px; padding-bottom: 10px; vertical-align: top; line-height: 20px; overflow: visible; text-overflow: clip; }
+.table-card .table--issues-v2 th { padding-top: 10px; padding-bottom: 10px; }
+.table-card .table--issues-v2 th:first-child, .table-card .table--issues-v2 td:first-child { padding-left: 20px; }
+.table-card .table--issues-v2 th:last-child, .table-card .table--issues-v2 td:last-child { padding-right: 20px; }
+.table-card .table--issues-v2 .col-id { width: 148px; }
+.table-card .table--issues-v2 .col-shop { width: auto; min-width: 0; }
+.table-card .table--issues-v2 .col-cond { width: 200px; }
+.table-card .table--issues-v2 .col-prio { width: 112px; }
+.table-card .table--issues-v2 .col-work { width: 200px; }
+.table-card .table--issues-v2 .col-age { width: 116px; }
+.table-card .table--issues-v2 .col-act { width: 200px; text-align: right; }
+.table--issues-v2 th.col-act .sort-th { justify-content: flex-end; }
+.table--issues-v2 .cell-sub { line-height: 18px; margin-top: 2px; }
+.table--issues-v2 .prio-badge, .table--issues-v2 .badge { white-space: nowrap; max-width: none; }
+.table-card .table--issues-v2 td.act-cell { text-align: right; white-space: nowrap; }
+.table-card .table--issues-v2 td.act-cell > .rowact { margin-top: -3px; justify-content: flex-end; }
+.table--issues-v2 .inline-act { padding: 2px 9px; }
+/* Small screens: keep the columns and scroll sideways, like Coolers */
+@media (max-width: 720px) {
+  .table-card .table.table--issues-v2 { display: table !important; }
+  .table-card .table.table--issues-v2 thead { position: static; width: auto; height: auto; overflow: visible; clip: auto; display: table-header-group; }
+  .table-card .table.table--issues-v2 tbody { display: table-row-group; width: auto; }
+  .table-card .table.table--issues-v2 tr { display: table-row !important; width: auto; padding: 0; }
+  .table-card .table.table--issues-v2 td, .table-card .table.table--issues-v2 th { display: table-cell !important; width: auto; padding: 12px 16px; border-bottom: 1px solid var(--border); border-top: 0; grid-column: auto; }
+  .table-card .table.table--issues-v2 td[data-label]::before { content: none; }
+}

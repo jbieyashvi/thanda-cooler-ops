@@ -94,10 +94,11 @@ export function SortTh({ k, sort, children, className }: { k: string; sort?: Sor
 }
 
 /** Column visibility, remembered per table in this browser. Columns in `locked` can't be hidden. */
-export function useColumns<K extends string>(storeKey: string, all: readonly K[]) {
+/** Columns the user can show or hide. `hidden` are off until the user turns them on. */
+export function useColumns<K extends string>(storeKey: string, all: readonly K[], hidden: readonly K[] = []) {
   const read = (): K[] => {
     try { const v = JSON.parse(localStorage.getItem(storeKey) ?? 'null'); if (Array.isArray(v)) return all.filter((k) => !v.includes(k)); } catch { /* ignore */ }
-    return [...all];
+    return all.filter((k) => !hidden.includes(k));
   };
   const [shown, setShown] = useState<K[]>(read);
   const toggle = (k: K) => setShown((s) => {
@@ -105,7 +106,7 @@ export function useColumns<K extends string>(storeKey: string, all: readonly K[]
     try { localStorage.setItem(storeKey, JSON.stringify(all.filter((x) => !next.includes(x)))); } catch { /* ignore */ }
     return next;
   });
-  const reset = () => { try { localStorage.removeItem(storeKey); } catch { /* ignore */ } setShown([...all]); };
+  const reset = () => { try { localStorage.removeItem(storeKey); } catch { /* ignore */ } setShown(all.filter((k) => !hidden.includes(k))); };
   return { shown, has: (k: K) => shown.includes(k), toggle, reset };
 }
 

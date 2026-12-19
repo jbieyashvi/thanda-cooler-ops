@@ -146,7 +146,8 @@ export function Issues() {
   const filtersOn = chips.length > 0;
 
   const pg = usePaged(rows, query);
-  const cols = useColumns<Col>('thanda.problems.hiddenCols', COLS);
+  // Owner / Status is off by default (the drawer has both); Columns can turn it back on.
+  const cols = useColumns<Col>('thanda.problems.hiddenCols.v2', COLS, ['work']);
 
   // Desk summary line: the open count and the three things the desk chases. Each count is a filter.
   const today = useMemo(() => {
@@ -270,6 +271,7 @@ export function Issues() {
                         <td data-label="Condition">
                           <div className={`cond-text cond-text--${cond.tone}`}>{cond.text}</div>
                           <div className="cell-sub">{cond.sub}</div>
+                          {!cols.has('work') && i.status !== 'closed' && <EscalationTag req={req} />}
                         </td>
                       )}
                       {cols.has('prio') && (
