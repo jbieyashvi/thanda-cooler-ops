@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, ChevronDown } from 'lucide-react';
 import { useStore, actorFor } from '../state/store';
 import { navigate } from '../state/router';
-import { activeRequestsFor, openIssueFor, issueAgeHours, canReplace, lastAsk, viewCooler, urgencyOf } from '../data/derive';
+import { activeRequestsFor, activeRequestForCooler, openIssueFor, issueAgeHours, canReplace, lastAsk, viewCooler, urgencyOf } from '../data/derive';
 import { fmtDuration, fmtDate, fmtDateTime, fmtAgo, todayIso, nowIso, isoDateOnly, addHours, daysSince } from '../data/time';
 import { TECH_PARTNER } from '../data/seed';
 import { workOf, stepFor, type Work, type Step, type ActKey } from '../data/workflow';
@@ -13,7 +13,30 @@ import { ConfirmDialog, type ConfirmSpec } from './ConfirmDialog';
 import { routeFor } from '../pages/ActionWizard';
 import type { ActionType, Cooler, Issue, IssueCategory, IssueSource, ServiceRequest } from '../data/types';
 
-export interface FootAction { label: string; onClick: () => void; tone?: 'primary' | 'danger' }
+export interface FootAction { label: string; onClick: () => void; tone?: 'primary' | 'danger'; tag?: string }
+
+/** The desk's send actions, named the same everywhere. */
+const SEND_LABEL: Record<ActionType, string> = { technician: 'Assign technician', inspection: 'Request inspection', conversation: 'Contact shopkeeper', manager_review: 'Send to manager' };
+const SEND_WHY: Record<ActionType, string> = {
+  technician: 'Desk chose a technician visit to repair the cooler.',
+  inspection: 'Desk asked the rep to check the cooler on site first.',
+  conversation: 'Desk asked the rep to talk to the shopkeeper on the next visit.',
+  manager_review: 'Desk asked the zonal manager to decide on this cooler.',
+};
+/** Stages where the desk still has to send someone, and the work the workflow recommends for each. */
+const REC_BY_STAGE: Partial<Record<Work['stage'], ActionType>> = { inspect: 'inspection', diagnose: 'inspection', assign_tech: 'technician', shopkeeper: 'conversation', misuse: 'conversation' };
+/**
+ * Only the work that fits the problem. No power is never treated as misuse,
+ * so it never offers a shopkeeper conversation; sales problems never get a technician.
+ */
+function sendOptions(category: IssueCategory, stage: Work['stage']): ActionType[] {
+  if (stage === 'misuse') return ['conversation', 'inspection'];
+  switch (category) {
+    case 'stocking': return ['conversation', 'inspection', 'manager_review'];
+    case 'low_sales': return ['manager_review', 'conversation'];
+    default: return ['inspection', 'technician']; // cooling_fault, power, no_signal, condition_unknown
+  }
+}
 
 const SLOT = '10:00–13:00';
 
@@ -209,7 +232,7 @@ export function useWorkActions(coolerId: string | undefined, issueId?: string) {
   // ---- The one primary action, by workflow step ----
   const DIAG = 'Sensor says warm. A rep checks why before any repair is booked.';
   const run: Record<ActKey, (() => void) | undefined> = {
-    inspect: () => send('inspection', 'Request inspection', w.why),
+    inspect: () => send('inspection', 'Assign inspection', w.why),
     diagnose: () => send('inspection', 'Request diagnosis', DIAG),
     assign_tech: () => send('technician', 'Assign technician', w.why),
     review_misuse: reviewMisuse,
@@ -233,11 +256,23 @@ export function useWorkActions(coolerId: string | undefined, issueId?: string) {
   // ---- Everything else this role may do, in the menu ----
   const more: (FootAction | null)[] = [];
   const reassign: FootAction = { label: 'Reassign job…', onClick: () => setDialog('reassign') };
-  const wizard: FootAction | null = issue ? { label: 'Choose a different action…', onClick: () => navigate(`issues/${issue.id}/act`) } : null;
+  // Each send action opens "Who and when" for that work directly; "Check and send" still confirms.
+  const openWhoWhen = (type: ActionType, recommended: boolean) => {
+    const n = noIssueCase();
+    const iid = issue?.id ?? openIssue(n.category, n.title, n.detail, cooler.type === 'Basic' ? 'Visit gap' : 'Sensor alert');
+    const r = routeFor(type, cooler);
+    const reason = recommended ? (w.why.length >= 10 ? w.why : SEND_WHY[type]) : SEND_WHY[type];
+    dispatch({ type: 'SAVE_DRAFT', issueId: iid, draft: { actionType: type, team: r.team, assignee: r.assignee, reason, requestKey: undefined } });
+    navigate(`issues/${iid}/act?step=assign&direct=1&back=${encodeURIComponent(window.location.hash.replace(/^#\/?/, ''))}`);
+  };
   if (desk) {
-    if (['inspect', 'diagnose', 'assign_tech', 'shopkeeper'].includes(w.stage) && wizard) more.push(wizard);
-    if (w.stage === 'misuse') more.push({ label: 'Request inspection instead', onClick: () => send('inspection', 'Request inspection', 'Misuse is only suspected. A rep checks on site first.') });
-    if (w.stage === 'diagnose' && issue) more.push({ label: 'Assign technician now', onClick: () => send('technician', 'Assign technician', 'Desk decided to send a technician without a rep check.') });
+    const rec = REC_BY_STAGE[w.stage];
+    if (rec && !req) {
+      const opts = sendOptions(issue?.category ?? noIssueCase().category, w.stage);
+      [rec, ...opts.filter((t) => t !== rec)]
+        .filter((t) => !activeRequestForCooler(cooler.id, state.requests, t))
+        .forEach((t) => more.push({ label: SEND_LABEL[t], onClick: () => openWhoWhen(t, t === rec), tag: t === rec ? 'Recommended' : undefined }));
+    }
     if (req && ['schedule', 'overdue', 'in_field'].includes(w.stage)) {
       // Late, but the job still moves: its own next step sits in the menu under the follow-up.
       if (w.stage === 'overdue') more.push(!req.scheduleConfirmed ? { label: 'Confirm visit time', onClick: confirmTime } : req.actionType === 'technician' ? { label: 'Update repair status', onClick: () => setDialog('status') } : null);
@@ -284,7 +319,7 @@ export function MoreMenu({ items }: { items: FootAction[] }) {
         <ul className="more-menu__list" role="menu">
           {items.map((a) => (
             <li key={a.label} role="none">
-              <button role="menuitem" className={a.tone === 'danger' ? 'text-critical' : ''} onClick={() => { setOpen(false); a.onClick(); }}>{a.label}</button>
+              <button role="menuitem" className={a.tone === 'danger' ? 'text-critical' : ''} onClick={() => { setOpen(false); a.onClick(); }}>{a.label}{a.tag && <span className="more-menu__tag">{a.tag}</span>}</button>
             </li>
           ))}
         </ul>

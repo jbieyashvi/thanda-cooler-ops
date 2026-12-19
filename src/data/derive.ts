@@ -351,6 +351,40 @@ export function coolerNow(c: Cooler): { tone: 'critical' | 'warning' | 'success'
   return { tone: 'success', text: `Cooling fine. ${c.tempC}°C now.`, sub: 'Cold enough (below 8°C).' };
 }
 
+/** "Smart cooler" / "Basic cooler": the subtle type line under a cooler ID, everywhere. */
+export const typeLabel = (c: Cooler) => (c.type === 'Smart' ? 'Smart cooler' : 'Basic cooler');
+
+/**
+ * Current condition, for drawers. Old or missing evidence says "Current condition unknown":
+ * it never shows a stale reading as if it were now.
+ */
+export function conditionOf(c: Cooler): { tone: 'critical' | 'warning' | 'success' | 'neutral'; text: string; sub?: string; unknown: boolean } {
+  if (c.type !== 'Smart') {
+    if (basicCheckDue(c)) return { tone: 'warning', text: 'Current condition unknown', sub: 'No sensor, and the last inspection is too old to rely on.', unknown: true };
+    const insp = c.lastInspection;
+    const bad = insp && (insp.cooling === 'not_cold' || insp.cooling === 'not_running');
+    return { tone: bad ? 'critical' : 'neutral', text: bad ? 'Not cold at the last inspection' : 'Cold at the last inspection', sub: 'No sensor: nothing live since then.', unknown: false };
+  }
+  if (c.condition === 'no_signal') return { tone: 'warning', text: 'Current condition unknown', sub: 'The sensor stopped sending.', unknown: true };
+  if (c.condition === 'switched_off') return { tone: 'warning', text: `No power for ${c.hoursNoPower} hours`, sub: 'Power cut or switched off at the shop. Cause not known yet.', unknown: false };
+  if (c.condition === 'too_warm') return { tone: 'critical', text: `Not cooling · ${c.tempC}°C`, sub: `Above 8°C for ${c.hoursAbove8} hours.`, unknown: false };
+  return { tone: 'success', text: `Cooling fine · ${c.tempC}°C`, sub: 'Below 8°C.', unknown: false };
+}
+
+/** Where the condition comes from, with a clear label. Smart: sensor reading and time. Basic: last inspection date and rep. */
+export function evidenceOf(c: Cooler): { label: string; value: string; stale: boolean } {
+  if (c.type !== 'Smart') {
+    const at = lastVerified(c);
+    const insp = c.lastInspection;
+    const by = insp && (insp.syncedAt ?? insp.at) === at ? insp.by : c.rep;
+    return { label: 'Last inspection', value: `${fmtDate(at)} (${fmtDaysAgo(at)}) · Rep ${by}`, stale: basicCheckDue(c) };
+  }
+  const when = c.lastSignal ? fmtAgo(c.lastSignal) : 'never';
+  if (c.condition === 'no_signal') return { label: 'Last sensor reading', value: `${when} · nothing since`, stale: true };
+  if (c.condition === 'switched_off') return { label: 'Last sensor update', value: `${when} · power lost`, stale: false };
+  return { label: 'Sensor reading', value: `${c.tempC}°C · updated ${when}`, stale: false };
+}
+
 /** When the next news on a problem is due, in plain words. Same on every page and role. */
 export function nextUpdate(r: ServiceRequest | undefined): string {
   if (!r) return 'When the service desk gives it to someone';

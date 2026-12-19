@@ -203,7 +203,7 @@ export function Overview() {
           <ul className="partner-list">
             {partners.map((p) => (
               <li key={p.name}>
-                <button className="partner-row" onClick={() => navigate('coolers?attention=confirmed')}>
+                <button className="partner-row" onClick={() => navigate('coolers?cond=warm')}>
                   <Wrench size={16} aria-hidden className="muted" />
                   <b>{p.name}</b>
                   <span>{p.open} open</span>
@@ -219,7 +219,7 @@ export function Overview() {
 
       <p className="see-line">
         <Eye size={14} aria-hidden /> We see {netSmartPct}% of your {nf.format(network.total)} coolers live (they have a sensor). The rest we only know when a rep visits.{' '}
-        <button className="link-btn" onClick={() => navigate('coolers?attention=unknown')}>See the ones we can't see</button>
+        <button className="link-btn" onClick={() => navigate('coolers?cond=unknown')}>See the ones we can't see</button>
       </p>
     </div>
   );

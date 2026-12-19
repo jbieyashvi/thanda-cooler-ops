@@ -65,14 +65,24 @@ export function recommend(issue: Issue, c: Cooler): { type: ActionType; because:
 /** Where the desk goes when it leaves the wizard: back to the list, with this problem open beside it. */
 export const backToList = (issueId: string) => navigate(`issues?problem=${issueId}`);
 
+/** Opened straight from a drawer action: skip "What to do" and return to that drawer when done. */
+function useLeave(issueId: string) {
+  const { query } = useRoute();
+  const back = query.get('back');
+  return { direct: query.get('direct') === '1', leave: () => (back ? navigate(back) : backToList(issueId)) };
+}
+
 export function ActionWizard({ issueId }: { issueId: string }) {
   const { state } = useStore();
   const { query } = useRoute();
   const step = (query.get('step') ?? 'select') as (typeof STEPS)[number]['key'];
+  const { direct, leave } = useLeave(issueId);
+  const shown = direct ? STEPS.filter((s) => s.key !== 'select') : STEPS;
   const issue = state.issues.find((i) => i.id === issueId);
   if (!issue) return <div className="page"><EmptyState title="Problem not found" body={`${issueId} is not in this demo.`} action={<a className="btn" href="#/issues">Back to issues</a>} /></div>;
   const cooler = state.coolers.find((c) => c.id === issue.coolerId)!;
-  const idx = STEPS.findIndex((s) => s.key === step);
+  const idx = shown.findIndex((s) => s.key === step);
+  const atStart = idx <= 0;
   if (state.role === 'manager')
     return (
       <div className="page page--narrow">
@@ -83,8 +93,8 @@ export function ActionWizard({ issueId }: { issueId: string }) {
 
   return (
     <div className="page page--narrow">
-      <button className="back-link" onClick={() => (step === 'select' ? (query.get('from') === 'cooler' ? navigate(`coolers?cooler=${cooler.id}`) : backToList(issue.id)) : setQuery({ step: STEPS[idx - 1].key }, false))}>
-        <ArrowLeft size={14} aria-hidden /> {step === 'select' ? 'Back to problems' : 'Back'}
+      <button className="back-link" onClick={() => (atStart ? (query.get('from') === 'cooler' ? navigate(`coolers?cooler=${cooler.id}`) : leave()) : setQuery({ step: shown[idx - 1].key }, false))}>
+        <ArrowLeft size={14} aria-hidden /> {atStart ? (direct ? 'Back' : 'Back to problems') : 'Back'}
       </button>
       <div className="page-head">
         <div>
@@ -93,7 +103,7 @@ export function ActionWizard({ issueId }: { issueId: string }) {
         </div>
       </div>
       <ol className="wizard-steps" aria-label="Progress">
-        {STEPS.map((s, i) => (
+        {shown.map((s, i) => (
           <li key={s.key} className={i < idx ? 'is-done' : i === idx ? 'is-current' : ''} aria-current={i === idx ? 'step' : undefined}>
             <span className="wizard-steps__n">{i + 1}</span> {s.label}
           </li>
@@ -214,6 +224,7 @@ function AssignStep({ issue, cooler }: { issue: Issue; cooler: Cooler }) {
   const { state, dispatch } = useStore();
   const draft = state.drafts[issue.id] ?? {};
   const rec = recommend(issue, cooler);
+  const { direct, leave } = useLeave(issue.id);
   const actionType = draft.actionType ?? rec.type;
   const route = routeFor(actionType, cooler);
   const today = todayIso();
@@ -286,6 +297,11 @@ function AssignStep({ issue, cooler }: { issue: Issue; cooler: Cooler }) {
           <strong>Fix {errList.length} {errList.length === 1 ? 'field' : 'fields'} to continue</strong>
           <ul>{errList.map(([k, v]) => <li key={k}><a href={`#f-${k}`} onClick={(ev) => { ev.preventDefault(); document.getElementById(`f-${k}`)?.focus(); }}>{v}</a></li>)}</ul>
         </div>
+      )}
+      {issue.category === 'power' && (
+        <Callout tone="warning" icon={<AlertTriangle size={16} />} title="No power is not misuse">
+          Power can fail for many reasons, including area power cuts. Misuse is only recorded once a rep has verified it on site.
+        </Callout>
       )}
       <Card title="Job details">
         <div className="form-grid">
@@ -380,7 +396,7 @@ function AssignStep({ issue, cooler }: { issue: Issue; cooler: Cooler }) {
       </Card>
 
       <div className="form-actions">
-        <button type="button" className="btn" onClick={() => setQuery({ step: 'select' }, false)}><ArrowLeft size={16} aria-hidden /> Back</button>
+        <button type="button" className="btn" onClick={() => (direct ? leave() : setQuery({ step: 'select' }, false))}><ArrowLeft size={16} aria-hidden /> {direct ? 'Cancel' : 'Back'}</button>
         <button type="submit" className="btn btn--primary">Review <ArrowRight size={16} aria-hidden /></button>
       </div>
     </form>
@@ -394,6 +410,7 @@ function ReviewStep({ issue, cooler }: { issue: Issue; cooler: Cooler }) {
   const [status, setStatus] = useState<'idle' | 'sending' | 'failed'>('idle');
   const [attempts, setAttempts] = useState(0);
   const [simulateFail, setSimulateFail] = useState(true);
+  const { leave } = useLeave(issue.id);
 
   // Generate the idempotency key once, when the review is first shown, and keep it in the draft.
   useEffect(() => {
@@ -421,7 +438,7 @@ function ReviewStep({ issue, cooler }: { issue: Issue; cooler: Cooler }) {
   const submit = () => {
     if (!key || status === 'sending') return;
     if (existing) {
-      backToList(issue.id);
+      leave();
       return;
     }
     setStatus('sending');
@@ -455,7 +472,7 @@ function ReviewStep({ issue, cooler }: { issue: Issue; cooler: Cooler }) {
       dispatch({ type: 'CREATE_REQUEST', request: req });
       dispatch({ type: 'CLEAR_DRAFT', issueId: issue.id });
       toast(`Sent to ${r.assignee}`, 'success');
-      backToList(issue.id);
+      leave();
     }, 1100);
   };
 

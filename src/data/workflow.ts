@@ -67,7 +67,7 @@ export function workOf(c: Cooler, issue: Issue | undefined, requests: ServiceReq
 
   if (!issue) {
     if (c.condition === 'too_warm') return desk('diagnose', 'Request diagnosis', 'Sensor says warm. The cause is not known.');
-    if (needsLook(c)) return desk('inspect', 'Request inspection', c.condition === 'no_signal' ? 'Sensor is not sending.' : c.condition === 'switched_off' ? 'No power. Cause not known.' : `No sensor. Last checked ${daysSince(lastVerified(c))} days ago.`);
+    if (needsLook(c)) return desk('inspect', 'Assign inspection', c.condition === 'no_signal' ? 'Sensor is not sending.' : c.condition === 'switched_off' ? 'No power. Cause not known.' : `No sensor. Last checked ${daysSince(lastVerified(c))} days ago.`);
     return { stage: 'healthy', owner: null, ownerName: '', action: 'No action', why: c.type === 'Smart' ? 'Sensor says it is cold.' : 'Checked recently.', proof: null };
   }
   if (issue.status === 'closed') return { stage: 'closed', owner: null, ownerName: '', action: 'No action', why: 'Fixed, verified and closed.', proof: null };
@@ -105,7 +105,7 @@ export function workOf(c: Cooler, issue: Issue | undefined, requests: ServiceReq
     if (faultConfirmed(issue)) return desk('assign_tech', 'Assign technician', 'Fault seen on site or diagnosed. A technician repairs it.', { pending });
     if (c.type === 'Smart' && c.condition === 'too_warm') return desk('diagnose', 'Request diagnosis', 'Sensor says warm. The cause is not known yet.', { pending });
   }
-  return desk('inspect', 'Request inspection', issue.category === 'power' ? 'No power. Could be a power cut or switched off.' : c.type === 'Basic' ? 'No sensor. Someone must check on site.' : 'No live data. Someone must check on site.', { pending });
+  return desk('inspect', 'Assign inspection', issue.category === 'power' ? 'No power. Could be a power cut or switched off.' : c.type === 'Basic' ? 'No sensor. Someone must check on site.' : 'No live data. Someone must check on site.', { pending });
 }
 
 /** Has the manager been waiting on the desk long enough to ask for a follow-up? */

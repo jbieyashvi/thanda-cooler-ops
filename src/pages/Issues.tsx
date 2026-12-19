@@ -1,9 +1,12 @@
 import { useMemo, useState, useEffect } from 'react';
 import { Inbox } from 'lucide-react';
-import { Search, X, Stethoscope } from 'lucide-react';
+import { Search, Stethoscope } from 'lucide-react';
+import { Select, FiltersButton, FilterChips, SortTh, useSort, type Chip } from '../components/TableFilters';
+import { AGE_FILTER, ageMatches, WORK_FILTER, WORK_RANK, workKey, PRIORITY_FILTER, priorityMatches, sortBy } from '../data/filters';
+import { workOf } from '../data/workflow';
 import { useStore } from '../state/store';
 import { useRoute, setQuery, navigate } from '../state/router';
-import { activeRequestsFor, lastAsk, needsDecision, issueAgeHours, isRepairOverdue, issueTargetState, symptomState, CATEGORY_LABEL, diagnosisOf, DIAGNOSIS_LABEL, viewCooler, PRIORITY_RANK } from '../data/derive';
+import { activeRequestsFor, lastAsk, needsDecision, issueAgeHours, isRepairOverdue, issueTargetState, symptomState, CATEGORY_LABEL, diagnosisOf, DIAGNOSIS_LABEL, viewCooler, typeLabel, PRIORITY_RANK } from '../data/derive';
 import { fmtDateTime, fmtDuration } from '../data/time';
 import { NextChip, nextStep } from '../components/NextChip';
 import { Badge, EmptyState, Pagination, usePaged, PriorityBadge } from '../components/ui';
@@ -19,26 +22,40 @@ const CARD_TABS = ['overdue', 'unassigned', 'notime', 'verify'];
 const CARD_LABEL: Record<string, string> = { overdue: 'Repairs late', unassigned: 'Not given to anyone', notime: 'No visit time yet', verify: 'Fixed? Check them' };
 
 const doerOf = (r: ServiceRequest) => (r.actionType === 'technician' ? r.team.replace(/\s*\(.*\)$/, '') : r.assignee);
+const NOBODY = '_nobody', MANAGER = '_manager';
+/** Every filter this table reads from the URL. Clear all removes exactly these (the tab stays). */
+const FILTER_KEYS = ['q', 'priority', 'type', 'cat', 'work', 'who', 'age', 'area'] as const;
+const ADVANCED = ['cat', 'work', 'who', 'age', 'area'] as const;
+const SORT_FIRST = { id: 'asc', priority: 'asc', shop: 'asc', cat: 'asc', age: 'desc', who: 'asc' } as const;
+const opts = (r: Record<string, string>, any = 'Any'): [string, string][] => [['', any], ...Object.entries(r)];
 
 export function Issues() {
   const { state } = useStore();
   const { query } = useRoute();
-  const q = query.get('q') ?? '';
+  const f = Object.fromEntries(FILTER_KEYS.map((k) => [k, query.get(k) ?? ''])) as Record<(typeof FILTER_KEYS)[number], string>;
+  const q = f.q;
   const [search, setSearch] = useState(q);
   useEffect(() => setSearch(q), [q]);
   const tab = query.get('tab') ?? 'open';
+  const sort = useSort('priority', SORT_FIRST);
+  // Any filter change goes back to page 1; the drawer only touches ?problem, so filters stay put.
+  const set = (k: string, v: string) => setQuery({ [k]: v || null, page: null });
 
-  const rows = useMemo(() => {
+  // Every problem in the zone and tab, with the facts the filters and sorts read.
+  const base = useMemo(() => {
     return state.issues
       .map((i) => {
         const cooler = state.coolers.find((c) => c.id === i.coolerId)!;
         const req = activeRequestsFor(i.id, state.requests)[0];
         // Same priority the cooler has everywhere else (shared rules in derive.ts).
         const prio = i.status === 'closed' ? null : viewCooler(cooler, state.issues, state.requests).priority;
-        return { i, cooler, req, prio };
+        const work = workKey(workOf(cooler, i.status === 'closed' ? undefined : i, state.requests), i, req);
+        const who = req ? doerOf(req) : i.status === 'closed' ? '' : needsDecision(i, state.requests) ? MANAGER : NOBODY;
+        const age = issueAgeHours(i);
+        const late = i.status !== 'closed' && issueTargetState(i, state.requests).tone !== 'neutral';
+        return { i, cooler, req, prio, work, who, age, late };
       })
       .filter((r) => state.zone === 'All' || r.cooler.zone === state.zone)
-      .filter(({ i, cooler, req }) => !q.trim() || `${i.id} ${cooler.id} ${cooler.shop} ${cooler.area} ${req?.id ?? ''} ${req?.assignee ?? ''}`.toLowerCase().includes(q.trim().toLowerCase()))
       .filter(({ i, req }) => {
         const open = i.status !== 'closed';
         if (tab === 'open') return open;
@@ -49,8 +66,24 @@ export function Issues() {
         if (tab === 'reps') return open && !!req && (req.actionType === 'inspection' || req.actionType === 'conversation');
         if (tab === 'closed') return !open;
         return true;
-      })
-      .sort((a, b) => {
+      });
+  }, [state, tab]);
+
+  const rows = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    const list = base.filter(({ i, cooler, req, prio, work, who, age, late }) => {
+      if (s && !`${i.id} ${cooler.id} ${cooler.shop} ${cooler.area} ${req?.id ?? ''} ${req?.assignee ?? ''} ${req?.team ?? ''}`.toLowerCase().includes(s)) return false;
+      if (f.priority && !(prio && priorityMatches(prio.level, f.priority))) return false;
+      if (f.type && cooler.type !== f.type) return false;
+      if (f.cat && i.category !== f.cat) return false;
+      if (f.work && work !== f.work) return false;
+      if (f.who && who !== f.who) return false;
+      if (f.age && !ageMatches(age, late, f.age)) return false;
+      if (f.area && cooler.area !== f.area) return false;
+      return true;
+    });
+    type R = (typeof list)[number];
+    const byDefault = (a: R, b: R) => {
         const oa = a.req && isRepairOverdue(a.req, a.i) ? 1 : 0;
         const ob = b.req && isRepairOverdue(b.req, b.i) ? 1 : 0;
         const ma = a.i.status !== 'closed' && lastAsk(a.i) ? 1 : 0;
@@ -58,8 +91,40 @@ export function Issues() {
         const pa = a.prio?.level ? PRIORITY_RANK[a.prio.level] : 9;
         const pb = b.prio?.level ? PRIORITY_RANK[b.prio.level] : 9;
         return mb - ma || pa - pb || ob - oa || (a.i.confirmation === 'confirmed' ? -1 : 0) - (b.i.confirmation === 'confirmed' ? -1 : 0) || issueAgeHours(b.i) - issueAgeHours(a.i);
-      });
-  }, [state, tab, q]);
+    };
+    if (sort.key === 'priority') return sort.dir === 'asc' ? [...list].sort(byDefault) : [...list].sort((a, b) => byDefault(b, a));
+    const get: Record<string, (r: R) => string | number> = {
+      id: (r) => r.i.id,
+      shop: (r) => r.cooler.shop,
+      cat: (r) => CATEGORY_LABEL[r.i.category],
+      age: (r) => r.age,
+      who: (r) => (r.who === NOBODY ? ' ' : r.who === MANAGER ? '~' : r.who || '~~') ,
+      work: (r) => WORK_RANK[r.work],
+    };
+    return sortBy(list, get[sort.key] ?? get.age, sort.dir, byDefault);
+  }, [base, q, f.priority, f.type, f.cat, f.work, f.who, f.age, f.area, sort.key, sort.dir]);
+
+  const whoOptions = useMemo(() => {
+    const names = [...new Set(base.map((r) => r.who).filter((w) => w && w !== NOBODY && w !== MANAGER))].sort();
+    return [['', 'Anyone'], [NOBODY, 'Nobody yet'], [MANAGER, 'Waiting for manager'], ...names.map((n) => [n, n])] as [string, string][];
+  }, [base]);
+  const areaOptions = useMemo(() => [['', 'All areas'], ...[...new Set(base.map((r) => r.cooler.area))].sort().map((a) => [a, a])] as [string, string][], [base]);
+  const whoLabel = (w: string) => (w === NOBODY ? 'Nobody yet' : w === MANAGER ? 'Waiting for manager' : w);
+
+  const chips: Chip[] = [];
+  if (CARD_TABS.includes(tab)) chips.push({ key: 'tab', label: `Showing: ${CARD_LABEL[tab]}`, clear: { tab: null } });
+  if (q) chips.push({ key: 'q', label: `Search: “${q}”`, clear: { q: null } });
+  if (f.priority) chips.push({ key: 'priority', label: `Priority: ${PRIORITY_FILTER[f.priority]}`, clear: { priority: null } });
+  if (f.type) chips.push({ key: 'type', label: `${f.type} coolers`, clear: { type: null } });
+  if (f.cat) chips.push({ key: 'cat', label: `Problem: ${CATEGORY_LABEL[f.cat as Issue['category']]}`, clear: { cat: null } });
+  if (f.work) chips.push({ key: 'work', label: `Status: ${WORK_FILTER[f.work]}`, clear: { work: null } });
+  if (f.who) chips.push({ key: 'who', label: `Assigned to: ${whoLabel(f.who)}`, clear: { who: null } });
+  if (f.age) chips.push({ key: 'age', label: `Age: ${AGE_FILTER[f.age]}`, clear: { age: null } });
+  if (f.area) chips.push({ key: 'area', label: `Area: ${f.area}`, clear: { area: null } });
+  const clearAll = () => { setSearch(''); setQuery({ ...Object.fromEntries(FILTER_KEYS.map((k) => [k, null])), tab: CARD_TABS.includes(tab) ? null : (query.get('tab')), page: null }, false); };
+  const removeChip = (c: Chip) => { if (c.key === 'q') setSearch(''); setQuery({ ...c.clear, page: null }); };
+  const advancedCount = ADVANCED.filter((k) => f[k]).length;
+  const filtersOn = chips.length > 0;
 
   const pg = usePaged(rows, query);
 
@@ -111,28 +176,36 @@ export function Issues() {
         <label className="search">
           <Search size={16} aria-hidden />
           <span className="sr-only">Search problems</span>
-          <input type="search" placeholder="Search problem, cooler or shop" value={search} onChange={(e) => { setSearch(e.target.value); setQuery({ q: e.target.value || null, page: null }); }} />
+          <input type="search" placeholder="Search problem, cooler or shop" value={search} onChange={(e) => { setSearch(e.target.value); set('q', e.target.value); }} />
         </label>
+        <Select label="Priority" visibleLabel value={f.priority} onChange={(v) => set('priority', v)} options={Object.entries(PRIORITY_FILTER).filter(([k]) => k !== 'none')} />
+        <Select label="Cooler type" visibleLabel value={f.type} onChange={(v) => set('type', v)} options={[['', 'Any'], ['Smart', 'Smart'], ['Basic', 'Basic']]} />
+        <FiltersButton count={advancedCount} onReset={() => setQuery({ ...Object.fromEntries(ADVANCED.map((k) => [k, null])), page: null })}>
+          <Select label="Problem type" visibleLabel value={f.cat} onChange={(v) => set('cat', v)} options={opts(CATEGORY_LABEL)} />
+          <Select label="Workflow status" visibleLabel value={f.work} onChange={(v) => set('work', v)} options={opts(Object.fromEntries(Object.entries(WORK_FILTER).filter(([k]) => k !== 'none')))} />
+          <Select label="Assigned to" visibleLabel value={f.who} onChange={(v) => set('who', v)} options={whoOptions} />
+          <Select label="Age / overdue" visibleLabel value={f.age} onChange={(v) => set('age', v)} options={opts(AGE_FILTER)} />
+          <Select label="Area" visibleLabel value={f.area} onChange={(v) => set('area', v)} options={areaOptions} />
+        </FiltersButton>
       </div>
       <div className="table-card">
         <div className="table-toolbar">
-          <span className="table-toolbar__count" aria-live="polite"><strong>{rows.length}</strong> {rows.length === 1 ? 'problem' : 'problems'}<span className="muted"> · {state.zone === 'All' ? 'all zones' : `${state.zone} zone`}</span></span>
-          {CARD_TABS.includes(tab) && <div className="chips"><span className="chip">Showing: {CARD_LABEL[tab]}<button onClick={() => setQuery({ tab: null, page: null })} aria-label={`Show all open problems`}><X size={12} /></button></span></div>}
-          {q && <div className="chips"><span className="chip">Search: “{q}”<button onClick={() => { setSearch(''); setQuery({ q: null, page: null }); }} aria-label={`Remove search ${q}`}><X size={12} /></button></span></div>}
+          <span className="table-toolbar__count" aria-live="polite"><strong>{rows.length}</strong>{rows.length !== base.length && <span className="muted"> of {base.length}</span>} {base.length === 1 ? 'problem' : 'problems'}<span className="muted"> · {state.zone === 'All' ? 'all zones' : `${state.zone} zone`}</span></span>
+          <FilterChips chips={chips} onRemove={removeChip} onClearAll={clearAll} />
         </div>
         {rows.length === 0 ? (
-          <EmptyState icon={<Inbox size={20} />} title={q ? `No problems match “${q}”` : 'Nothing here'} body={q ? 'Try a cooler ID, shop name or area, or clear the search.' : 'Nothing matches this view in the selected zone.'} action={q ? <button className="btn" onClick={() => { setSearch(''); setQuery({ q: null, page: null }); }}>Clear search</button> : undefined} />
+          <EmptyState icon={<Inbox size={20} />} title={filtersOn ? 'No problems match these filters' : 'Nothing here'} body={filtersOn ? 'Try removing a filter, or search by cooler ID, shop or area.' : 'Nothing matches this view in the selected zone.'} action={filtersOn ? <button className="btn" onClick={clearAll}>Clear all</button> : undefined} />
         ) : (
           <div className="table-wrap">
             <table className="table table--clean table--issues">
               <thead>
                 <tr>
-                  <th scope="col" className="col-id">Problem</th>
-                  <th scope="col" className="col-prio">Priority</th>
-                  <th scope="col" className="col-shop">Cooler &amp; shop</th>
-                  <th scope="col" className="col-sym">What is wrong</th>
-                  <th scope="col" className="col-age">Age</th>
-                  <th scope="col" className="col-work">Who is on it</th>
+                  <SortTh k="id" sort={sort} className="col-id">Problem</SortTh>
+                  <SortTh k="priority" sort={sort} className="col-prio">Priority</SortTh>
+                  <SortTh k="shop" sort={sort} className="col-shop">Cooler &amp; shop</SortTh>
+                  <SortTh k="cat" sort={sort} className="col-sym">What is wrong</SortTh>
+                  <SortTh k="age" sort={sort} className="col-age">Age</SortTh>
+                  <SortTh k="who" sort={sort} className="col-work">Who is on it</SortTh>
                 </tr>
               </thead>
               <tbody>
@@ -149,7 +222,8 @@ export function Issues() {
                       </td>
                       <td>
                         <div className="cell-strong">{cooler.shop}</div>
-                        <div className="cell-sub">{cooler.area}</div>
+                        <div className="cell-sub">{cooler.area} · <span className="mono">{cooler.id}</span></div>
+                        <div className="cooler-type">{typeLabel(cooler)}</div>
                         {(() => { const a = lastAsk(i); return a && i.status !== 'closed' ? <div className="ask-chip">Manager: {a.kind === 'remind' ? 'hurry' : a.kind === 'replace' ? 'new cooler' : a.kind === 'move' ? 'move cooler' : 'keep cooler'}</div> : null; })()}
                       </td>
                       <td data-label="What is wrong">

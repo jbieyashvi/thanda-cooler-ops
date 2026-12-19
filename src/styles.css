@@ -2081,3 +2081,63 @@ tr.is-selected > td { background: var(--primary-soft); }
 .pv-pending { color: var(--text-warning, #a15c07); }
 .status-pick { border: 0; padding: 0; margin: 12px 0; display: grid; gap: 6px; }
 @media (max-width: 720px) { .more-menu { flex: 1; } .more-menu > .btn { width: 100%; } }
+
+/* Cooler type: subtle grey line under a cooler ID, in tables and drawer headers. */
+.cooler-type { font-size: 12px; color: var(--text-3); margin-top: 2px; line-height: 1.3; }
+.drawer__ident { align-items: flex-start; }
+
+/* Drawer sections, in one order everywhere: priority, condition, owner/status/visit, next action, activity. */
+.psec { padding: 16px 0; border-bottom: 1px solid var(--border); }
+.psec:first-child { padding-top: 4px; }
+.psec--last { border-bottom: 0; }
+.psec > .label-sm { margin-bottom: 6px; }
+.psec p { margin: 4px 0 0; }
+.psec__prio { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; color: var(--text); }
+.psec__main { font-size: 17px; font-weight: 600; color: var(--text); }
+.psec--critical .psec__main { color: var(--critical); }
+.psec--warning .psec__main { color: var(--warning); }
+.psec--success .psec__main { color: var(--success); }
+.psec__sub { font-size: 13.5px; color: var(--text-2); }
+.psec__line { font-size: 15px; font-weight: 500; color: var(--text); }
+.psec__facts { display: grid; grid-template-columns: 116px 1fr; gap: 6px 12px; margin: 10px 0 0; font-size: 13.5px; }
+.psec__facts:empty { display: none; }
+.psec__facts dt { color: var(--text-3); }
+.psec__facts dd { margin: 0; color: var(--text); }
+.psec__facts dd.text-warning { color: var(--warning); }
+.psec__facts dd.text-critical { color: var(--critical); }
+.psec__facts dd.text-success { color: var(--success); }
+.psec__more { margin-top: 8px; font-size: 13px; }
+.psec .timeline { margin-top: 4px; }
+.wstatus { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 500; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-2); background: var(--surface-2); }
+.wstatus::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: 0.7; }
+.wstatus--warning { color: var(--warning); }
+.wstatus--critical { color: var(--critical); }
+.wstatus--success { color: var(--success); }
+.drawer__foot { position: sticky; bottom: 0; }
+@media (max-width: 720px) { .psec__facts { grid-template-columns: 96px 1fr; } }
+
+/* "Recommended" marker on the matching action in the More actions menu. */
+.more-menu__tag { margin-left: 8px; font-size: 11px; font-weight: 500; color: var(--primary); background: var(--primary-soft, rgba(37, 99, 235, 0.08)); padding: 1px 6px; border-radius: 999px; vertical-align: 1px; }
+
+/* Table filters: one Filters popover in two columns, set controls read as active, sortable headers. */
+.more-filters__panel--grid { width: 480px; }
+.more-filters__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; }
+.filters .select.is-set:not(.select--labelled), .filters > .select.select--labelled.is-set { border-color: var(--primary-line); }
+.filters > .select.select--labelled { flex-direction: row; align-items: center; gap: 0; height: 34px; padding: 0 0 0 10px; border: 1px solid var(--border); background: var(--surface); }
+.filters > .select.select--labelled .select__label { font-size: 13px; font-weight: 400; color: var(--text-3); }
+.th-sort { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; padding: 0; margin: 0; font: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
+.th-sort svg { color: var(--text-3); opacity: .55; }
+.th-sort:hover { color: var(--text); }
+.th-sort:hover svg { opacity: 1; }
+.th-sort.is-on { color: var(--text); }
+.th-sort.is-on svg { color: var(--primary); opacity: 1; }
+.th-sort:focus-visible { outline: 0; box-shadow: var(--focus); border-radius: 4px; }
+@media (max-width: 720px) {
+  .more-filters__panel--grid { width: min(340px, calc(100vw - 32px)); }
+  .more-filters__grid { grid-template-columns: 1fr; }
+}
+.filters > .select { flex: none; }
+@media (max-width: 720px) { .filters > .select { flex: 1 1 calc(50% - 3px); } }
+.filters--tabs { justify-content: flex-start; gap: 8px; }
+.filters--tabs .tabs { margin-right: 4px; }
+.filters--tabs .search { flex: 1 1 240px; max-width: 340px; }

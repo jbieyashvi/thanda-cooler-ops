@@ -1,11 +1,11 @@
 import { useMemo, useState, useEffect, useRef } from 'react';
-import { Search, X, SearchX, Info, SlidersHorizontal, List, Map as MapIcon } from 'lucide-react';
+import { Search, SearchX, Info, List, Map as MapIcon } from 'lucide-react';
 import { CoolerMap } from '../components/CoolerMap';
 import { useStore } from '../state/store';
 import { useViews } from '../state/selectors';
 import { useRoute, setQuery } from '../state/router';
 import { AREAS, ZONES } from '../data/seed';
-import { CONDITION_LABEL, byPriority, type CoolerView } from '../data/derive';
+import { byPriority, typeLabel, PRIORITY_RANK, type CoolerView } from '../data/derive';
 import { fmtDuration } from '../data/time';
 import { issueAgeHours } from '../data/derive';
 import { NextChip } from '../components/NextChip';
@@ -13,83 +13,83 @@ import { workOf, stepFor } from '../data/workflow';
 import { CoolerGlyph, coolerSignal } from '../components/CoolerGlyph';
 import { ConditionBadge, EmptyState, Callout, Pagination, usePaged, PriorityBadge } from '../components/ui';
 import { UNASSIGNED_LATE_HOURS } from '../data/derive';
-import type { Condition, ZoneFilter } from '../data/types';
+import { Select, FiltersButton, FilterChips, SortTh, useSort, type Chip, type SortState } from '../components/TableFilters';
+import { COND_FILTER, COND_RANK, condKey, EVIDENCE_FILTER, evidenceKey, CHECKED_FILTER, checkedMatches, checkedHours, WORK_FILTER, WORK_RANK, workKey, PRIORITY_FILTER, priorityMatches, sortBy } from '../data/filters';
+import type { ZoneFilter } from '../data/types';
 
-const ATTENTION: Record<string, string> = {
-  needs: 'Needs attention',
-  confirmed: 'Not cooling',
-  overdue: 'Repair late',
-  verify: 'Need a check',
-  unknown: "Can't see right now",
-  all: 'All coolers',
-};
-const PRIORITY_FILTER: Record<string, string> = { '': 'Any priority', any: 'High, medium or low', high: 'High', medium: 'Medium', low: 'Low', none: 'No action needed' };
-
+const opts = (r: Record<string, string>, any = 'Any'): [string, string][] => [['', any], ...Object.entries(r)];
+/** Every filter this table reads from the URL. Clear all removes exactly these. */
+const FILTER_KEYS = ['q', 'priority', 'type', 'cond', 'ev', 'area', 'checked', 'work'] as const;
+const SORT_FIRST = { id: 'asc', shop: 'asc', priority: 'asc', cond: 'asc', checked: 'desc', work: 'asc' } as const;
 
 export function Coolers() {
   const { state, dispatch } = useStore();
   const views = useViews();
   const { query } = useRoute();
-  const q = query.get('q') ?? '';
-  const area = query.get('area') ?? '';
-  const type = query.get('type') ?? '';
-  const cond = (query.get('cond') ?? '') as Condition | '';
+  const f = Object.fromEntries(FILTER_KEYS.map((k) => [k, query.get(k) ?? ''])) as Record<(typeof FILTER_KEYS)[number], string>;
   const manager = state.role === 'manager';
-  const defaultAttention = 'all';
-  const attention = query.get('attention') ?? defaultAttention;
-  const prio = query.get('priority') ?? '';
-  const visit = query.get('visit') ?? '';
-  const signal = query.get('signal') ?? '';
-  const sort = query.get('sort') ?? 'priority';
+  const sort = useSort('priority', SORT_FIRST);
   const isMap = query.get('view') === 'map';
   const openId = query.get('cooler');
   const [hoverId, setHoverId] = useState<string | null>(null);
-  const [search, setSearch] = useState(q);
-  useEffect(() => setSearch(q), [q]);
+  const [search, setSearch] = useState(f.q);
+  useEffect(() => setSearch(f.q), [f.q]);
+  // Any filter change goes back to page 1; drawers only touch ?cooler, so filters stay put.
+  const set = (k: string, v: string) => setQuery({ [k]: v || null, page: null });
 
   useEffect(() => {
     // Keep the area filter valid when the zone changes.
-    if (area && !views.some((v) => v.cooler.area === area)) setQuery({ area: null });
-  }, [state.zone, area, views]);
+    if (f.area && !views.some((v) => v.cooler.area === f.area)) setQuery({ area: null });
+  }, [state.zone, f.area, views]);
+
+  // The work status is read once per row, from the same workflow the drawer uses.
+  const rows = useMemo(() => views.map((v) => ({ v, work: workKey(workOf(v.cooler, v.issue, state.requests), v.issue, v.request) })), [views, state.requests]);
 
   const filtered = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    let list = views.filter((v) => {
+    const s = f.q.trim().toLowerCase();
+    const list = rows.filter(({ v, work }) => {
       const c = v.cooler;
       if (s && !`${c.id} ${c.shop} ${c.area} ${c.city} ${c.owner} ${c.rep}`.toLowerCase().includes(s)) return false;
-      if (area && c.area !== area) return false;
-      if (type && c.type !== type) return false;
-      if (cond && c.condition !== cond) return false;
-      if (visit === 'within30' ? v.visitDays > 30 : visit && v.visitDays < Number(visit)) return false;
-      if (signal === 'live' && !(c.type === 'Smart' && (c.condition === 'cooling' || c.condition === 'too_warm'))) return false;
-      if (prio === 'any' ? !v.priority.level : prio === 'none' ? !!v.priority.level : prio && v.priority.level !== prio) return false;
-      if (attention === 'needs' && v.tier === 'none') return false;
-      if (attention === 'confirmed' && v.tier !== 'confirmed') return false;
-      if (attention === 'overdue' && !v.overdue) return false;
-      if (attention === 'verify' && v.tier !== 'verify') return false;
-      if (attention === 'unknown' && !(c.type === 'Basic' || c.condition === 'no_signal' || c.condition === 'switched_off')) return false;
+      if (!priorityMatches(v.priority.level, f.priority)) return false;
+      if (f.type && c.type !== f.type) return false;
+      if (f.cond && condKey(c) !== f.cond) return false;
+      if (f.ev && evidenceKey(c) !== f.ev) return false;
+      if (f.area && c.area !== f.area) return false;
+      if (f.checked && !checkedMatches(c, f.checked)) return false;
+      if (f.work && work !== f.work) return false;
       return true;
     });
-    list = [...list].sort((a, b) => (sort === 'visit' ? b.visitDays - a.visitDays : byPriority(a, b)));
-    return list;
-  }, [views, q, area, type, cond, attention, prio, visit, signal, sort]);
+    const fallback = (a: (typeof list)[number], b: (typeof list)[number]) => byPriority(a.v, b.v);
+    const get: Record<string, (r: (typeof list)[number]) => string | number> = {
+      id: (r) => r.v.cooler.id,
+      shop: (r) => r.v.cooler.shop,
+      priority: (r) => (r.v.priority.level ? PRIORITY_RANK[r.v.priority.level] : 9),
+      cond: (r) => COND_RANK[condKey(r.v.cooler)],
+      checked: (r) => checkedHours(r.v.cooler),
+      work: (r) => WORK_RANK[r.work],
+    };
+    return sortBy(list, get[sort.key] ?? get.priority, sort.dir, fallback).map((r) => r.v);
+  }, [rows, f.q, f.priority, f.type, f.cond, f.ev, f.area, f.checked, f.work, sort.key, sort.dir]);
 
   const pg = usePaged(filtered, query);
-  const moreActive = [cond, visit, signal].filter(Boolean).length;
-
-  const chips: { key: string; label: string; clear: Record<string, null> }[] = [];
-  if (attention !== defaultAttention) chips.push({ key: 'attention', label: `Status: ${ATTENTION[attention]}`, clear: { attention: null } });
-  if (prio) chips.push({ key: 'priority', label: `Priority: ${PRIORITY_FILTER[prio]}`, clear: { priority: null } });
-  if (q) chips.push({ key: 'q', label: `Search: “${q}”`, clear: { q: null } });
-  if (area) chips.push({ key: 'area', label: `Area: ${area}`, clear: { area: null } });
-  if (type) chips.push({ key: 'type', label: `Type: ${type}`, clear: { type: null } });
-  if (cond) chips.push({ key: 'cond', label: `Status: ${CONDITION_LABEL[cond]}`, clear: { cond: null } });
-  if (visit) chips.push({ key: 'visit', label: visit === 'within30' ? 'Checked in last 30 days' : `Last visit ${visit}+ days ago`, clear: { visit: null } });
-  if (signal) chips.push({ key: 'signal', label: 'Sensor working', clear: { signal: null } });
-
-  const clearAll = () => { setSearch(''); setQuery({ q: null, area: null, type: null, cond: null, attention: null, priority: null, visit: null, signal: null, page: null }, false); };
-  const basicOnly = type === 'Basic';
   const areas = (state.zone === 'All' ? ZONES : [state.zone]).flatMap((z) => AREAS[z]);
+  const advanced = ['cond', 'ev', 'area', 'checked', 'work'] as const;
+  const advancedCount = advanced.filter((k) => f[k]).length;
+
+  const chips: Chip[] = [];
+  if (f.q) chips.push({ key: 'q', label: `Search: “${f.q}”`, clear: { q: null } });
+  if (f.priority) chips.push({ key: 'priority', label: `Priority: ${PRIORITY_FILTER[f.priority]}`, clear: { priority: null } });
+  if (f.type) chips.push({ key: 'type', label: `${f.type} coolers`, clear: { type: null } });
+  if (f.cond) chips.push({ key: 'cond', label: `Condition: ${COND_FILTER[f.cond]}`, clear: { cond: null } });
+  if (f.ev) chips.push({ key: 'ev', label: `Evidence: ${EVIDENCE_FILTER[f.ev]}`, clear: { ev: null } });
+  if (f.area) chips.push({ key: 'area', label: `Area: ${f.area}`, clear: { area: null } });
+  if (f.checked) chips.push({ key: 'checked', label: `Last checked: ${CHECKED_FILTER[f.checked].toLowerCase()}`, clear: { checked: null } });
+  if (f.work) chips.push({ key: 'work', label: `Work: ${WORK_FILTER[f.work]}`, clear: { work: null } });
+
+  const clearAll = () => { setSearch(''); setQuery({ ...Object.fromEntries(FILTER_KEYS.map((k) => [k, null])), page: null }, false); };
+  const removeChip = (c: Chip) => { if (c.key === 'q') setSearch(''); setQuery({ ...c.clear, page: null }); };
+  const scope = state.zone === 'All' ? 'all zones' : `${state.zone} zone`;
+  const total = views.length;
 
   return (
     <div className="page page--fill">
@@ -108,29 +108,21 @@ export function Coolers() {
         <label className="search">
           <Search size={16} aria-hidden />
           <span className="sr-only">Search coolers</span>
-          <input
-            type="search"
-            placeholder="Search cooler ID, shop or area"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setQuery({ q: e.target.value || null, page: null });
-            }}
-          />
+          <input type="search" placeholder="Search cooler ID, shop or area" value={search} onChange={(e) => { setSearch(e.target.value); set('q', e.target.value); }} />
         </label>
-        <Select label="Priority" value={prio} onChange={(v) => setQuery({ priority: v || null, page: null })} options={Object.entries(PRIORITY_FILTER)} />
-        <Select label="Status" value={attention} onChange={(v) => setQuery({ attention: v === defaultAttention ? null : v, page: null })} options={Object.entries(ATTENTION)} />
-        <Select label="Area" value={area} onChange={(v) => setQuery({ area: v || null, page: null })} options={[['', 'All areas'], ...areas.map((a) => [a.area, a.area] as [string, string])]} />
-        <Select label="Cooler type" value={type} onChange={(v) => setQuery({ type: v || null, page: null })} options={[['', 'All types'], ['Smart', 'Smart'], ['Basic', 'Basic']]} />
-        <MoreFilters count={moreActive} onReset={() => setQuery({ cond: null, visit: null, signal: null, page: null })}>
+        <Select label="Priority" visibleLabel value={f.priority} onChange={(v) => set('priority', v)} options={Object.entries(PRIORITY_FILTER)} />
+        <Select label="Cooler type" visibleLabel value={f.type} onChange={(v) => set('type', v)} options={[['', 'Any'], ['Smart', 'Smart'], ['Basic', 'Basic']]} />
+        <FiltersButton count={advancedCount} onReset={() => setQuery({ ...Object.fromEntries(advanced.map((k) => [k, null])), page: null })}>
+          <Select label="Condition" visibleLabel value={f.cond} onChange={(v) => set('cond', v)} options={opts(COND_FILTER)} />
+          <Select label="Evidence freshness" visibleLabel value={f.ev} onChange={(v) => set('ev', v)} options={opts(EVIDENCE_FILTER)} />
+          <Select label="Area" visibleLabel value={f.area} onChange={(v) => set('area', v)} options={[['', 'All areas'], ...areas.map((a) => [a.area, a.area] as [string, string])]} />
+          <Select label="Last checked" visibleLabel value={f.checked} onChange={(v) => set('checked', v)} options={opts(CHECKED_FILTER, 'Any time')} />
+          <Select label="Work status" visibleLabel value={f.work} onChange={(v) => set('work', v)} options={opts(WORK_FILTER)} />
           <Select label="Zone" visibleLabel value={state.zone} onChange={(v) => { dispatch({ type: 'SET_ZONE', zone: v as ZoneFilter }); setQuery({ page: null }); }} options={[['All', 'All zones'], ...ZONES.map((z) => [z, `${z} zone`] as [string, string])]} />
-          <Select label="Sensor" visibleLabel value={signal} onChange={(v) => setQuery({ signal: v || null, page: null })} options={[['', 'Any'], ['live', 'Sensor working']]} />
-          <Select label="Is it cooling?" visibleLabel value={cond} onChange={(v) => setQuery({ cond: v || null, page: null })} options={[['', 'Any'], ...Object.entries(CONDITION_LABEL)]} />
-          <Select label="Last visit" visibleLabel value={visit} onChange={(v) => setQuery({ visit: v || null, page: null })} options={[['', 'Any last visit'], ['within30', 'Checked in last 30 days'], ['14', 'Visited 14+ days ago'], ['30', 'Visited 30+ days ago']]} />
-        </MoreFilters>
+        </FiltersButton>
       </div>
 
-      {basicOnly && filtered.length > 0 && (
+      {f.type === 'Basic' && filtered.length > 0 && (
         <Callout tone="neutral" icon={<Info size={16} />} title="These coolers have no sensor">
           We <strong>can't see</strong> them right now. You see what the rep found on the last visit. Ask the rep to visit to check again.
         </Callout>
@@ -141,8 +133,8 @@ export function Coolers() {
           <div className="mapview__list">
             <div className="mapview__head" aria-live="polite">
               <strong>{filtered.length}</strong> {filtered.length === 1 ? 'cooler' : 'coolers'}
-              <span className="muted"> · {area || (state.zone === 'All' ? 'all zones' : `${state.zone} zone`)}</span>
-              {chips.length > 0 && <button className="link-btn" onClick={clearAll}>Clear filters</button>}
+              <span className="muted"> · {f.area || scope}</span>
+              {chips.length > 0 && <button className="link-btn" onClick={clearAll}>Clear all</button>}
             </div>
             <p className="mapview__note">
               Bubble numbers count coolers matching the current filters. Badges:{' '}
@@ -150,7 +142,7 @@ export function Coolers() {
               <span className="mapview__key"><i className="mbub__b mbub__b--amber" aria-hidden /> medium priority</span>
             </p>
             {filtered.length === 0 ? (
-              <EmptyState icon={<SearchX size={20} />} title="No coolers match these filters" body="Try removing a filter or switching zone." action={<button className="btn" onClick={clearAll}>Clear filters</button>} />
+              <EmptyState icon={<SearchX size={20} />} title="No coolers match these filters" body="Try removing a filter or switching zone." action={<button className="btn" onClick={clearAll}>Clear all</button>} />
             ) : (
               <ul className="mapview__items">
                 {filtered.map((v) => <MapItem key={v.cooler.id} v={v} active={v.cooler.id === openId} onHover={setHoverId} />)}
@@ -158,7 +150,7 @@ export function Coolers() {
             )}
           </div>
           <div className="mapview__map">
-            <CoolerMap views={filtered} activeId={openId} hoverId={hoverId} onOpen={(id) => setQuery({ cooler: id }, false)} onArea={(a) => setQuery({ area: a, page: null })} />
+            <CoolerMap views={filtered} activeId={openId} hoverId={hoverId} onOpen={(id) => setQuery({ cooler: id }, false)} onArea={(a) => set('area', a)} />
             <div className="map-legend" aria-label="Map legend">
               <span><i className="mpin mpin--critical mpin--smart" />High priority</span>
               <span><i className="mpin mpin--warning mpin--smart" />Medium priority</span>
@@ -172,37 +164,20 @@ export function Coolers() {
       <div className="table-card">
         <div className="table-toolbar">
           <span className="table-toolbar__count" aria-live="polite">
-            <strong>{filtered.length}</strong> {filtered.length === 1 ? 'cooler' : 'coolers'}
-            <span className="muted"> · {state.zone === 'All' ? 'all zones' : `${state.zone} zone`} demo dataset</span>
+            <strong>{filtered.length}</strong>{filtered.length !== total && <span className="muted"> of {total}</span>} {total === 1 ? 'cooler' : 'coolers'}
+            <span className="muted"> · {scope}</span>
           </span>
-          {chips.length > 0 && (
-            <div className="chips">
-              {chips.map((c) => (
-                <span className="chip" key={c.key}>
-                  {c.label}
-                  <button onClick={() => { if (c.key === 'q') setSearch(''); setQuery({ ...c.clear, page: null }); }} aria-label={`Remove filter ${c.label}`}><X size={12} /></button>
-                </span>
-              ))}
-              <button className="link-btn" onClick={clearAll}>Clear filters</button>
-            </div>
-          )}
-          <label className="field--inline resultbar__sort">
-            Sort by
-            <select value={sort} onChange={(e) => setQuery({ sort: e.target.value === 'priority' ? null : e.target.value, page: null })}>
-              <option value="priority">Priority</option>
-              <option value="visit">Last visit (oldest first)</option>
-            </select>
-          </label>
+          <FilterChips chips={chips} onRemove={removeChip} onClearAll={clearAll} />
         </div>
         {filtered.length === 0 ? (
           <EmptyState
             icon={<SearchX size={20} />}
             title="No coolers match these filters"
             body={`Nothing in the ${state.zone === 'All' ? 'selected zones' : `${state.zone} zone`} matches. Try removing a filter or switching zone.`}
-            action={<button className="btn" onClick={clearAll}>Clear filters</button>}
+            action={<button className="btn" onClick={clearAll}>Clear all</button>}
           />
         ) : (
-          <CoolerTable rows={pg.rows} />
+          <CoolerTable rows={pg.rows} sort={sort} />
         )}
         <Pagination {...pg} noun="Coolers" onPage={(p) => setQuery({ page: p === 1 ? null : String(p) })} onSize={(n) => setQuery({ size: n === 10 ? null : String(n), page: null })} />
       </div>
@@ -212,17 +187,18 @@ export function Coolers() {
 }
 
 /** The cooler table. Coolers and the Overview priority queue share it, so rows look and behave the same. */
-export function CoolerTable({ rows, label }: { rows: CoolerView[]; label?: string }) {
+export function CoolerTable({ rows, label, sort }: { rows: CoolerView[]; label?: string; sort?: SortState }) {
   return (
     <div className="table-wrap">
       <table className="table table--queue table--clean table--coolers" aria-label={label}>
         <thead>
           <tr>
-            <th scope="col" className="col-id">Cooler</th>
-            <th scope="col" className="col-shop">Shop</th>
-            <th scope="col" className="col-prio">Priority</th>
-            <th scope="col" className="col-ev">Last checked</th>
-            <th scope="col" className="col-issue">Who is on it</th>
+            <SortTh k="id" sort={sort} className="col-id">Cooler</SortTh>
+            <SortTh k="shop" sort={sort} className="col-shop">Shop</SortTh>
+            <SortTh k="priority" sort={sort} className="col-prio">Priority</SortTh>
+            <SortTh k="cond" sort={sort} className="col-cond">Is it cooling?</SortTh>
+            <SortTh k="checked" sort={sort} className="col-ev">Last checked</SortTh>
+            <SortTh k="work" sort={sort} className="col-issue">Who is on it</SortTh>
           </tr>
         </thead>
         <tbody>
@@ -280,6 +256,7 @@ function Row({ v }: { v: CoolerView }) {
           <CoolerGlyph kind={sig.kind} state={sig.state} size={26} title={sig.detail} />
           <div>
             <button className="cell-link mono" onClick={(e) => { e.stopPropagation(); open(); }} aria-label={`Open ${c.id}, ${c.shop}`}>{c.id}</button>
+            <div className="cooler-type">{typeLabel(c)}</div>
           </div>
         </div>
       </td>
@@ -289,6 +266,9 @@ function Row({ v }: { v: CoolerView }) {
       </td>
       <td data-label="Priority">
         <div className="prio-cell"><PriorityBadge level={v.priority.level} reason={v.priority.reason} />{v.priority.level && <small>{v.priority.reason}</small>}</div>
+      </td>
+      <td data-label="Is it cooling?">
+        <ConditionBadge c={c} />
       </td>
       <td data-label="Last checked">
         <span className={v.freshness.stale ? 'stale' : ''}>{v.freshness.text}</span>
@@ -319,45 +299,4 @@ function WhoCell({ v, desk = false }: { v: CoolerView; desk?: boolean }) {
   // Assigning is the service desk's job. The manager only sees if it waited too long.
   const waited = issueAgeHours(v.issue);
   return (<><span className="text-warning strong">Nobody yet{waited >= UNASSIGNED_LATE_HOURS && <span className="text-critical"> · {fmtDuration(waited)}</span>}</span><span><NextChip step={step} /></span></>);
-}
-
-function Select({ label, value, onChange, options, visibleLabel }: { label: string; value: string; onChange: (v: string) => void; options: [string, string][]; visibleLabel?: boolean }) {
-  return (
-    <label className={`select ${visibleLabel ? 'select--labelled' : ''}`}>
-      <span className={visibleLabel ? 'select__label' : 'select__label sr-only'}>{label}</span>
-      <select value={value} onChange={(e) => onChange(e.target.value)}>
-        {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-      </select>
-    </label>
-  );
-}
-
-function MoreFilters({ count, children, onReset }: { count: number; children: React.ReactNode; onReset?: () => void }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); ref.current?.querySelector<HTMLButtonElement>('.more-filters__btn')?.focus(); } };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
-  }, [open]);
-  return (
-    <div className="more-filters" ref={ref}>
-      <button type="button" className={`more-filters__btn ${count ? 'is-active' : ''}`} aria-expanded={open} aria-controls="more-filters-panel" onClick={() => setOpen((o) => !o)}>
-        <SlidersHorizontal size={15} aria-hidden /> More filters{count ? <span className="more-filters__count">{count}</span> : null}
-      </button>
-      {open && (
-        <div className="more-filters__panel" id="more-filters-panel" role="group" aria-label="More filters">
-          <div className="more-filters__head">More filters</div>
-          {children}
-          <div className="more-filters__foot">
-            {onReset && count ? <button type="button" className="link-btn" onClick={onReset}>Reset</button> : <span />}
-            <button type="button" className="btn btn--sm btn--primary" onClick={() => setOpen(false)}>Done</button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
 }
