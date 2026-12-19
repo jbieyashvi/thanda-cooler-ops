@@ -1823,3 +1823,27 @@ h3 { font-size: 14px; }
 .mapview__key .mbub__b { min-width: 0; width: 10px; height: 10px; padding: 0; border: 0; }
 .mapview__head { border-bottom: 0; padding-bottom: 2px; }
 .mapview__note { padding: 0 14px 10px; }
+/* Overview: plain-language "today" summary and where-to-go-first list */
+.today { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; padding: 14px 18px; border-radius: var(--radius, 10px); background: var(--primary-soft); border: 1px solid rgba(43, 89, 232, .18); }
+.today__line { margin: 0; font-size: 17px; font-weight: 650; color: var(--text); }
+.today__next { margin: 0; font-size: 15px; color: var(--text); }
+.today__next .link-btn { font-size: 15px; font-weight: 650; }
+.goto { list-style: none; margin: 0; padding: 0; }
+.goto li + li { border-top: 1px solid var(--border); }
+.goto__row { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 18px; background: none; border: 0; text-align: left; cursor: pointer; font: inherit; color: inherit; }
+.goto__row:hover { background: var(--surface-2, #f7f8fa); }
+.goto__n { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--surface-2, #eef0f4); color: var(--text-2); font-weight: 700; font-size: 14px; }
+.goto__n.is-first { background: var(--primary); color: #fff; }
+.goto__main { display: flex; flex-direction: column; min-width: 140px; }
+.goto__main b { display: inline-flex; align-items: center; gap: 4px; font-size: 15px; }
+.goto__main small { color: var(--text-2); font-size: 12.5px; }
+.goto__facts { flex: 1; display: flex; flex-wrap: wrap; gap: 6px; }
+.goto__fact { padding: 3px 9px; border-radius: 999px; font-size: 13px; font-weight: 600; background: var(--surface-2, #eef0f4); color: var(--text-2); }
+.goto__fact--red { background: var(--critical-soft); color: var(--critical); }
+.goto__fact--amber { background: var(--warning-soft); color: var(--warning); }
+@media (max-width: 640px) {
+  .goto__row { flex-wrap: wrap; padding: 12px 14px; gap: 8px 12px; }
+  .goto__facts { flex-basis: 100%; padding-left: 40px; }
+  .goto__row > .muted { display: none; }
+  .today__line { font-size: 16px; }
+}

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { ArrowRight, AlertTriangle, Clock, HelpCircle, WifiOff, ChevronRight } from 'lucide-react';
+import { ArrowRight, AlertTriangle, Clock, HelpCircle, WifiOff, ChevronRight, MapPin } from 'lucide-react';
 import { CoolerGlyph, CoolerTag, lastVerified } from '../components/CoolerGlyph';
 import { useStore } from '../state/store';
 import { useViews } from '../state/selectors';
@@ -64,6 +64,21 @@ export function Overview() {
     });
   }, [views, zones]);
 
+  // Plain ranking for "where to go first": not cooling and late repairs weigh most, then coolers to check, then old visits.
+  const ranked = useMemo(
+    () =>
+      areas
+        .map((a) => ({ ...a, score: a.confirmed * 10 + a.overdue * 10 + a.verify * 3 + a.stale }))
+        .filter((a) => a.score > 0)
+        .sort((x, y) => y.score - x.score)
+        .slice(0, 3),
+    [areas],
+  );
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const headline = m.confirmed
+    ? `${plural(m.confirmed, 'cooler is', 'coolers are')} not cooling right now${m.overdue ? `, and ${plural(m.overdue, 'repair is', 'repairs are')} late` : ''}.`
+    : 'No cooler is known to be not cooling right now.';
+
   const netSmartPct = network.total ? Math.round((network.smart / network.total) * 100) : 0;
 
   const cov = useMemo(() => {
@@ -80,11 +95,11 @@ export function Overview() {
       offline: noSig + noPow,
       basicMedian: ages.length ? ages[Math.floor(ages.length / 2)] : 0,
       segs: [
-        { key: 'live', label: 'Smart · reporting', n: live.length, href: 'coolers?attention=all&type=Smart&signal=live' },
-        { key: 'offline', label: 'Smart · no signal', n: noSig, href: 'coolers?attention=all&cond=no_signal', warn: true },
-        { key: 'nopower', label: 'Smart · no power', n: noPow, href: 'coolers?attention=all&cond=switched_off', warn: true },
-        { key: 'checked', label: 'Basic · checked in 30 days', n: basic.length - stale, href: 'coolers?attention=all&type=Basic&visit=within30' },
-        { key: 'stale', label: 'Basic · not checked 30+ days', n: stale, href: 'coolers?attention=all&type=Basic&visit=30', warn: true },
+        { key: 'live', label: 'Sensor working', n: live.length, href: 'coolers?attention=all&type=Smart&signal=live' },
+        { key: 'offline', label: 'Sensor not sending', n: noSig, href: 'coolers?attention=all&cond=no_signal', warn: true },
+        { key: 'nopower', label: 'Sensor has no power', n: noPow, href: 'coolers?attention=all&cond=switched_off', warn: true },
+        { key: 'checked', label: 'No sensor · rep checked in 30 days', n: basic.length - stale, href: 'coolers?attention=all&type=Basic&visit=within30' },
+        { key: 'stale', label: 'No sensor · not checked 30+ days', n: stale, href: 'coolers?attention=all&type=Basic&visit=30', warn: true },
       ],
     };
   }, [views]);
@@ -94,9 +109,9 @@ export function Overview() {
     <div className="page">
       <div className="page-head">
         <div>
-          <h1>Zone overview</h1>
+          <h1>Today in {state.zone === 'All' ? 'all zones' : `${state.zone} zone`}</h1>
           <p className="page-head__sub">
-            {zoneLabel} · Data as of {fmtDateYear(DATA_AS_OF)}, {fmtTime(DATA_AS_OF)} IST ·{' '}
+            Updated {fmtDateYear(DATA_AS_OF)}, {fmtTime(DATA_AS_OF)} IST ·{' '}
             <span className="nowrap">
               <SimTag>Prototype data</SimTag>
               <InfoTip label="About the prototype dataset">
@@ -107,47 +122,82 @@ export function Overview() {
         </div>
         <div className="page-head__actions">
           <button className="btn btn--primary" onClick={() => navigate('coolers')}>
-            View attention queue <ArrowRight size={16} aria-hidden />
+            See all problems <ArrowRight size={16} aria-hidden />
           </button>
         </div>
+      </div>
+
+      <div className="today" role="status">
+        <p className="today__line">{headline}</p>
+        {ranked[0] && (
+          <p className="today__next">
+            Start with <button className="link-btn" onClick={() => navigate(`coolers?area=${encodeURIComponent(ranked[0].area)}`)}>{ranked[0].area}</button>
+            <span className="muted"> · Rep {ranked[0].rep}</span>
+          </p>
+        )}
       </div>
 
       <div className="metrics">
         <Metric
           tone="critical"
           icon={<AlertTriangle size={16} />}
-          label="Cooling issues"
+          label="Not cooling"
           value={m.confirmed}
-          hint={`Detected · cause confirmed for ${m.faults}`}
+          hint="Fix these today"
           onClick={() => navigate('coolers?attention=confirmed')}
         />
         <Metric
           tone="critical"
           icon={<Clock size={16} />}
-          label="Repairs overdue"
+          label="Repair late"
           value={m.overdue}
-          hint="Past the 48-hour target"
+          hint="Waiting more than 2 days"
           onClick={() => navigate('coolers?attention=overdue')}
         />
         <Metric
           tone="warning"
           icon={<HelpCircle size={16} />}
-          label="Needs verification"
+          label="Need a check"
           value={m.verify}
-          hint="Unknown, suspected or commercial"
+          hint="We are not sure. Send the rep"
           onClick={() => navigate('coolers?attention=verify')}
         />
         <Metric
           icon={<WifiOff size={16} />}
-          label="No live data now"
+          label="Can't see right now"
           value={m.basic + m.noSignal}
-          hint={`Condition unknown · of ${m.total} coolers`}
+          hint={`No sensor, or sensor off · of ${m.total}`}
           onClick={() => navigate('coolers?attention=unknown')}
         />
       </div>
 
+      {ranked.length > 0 && (
+        <Card title="Where to go first" info="Areas with the most problems come first: coolers not cooling and late repairs, then coolers that need a check, then no-sensor coolers not visited in 30 days." className="card--flush">
+          <ol className="goto">
+            {ranked.map((a, i) => (
+              <li key={a.area}>
+                <button className="goto__row" onClick={() => navigate(`coolers?area=${encodeURIComponent(a.area)}`)}>
+                  <span className={`goto__n ${i === 0 ? 'is-first' : ''}`} aria-hidden>{i + 1}</span>
+                  <span className="goto__main">
+                    <b><MapPin size={14} aria-hidden /> {a.area}</b>
+                    <small>{a.city} · Rep {a.rep}</small>
+                  </span>
+                  <span className="goto__facts">
+                    {a.confirmed > 0 && <span className="goto__fact goto__fact--red">{a.confirmed} not cooling</span>}
+                    {a.overdue > 0 && <span className="goto__fact goto__fact--red">{a.overdue} repair late</span>}
+                    {a.verify > 0 && <span className="goto__fact goto__fact--amber">{a.verify} need a check</span>}
+                    {a.stale > 0 && <span className="goto__fact">{a.stale} not visited 30+ days</span>}
+                  </span>
+                  <ChevronRight size={16} aria-hidden className="muted" />
+                </button>
+              </li>
+            ))}
+          </ol>
+        </Card>
+      )}
+
       <Card
-        title="Monitoring coverage"
+        title="Which coolers can we see?"
         info={<>Working status is only known for smart coolers that are reporting. Basic cooler condition is unknown between rep visits, so this page does not show a “% working” figure. Segments are calculated from the {m.total} demo records; network totals are simulated aggregates.</>}
         className="coverage coverage--v2"
         actions={<span className="coverage__scope">{nf.format(network.total)} coolers · {zoneLabel}</span>}
@@ -156,17 +206,17 @@ export function Overview() {
           <div className="cov-sum__col">
             <CoolerGlyph kind="smart" state="live" size={30} />
             <div className="cov-sum__body">
-              <div className="cov-sum__title">Smart <span className="cov-sum__how">sensor every 15 min</span></div>
+              <div className="cov-sum__title">Smart <span className="cov-sum__how">has a sensor · we see it live</span></div>
               <div className="cov-sum__value">{nf.format(network.smart)}<span className="cov-sum__pct">{netSmartPct}%</span></div>
-              <div className="cov-sum__fresh">Latest reading {cov.latest ? `${fmtDateShort(cov.latest)}, ${fmtTime(cov.latest)}` : '—'} · <span className={cov.offline ? 'text-warning' : ''}>{cov.offline} of {m.smart} not reporting</span></div>
+              <div className="cov-sum__fresh">Latest reading {cov.latest ? `${fmtDateShort(cov.latest)}, ${fmtTime(cov.latest)}` : '—'} · <span className={cov.offline ? 'text-warning' : ''}>{cov.offline} of {m.smart} sensors not sending</span></div>
             </div>
           </div>
           <div className="cov-sum__col cov-sum__col--basic">
             <CoolerGlyph kind="basic" state="checked" size={30} />
             <div className="cov-sum__body">
-              <div className="cov-sum__title">Basic <span className="cov-sum__how">field inspection only</span></div>
+              <div className="cov-sum__title">Basic <span className="cov-sum__how">no sensor · only the rep can check</span></div>
               <div className="cov-sum__value">{nf.format(network.basic)}<span className="cov-sum__pct">{100 - netSmartPct}%</span></div>
-              <div className="cov-sum__fresh">Last check median {cov.basicMedian} days old · condition unknown between visits</div>
+              <div className="cov-sum__fresh">Usually checked {cov.basicMedian} days ago · we can't see them between visits</div>
             </div>
           </div>
         </div>
@@ -191,8 +241,8 @@ export function Overview() {
 
       <div className="grid-2 grid-2--overview">
         <Card
-          title="Attention queue"
-          info="Highest priority first. Detected cooling issues rank above coolers that need a check. A cooling issue shows a problem, not its cause."
+          title="Fix these first"
+          info="Most urgent first. Coolers that are not cooling come before coolers that need a check."
           actions={<button className="btn btn--ghost btn--sm" onClick={() => navigate('coolers')}>View all <ChevronRight size={14} aria-hidden /></button>}
           className="card--flush"
         >
@@ -207,9 +257,9 @@ export function Overview() {
                   </span>
                   <span className="mini-queue__tier">
                     <ConditionBadge c={v.cooler} />
-                    <span className={`tier-text tier-text--${v.tier}`}>{v.tier === 'confirmed' ? (v.overdue ? 'Cooling issue · overdue' : 'Cooling issue') : 'Needs verification'}</span>
+                    <span className={`tier-text tier-text--${v.tier}`}>{v.tier === 'confirmed' ? (v.overdue ? 'Not cooling · repair late' : 'Not cooling') : 'Need a check'}</span>
                   </span>
-                  <span className="mini-queue__next"><span className="mini-queue__next-label">Next</span>{v.nextAction}</span>
+                  <span className="mini-queue__next"><span className="mini-queue__next-label">To do</span>{v.nextAction}</span>
                   <ChevronRight size={16} aria-hidden className="muted" />
                 </button>
               </li>
@@ -217,17 +267,17 @@ export function Overview() {
           </ul>
         </Card>
 
-        <Card title="Areas and reps" info="Demo records by area. Each area is one rep's beat. “Not visited” counts basic coolers with no rep visit in 30+ days — the only way their condition becomes known. Sales and Thanda share are commercial figures from the last rep visit, not a measure of cooling." className="card--flush">
+        <Card title="All areas and reps" info="Each area is one rep's beat. “Not visited” counts no-sensor coolers the rep has not seen in 30+ days. Sales and Thanda share come from the last rep visit; they do not show if a cooler is cooling." className="card--flush">
           <div className="table-wrap">
             <table className="table table--compact table--areas table--soft">
               <thead>
                 <tr>
                   <th scope="col">Area</th>
                   <th scope="col" className="num">Coolers</th>
-                  <th scope="col" className="num">Cooling</th>
-                  <th scope="col" className="num">Overdue</th>
-                  <th scope="col" className="num">Verify</th>
-                  <th scope="col" className="num" title="Basic coolers with no rep visit in 30+ days">Not visited 30d</th>
+                  <th scope="col" className="num">Not cooling</th>
+                  <th scope="col" className="num">Repair late</th>
+                  <th scope="col" className="num">Need check</th>
+                  <th scope="col" className="num" title="No-sensor coolers with no rep visit in 30+ days">Not visited 30+ days</th>
                   <th scope="col" className="num" title="Average cases per cooler per month">Cases/mo</th>
                   <th scope="col" className="num">Avg share</th>
                 </tr>

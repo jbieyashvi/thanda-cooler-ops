@@ -277,6 +277,6 @@ function breadcrumb(path: string[], q: URLSearchParams): { label: string; href?:
     case 'flows':
       return [{ label: 'Supporting flows', href: '#/flows/w1' }, { label: (id ?? 'w1').toUpperCase() }];
     default:
-      return [{ label: 'Overview' }, { label: 'Zone overview' }];
+      return [{ label: 'Overview' }, { label: 'Today' }];
   }
 }
