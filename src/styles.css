@@ -1781,7 +1781,6 @@ h3 { font-size: 14px; }
 .mbub b { font-size: 14px; font-variant-numeric: tabular-nums; }
 .mbub--critical { box-shadow: 0 0 0 5px rgba(220, 38, 38, .2), 0 4px 10px rgba(15, 23, 41, .25); }
 .mbub--warning { box-shadow: 0 0 0 5px rgba(217, 119, 6, .22), 0 4px 10px rgba(15, 23, 41, .25); }
-.mbub i { position: absolute; top: -4px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--critical); color: #fff; font-style: normal; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; border: 2px solid #fff; }
 .mbub-wrap:hover .mbub, .mbub-wrap:focus-visible .mbub { transform: scale(1.08); }
 .mbub__label { position: absolute; top: 50px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 11.5px; font-weight: 600; color: var(--text); background: rgba(255, 255, 255, .92); padding: 1px 7px; border-radius: 999px; box-shadow: 0 1px 2px rgba(15, 23, 41, .15); }
 
@@ -1814,3 +1813,13 @@ h3 { font-size: 14px; }
 .dtab:focus-visible { outline: none; box-shadow: var(--focus); border-radius: var(--r-sm); }
 .dtab__n { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--critical-soft); color: var(--critical); font-size: 11px; font-weight: 700; display: inline-grid; place-items: center; }
 .dpanel > .dsec:first-child { margin-top: 0; }
+
+.mbub__badges { position: absolute; top: -7px; left: calc(100% - 16px); display: flex; gap: 2px; }
+.mbub__b { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; color: #fff; font-style: normal; font-size: 11px; font-weight: 700; line-height: 14px; text-align: center; border: 2px solid #fff; box-sizing: border-box; display: inline-block; }
+.mbub__b--red { background: var(--critical); }
+.mbub__b--amber { background: #d97706; }
+.mapview__note { margin: 0; padding: 8px 16px 10px; border-bottom: 1px solid var(--border); font-size: 12px; line-height: 1.6; color: var(--text-2); }
+.mapview__key { display: inline-flex; align-items: center; gap: 4px; margin-right: 8px; white-space: nowrap; }
+.mapview__key .mbub__b { min-width: 0; width: 10px; height: 10px; padding: 0; border: 0; }
+.mapview__head { border-bottom: 0; padding-bottom: 2px; }
+.mapview__note { padding: 0 14px 10px; }

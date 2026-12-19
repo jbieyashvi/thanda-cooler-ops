@@ -99,7 +99,7 @@ export function CoolerMap({ views, activeId, hoverId, onOpen, onArea }: Props) {
       const bubble = L.marker(centre, {
         icon: L.divIcon({
           className: 'mbub-wrap',
-          html: `<span class="mbub mbub--${tone}"><b>${list.length}</b>${issues ? `<i>${issues}</i>` : ''}</span><span class="mbub__label">${esc(area)}</span>`,
+          html: `<span class="mbub mbub--${tone}"><b>${list.length}</b>${issues || verify ? `<span class="mbub__badges">${issues ? `<i class="mbub__b mbub__b--red">${issues}</i>` : ''}${verify ? `<i class="mbub__b mbub__b--amber">${verify}</i>` : ''}</span>` : ''}</span><span class="mbub__label">${esc(area)}</span>`,
           iconSize: [44, 44],
           iconAnchor: [22, 22],
         }),

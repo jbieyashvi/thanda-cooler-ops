@@ -152,6 +152,11 @@ export function Coolers() {
               <span className="muted"> · {area || (state.zone === 'All' ? 'all zones' : `${state.zone} zone`)}</span>
               {chips.length > 0 && <button className="link-btn" onClick={clearAll}>Clear filters</button>}
             </div>
+            <p className="mapview__note">
+              Bubble numbers count coolers matching the current filters. Badges:{' '}
+              <span className="mapview__key"><i className="mbub__b mbub__b--red" aria-hidden /> cooling issue</span>{' '}
+              <span className="mapview__key"><i className="mbub__b mbub__b--amber" aria-hidden /> needs verification</span>
+            </p>
             {filtered.length === 0 ? (
               <EmptyState icon={<SearchX size={20} />} title="No coolers match these filters" body="Try removing a filter or switching zone." action={<button className="btn" onClick={clearAll}>Clear filters</button>} />
             ) : (
