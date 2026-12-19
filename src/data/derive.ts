@@ -1,5 +1,5 @@
-import type { Cooler, Issue, ServiceRequest, ActionType, Stage, Condition, IssueCategory, Diagnosis, DiagnosisStatus } from './types';
-import { hoursSince, daysSince, fmtAgo, fmtDaysAgo, nowMs, addHours, fmtDate, todayIso } from './time';
+import type { Cooler, Issue, ServiceRequest, ActionType, Stage, Condition, IssueCategory, Diagnosis, DiagnosisStatus, ManagerAsk, ManagerAskKind } from './types';
+import { hoursSince, daysSince, fmtAgo, fmtDaysAgo, nowMs, addHours, fmtDate, fmtDateTime, todayIso } from './time';
 
 export const TARGET_HOURS = 48;
 export const STALE_VISIT_DAYS = 14;
@@ -252,7 +252,7 @@ export function nextUpdateDue(r: ServiceRequest): { at: string; label: string } 
     case 'in_progress':
       return { at: addHours(lastEventAt(r) ?? r.createdAt, 4), label: 'Work result' };
     case 'awaiting_verification':
-      return { at: addHours(lastEventAt(r) ?? r.createdAt, 24), label: 'Manager checks it works' };
+      return { at: addHours(lastEventAt(r) ?? r.createdAt, 24), label: 'Service desk checks it is cold' };
     default:
       return null;
   }
@@ -274,4 +274,31 @@ export function windowText(r: ServiceRequest) {
   const d = new Date(`${r.windowDate}T12:00:00+05:30`);
   const day = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }).format(d);
   return `${day}, ${r.windowSlot}`;
+}
+
+/** The newest thing the zonal manager asked for on this problem, optionally of one kind. */
+export function lastAsk(i: Issue, kinds?: ManagerAskKind[]): ManagerAsk | undefined {
+  const asks = (i.managerAsks ?? []).filter((a) => !kinds || kinds.includes(a.kind));
+  return asks[asks.length - 1];
+}
+
+/** A problem only the zonal manager can settle: move the cooler or keep it. */
+export function needsDecision(i: Issue, requests: ServiceRequest[]) {
+  if (i.status === 'closed' || lastAsk(i, ['move', 'keep'])) return false;
+  return i.category === 'low_sales' || activeRequestsFor(i.id, requests).some((r) => r.actionType === 'manager_review');
+}
+
+/** A repair that is late or keeps failing: the manager may approve a new cooler. */
+export function canReplace(i: Issue, req: ServiceRequest | undefined) {
+  if (i.status === 'closed' || i.category !== 'cooling_fault' || req?.stage === 'awaiting_verification' || lastAsk(i, ['replace'])) return false;
+  return (!!req && isRepairOverdue(req, i)) || issueAgeHours(i) >= 72 || i.reopenCount > 0;
+}
+
+/** One plain sentence about the cooler right now, and one line of detail. */
+export function coolerNow(c: Cooler): { tone: 'critical' | 'warning' | 'success' | 'neutral'; text: string; sub: string } {
+  if (c.type !== 'Smart') return { tone: 'neutral', text: "No sensor. We can't see it right now.", sub: `Last rep visit ${fmtDate(c.lastVisit)} (${fmtDaysAgo(c.lastVisit)}): ${c.lastInspection ? c.lastInspection.finding : 'cooling OK'}.` };
+  if (c.condition === 'no_signal') return { tone: 'warning', text: 'Sensor not sending.', sub: `Last report ${c.lastSignal ? fmtDateTime(c.lastSignal) : '—'}. The cooler may still be fine.` };
+  if (c.condition === 'switched_off') return { tone: 'warning', text: `No power for ${c.hoursNoPower} hours.`, sub: 'Power cut or switched off at the shop. We do not know yet.' };
+  if (c.condition === 'too_warm') return { tone: 'critical', text: `Not cooling. ${c.tempC}°C now.`, sub: `Warm (above 8°C) for ${c.hoursAbove8} hours.` };
+  return { tone: 'success', text: `Cooling fine. ${c.tempC}°C now.`, sub: 'Cold enough (below 8°C).' };
 }

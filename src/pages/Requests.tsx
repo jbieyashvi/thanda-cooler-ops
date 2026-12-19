@@ -4,8 +4,7 @@ import { Search, X } from 'lucide-react';
 import { useStore } from '../state/store';
 import { useRoute, setQuery, navigate } from '../state/router';
 import { ACTION_LABEL, issueAgeHours, isRepairOverdue, windowText, visitPlanText, nextUpdateDue } from '../data/derive';
-import { fmtDateTime, fmtDuration } from '../data/time';
-import { CoolerTag } from '../components/CoolerGlyph';
+import { fmtDateTime, fmtDuration, hoursSince } from '../data/time';
 import { StageBadge, EmptyState, Pagination, usePaged } from '../components/ui';
 
 const TABS = [
@@ -50,13 +49,13 @@ export function Requests() {
         </div>
         <label className="search">
           <Search size={16} aria-hidden />
-          <span className="sr-only">Search requests</span>
-          <input type="search" placeholder="Search request, cooler or shop" value={search} onChange={(e) => { setSearch(e.target.value); setQuery({ q: e.target.value || null, page: null }); }} />
+          <span className="sr-only">Search jobs</span>
+          <input type="search" placeholder="Search job, cooler or shop" value={search} onChange={(e) => { setSearch(e.target.value); setQuery({ q: e.target.value || null, page: null }); }} />
         </label>
       </div>
       <div className="table-card">
         <div className="table-toolbar">
-          <span className="table-toolbar__count" aria-live="polite"><strong>{rows.length}</strong> {rows.length === 1 ? 'request' : 'requests'}<span className="muted"> · {state.zone === 'All' ? 'all zones' : `${state.zone} zone`}</span></span>
+          <span className="table-toolbar__count" aria-live="polite"><strong>{rows.length}</strong> {rows.length === 1 ? 'job' : 'jobs'}<span className="muted"> · {state.zone === 'All' ? 'all zones' : `${state.zone} zone`}</span></span>
           {q && <div className="chips"><span className="chip">Search: “{q}”<button onClick={() => { setSearch(''); setQuery({ q: null, page: null }); }} aria-label={`Remove search ${q}`}><X size={12} /></button></span></div>}
         </div>
         {rows.length === 0 ? (
@@ -70,7 +69,7 @@ export function Requests() {
                   <th scope="col" className="col-shop">Cooler &amp; shop</th>
                   <th scope="col" className="col-stage">Where it is</th>
                   <th scope="col" className="col-visit">Visit time</th>
-                  <th scope="col" className="col-due">Next update due</th>
+                  <th scope="col" className="col-due">Waiting for</th>
                   <th scope="col" className="col-team">Team</th>
                 </tr>
               </thead>
@@ -86,14 +85,14 @@ export function Requests() {
                       </td>
                       <td>
                         <div className="cell-strong">{cooler.shop}</div>
-                        <div className="cell-sub"><CoolerTag c={cooler} /> · {cooler.id} · {cooler.area}</div>
+                        <div className="cell-sub">{cooler.area}</div>
                       </td>
                       <td data-label="Where it is">
                         <StageBadge stage={r.stage} awaitingSchedule={!r.scheduleConfirmed} compact />
                         <div className="cell-sub">{overdue ? <span className="text-critical">Late · over 2 days</span> : `${r.priority === 'High' ? 'Urgent' : r.priority === 'Low' ? 'Not urgent' : 'Normal'}`}</div>
                       </td>
-                      <td data-label="Visit">{r.scheduleConfirmed ? <>Visit time fixed<div className="cell-sub">{visitPlanText(r)}</div></> : <>No visit time yet<div className="cell-sub">Asked for {windowText(r)}</div></>}</td>
-                      <td data-label="Next update">{due ? <>{fmtDateTime(due.at)}<div className="cell-sub">{due.label}</div></> : <span className="muted">—</span>}</td>
+                      <td data-label="Visit">{r.scheduleConfirmed ? visitPlanText(r) : <><span className="text-warning">No visit time yet</span><div className="cell-sub">Asked for {windowText(r)}</div></>}</td>
+                      <td data-label="Next update">{due ? <>{due.label}<div className={`cell-sub ${hoursSince(due.at) > 0 ? 'text-critical' : ''}`}>{hoursSince(due.at) > 0 ? `${fmtDuration(hoursSince(due.at))} late` : `by ${fmtDateTime(due.at)}`}</div></> : <span className="muted">—</span>}</td>
                       <td data-label="Team" title={r.team}>{r.team.replace(/ \(external partner\)$/, '')}<div className="cell-sub">{r.assignee}</div></td>
                     </tr>
                   );
@@ -102,7 +101,7 @@ export function Requests() {
             </table>
           </div>
         )}
-        <Pagination {...pg} noun="Requests" onPage={(p) => setQuery({ page: p === 1 ? null : String(p) })} onSize={(n) => setQuery({ size: n === 10 ? null : String(n), page: null })} />
+        <Pagination {...pg} noun="Jobs" onPage={(p) => setQuery({ page: p === 1 ? null : String(p) })} onSize={(n) => setQuery({ size: n === 10 ? null : String(n), page: null })} />
       </div>
     </div>
   );

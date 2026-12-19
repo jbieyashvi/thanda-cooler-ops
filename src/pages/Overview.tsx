@@ -4,7 +4,7 @@ import { useStore } from '../state/store';
 import { useViews } from '../state/selectors';
 import { NETWORK, ZONES, AREAS } from '../data/seed';
 import { fmtDaysAgo } from '../data/time';
-import { VERY_STALE_VISIT_DAYS, issueAgeHours, isRepairOverdue, isActive } from '../data/derive';
+import { VERY_STALE_VISIT_DAYS, issueAgeHours, isRepairOverdue, isActive, needsDecision } from '../data/derive';
 import type { CoolerView } from '../data/derive';
 import { navigate } from '../state/router';
 import { Card, SimTag, InfoTip } from '../components/ui';
@@ -13,7 +13,7 @@ import type { Zone } from '../data/types';
 const nf = new Intl.NumberFormat('en-IN');
 
 export function Overview() {
-  const { state } = useStore();
+  const { state, dispatch, toast } = useStore();
   const views = useViews();
   const zones: Zone[] = state.zone === 'All' ? ZONES : [state.zone];
 
@@ -48,6 +48,12 @@ export function Overview() {
     .filter((v) => v.tier !== 'none')
     .sort((a, b) => (a.tier === b.tier ? 0 : a.tier === 'confirmed' ? -1 : 1) || Number(b.overdue) - Number(a.overdue) || b.cooler.casesMonthly - a.cooler.casesMonthly)
     .slice(0, 6);
+
+  // Problems only the manager can settle: move the cooler or keep it.
+  const decisions = useMemo(() => {
+    const byId = new Map(views.map((v) => [v.cooler.id, v.cooler]));
+    return state.issues.filter((i) => byId.has(i.coolerId) && needsDecision(i, state.requests)).map((i) => ({ i, c: byId.get(i.coolerId)! }));
+  }, [views, state.issues, state.requests]);
 
   // How the repair partner is doing on this zone's open jobs.
   const partners = useMemo(() => {
@@ -148,6 +154,29 @@ export function Overview() {
         />
       </div>
 
+      {decisions.length > 0 && (
+        <Card title="Waiting for your decision" info="Only you can decide these. The service desk does the work after you decide." className="card--flush">
+          <ul className="fix-list">
+            {decisions.map(({ i, c }) => (
+              <li key={i.id} className="decide-row">
+                <button className="fix-row" onClick={() => navigate(`issues/${i.id}`)}>
+                  <span className="prio-dot prio-dot--verify" aria-hidden />
+                  <span className="fix-row__main">
+                    <b>{c.shop}</b>
+                    <small>{c.area} · sells only {c.casesMonthly} cases a month · Thanda {c.share}% of the cooler</small>
+                  </span>
+                  <span className="fix-row__how fix-row__how--verify">{i.category === 'low_sales' ? 'Sales low again' : 'Move this cooler?'}</span>
+                </button>
+                <span className="decide-row__btns">
+                  <button className="btn btn--sm btn--primary" onClick={() => { dispatch({ type: 'MANAGER_ASK', issueId: i.id, kind: 'move' }); toast('Service desk will plan the move', 'success'); }}>Move it</button>
+                  <button className="btn btn--sm" onClick={() => { dispatch({ type: 'MANAGER_ASK', issueId: i.id, kind: 'keep' }); toast('Cooler stays at this shop', 'success'); }}>Keep it</button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
       <Card
         title="Fix these first"
         info="Not cooling first, then late repairs, then the shops that sell the most."
@@ -202,7 +231,7 @@ export function Overview() {
           <ul className="partner-list">
             {partners.map((p) => (
               <li key={p.name}>
-                <button className="partner-row" onClick={() => navigate('requests')}>
+                <button className="partner-row" onClick={() => navigate('issues')}>
                   <Wrench size={16} aria-hidden className="muted" />
                   <b>{p.name}</b>
                   <span>{p.open} open</span>

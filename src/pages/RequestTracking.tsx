@@ -93,9 +93,9 @@ export function RequestTracking({ requestId }: { requestId: string }) {
             {!req.scheduleConfirmed && <div className="small muted">Requested {windowText(req)} — not booked</div>}
           </div>
           <div>
-            <div className="label-sm">Next update due</div>
-            <div className={`track-val ${duePassed && !closed ? 'text-critical' : ''}`}>{due ? fmtDateTime(due.at) : closed ? 'None — closed' : '—'}</div>
-            {due && <div className="small muted">{due.label}{duePassed ? ' · late' : ''}</div>}
+            <div className="label-sm">Waiting for</div>
+            <div className={`track-val ${duePassed && !closed ? 'text-critical' : ''}`}>{due ? due.label : closed ? 'Nothing — closed' : '—'}</div>
+            {due && <div className={`small ${duePassed ? 'text-critical' : 'muted'}`}>{duePassed ? `${fmtDuration(hoursSince(due.at))} late` : `by ${fmtDateTime(due.at)}`}</div>}
           </div>
         </div>
         <div className="track-sla">
@@ -134,7 +134,7 @@ export function RequestTracking({ requestId }: { requestId: string }) {
             <a className="btn btn--sm" href={`#/flows/w3?request=${req.id}`}>Preview messages (W3)</a>
           </Card>
 
-          {!closed && (
+          {!closed && state.role === 'desk' && (
             <div className="proto-box">
               <span className="proto-box__tag">Prototype controls · simulate the assignee</span>
               <p className="small muted">These stand in for actions taken by the partner or rep in their own systems.</p>

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import type {
-  ActionType, Cooler, Draft, Inspection, Issue, PendingInspection, Role, ServiceRequest, ShopMessage, TimelineEvent, ZoneFilter, Confirmation, IssueCategory, IssueSource,
+  ActionType, Cooler, ManagerAskKind, Draft, Inspection, Issue, PendingInspection, Role, ServiceRequest, ShopMessage, TimelineEvent, ZoneFilter, Confirmation, IssueCategory, IssueSource,
 } from '../data/types';
 import { sampleCoolers, simulatedCoolers, seedState, MANAGERS } from '../data/seed';
 import { nowIso, setClockOffset } from '../data/time';
@@ -25,7 +25,7 @@ export interface AppState {
   walkthrough: { id: 1 | 2; step: number } | null;
 }
 
-const VERSION = 3;
+const VERSION = 4;
 const KEY = 'thanda-cooler-ops-demo-v2';
 
 export function freshState(): AppState {
@@ -98,6 +98,7 @@ export type Action =
   | { type: 'SHOP_CONFIRM'; requestId: string; working: boolean }
   | { type: 'CLOSE_ISSUE'; issueId: string; followUp: string | null; note: string }
   | { type: 'REOPEN_ISSUE'; issueId: string; reason: string }
+  | { type: 'MANAGER_ASK'; issueId: string; kind: ManagerAskKind }
   | { type: 'SET_MOBILE'; patch: Partial<AppState['mobile']> }
   | { type: 'WALKTHROUGH'; value: AppState['walkthrough'] };
 
@@ -181,6 +182,16 @@ function reducer(state: AppState, a: Action): AppState {
         events: [...i.events, ev(`${labelFor(r.actionType)} — ${r.id} created`, actorFor(s.role, s.zone), `Owner: ${r.assignee}`, 'info')],
       }));
       return s;
+    }
+    case 'MANAGER_ASK': {
+      const s = tick(state);
+      const by = actorFor(s.role, s.zone);
+      const title = { remind: 'Manager asked the service desk to hurry', replace: 'Manager approved a new cooler for this shop', move: 'Manager decided: move the cooler to another shop', keep: 'Manager decided: keep the cooler here' }[a.kind];
+      return mapIssue(s, a.issueId, (i) => ({
+        ...i,
+        managerAsks: [...(i.managerAsks ?? []), { at: nowIso(), kind: a.kind, by }],
+        events: [...i.events, ev(title, by, undefined, a.kind === 'remind' ? 'warning' : 'info')],
+      }));
     }
     case 'ESCALATE': {
       let s = tick(state);

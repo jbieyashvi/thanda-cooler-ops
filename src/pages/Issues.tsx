@@ -1,12 +1,11 @@
-import { CoolerTag } from '../components/CoolerGlyph';
 import { useMemo, useState, useEffect } from 'react';
 import { Inbox } from 'lucide-react';
 import { Search, X, Stethoscope } from 'lucide-react';
 import { useStore } from '../state/store';
 import { useRoute, setQuery, navigate } from '../state/router';
-import { activeRequestsFor, issueAgeHours, isRepairOverdue, issueTargetState, ACTION_LABEL, symptomState, CATEGORY_LABEL, diagnosisOf, DIAGNOSIS_LABEL } from '../data/derive';
+import { activeRequestsFor, lastAsk, issueAgeHours, isRepairOverdue, issueTargetState, symptomState, CATEGORY_LABEL, diagnosisOf, DIAGNOSIS_LABEL } from '../data/derive';
 import { fmtDateTime, fmtDuration } from '../data/time';
-import { Badge, StageBadge, EmptyState, Pagination, usePaged, SimTag } from '../components/ui';
+import { Badge, StageBadge, EmptyState, Pagination, usePaged } from '../components/ui';
 import type { Issue } from '../data/types';
 
 const TABS = [
@@ -44,7 +43,9 @@ export function Issues() {
       .sort((a, b) => {
         const oa = a.req && isRepairOverdue(a.req, a.i) ? 1 : 0;
         const ob = b.req && isRepairOverdue(b.req, b.i) ? 1 : 0;
-        return ob - oa || (a.i.confirmation === 'confirmed' ? -1 : 0) - (b.i.confirmation === 'confirmed' ? -1 : 0) || issueAgeHours(b.i) - issueAgeHours(a.i);
+        const ma = a.i.status !== 'closed' && lastAsk(a.i) ? 1 : 0;
+        const mb = b.i.status !== 'closed' && lastAsk(b.i) ? 1 : 0;
+        return mb - ma || ob - oa || (a.i.confirmation === 'confirmed' ? -1 : 0) - (b.i.confirmation === 'confirmed' ? -1 : 0) || issueAgeHours(b.i) - issueAgeHours(a.i);
       });
   }, [state, tab, q]);
 
@@ -114,7 +115,6 @@ export function Issues() {
                   <th scope="col" className="col-sym">Problem &amp; reason</th>
                   <th scope="col" className="col-age">Age</th>
                   <th scope="col" className="col-work">Who is on it</th>
-                  <th scope="col" className="col-owner">Person</th>
                 </tr>
               </thead>
               <tbody>
@@ -128,7 +128,8 @@ export function Issues() {
                       </td>
                       <td>
                         <div className="cell-strong">{cooler.shop}</div>
-                        <div className="cell-sub"><CoolerTag c={cooler} /> · {cooler.id} · {cooler.area} {cooler.simulated && <SimTag />}</div>
+                        <div className="cell-sub">{cooler.area}</div>
+                        {(() => { const a = lastAsk(i); return a && i.status !== 'closed' ? <div className="ask-chip">Manager: {a.kind === 'remind' ? 'hurry' : a.kind === 'replace' ? 'new cooler' : a.kind === 'move' ? 'move cooler' : 'keep cooler'}</div> : null; })()}
                       </td>
                       <td data-label="Problem & reason">
                         <Conf i={i} withCategory={false} />
@@ -142,16 +143,15 @@ export function Issues() {
                       <td data-label="Who is on it">
                         {req ? (
                           <>
-                            <StageBadge stage={req.stage} awaitingSchedule={!req.scheduleConfirmed} compact />
-                            <div className="cell-sub">{req.stage === 'assigned' && !req.scheduleConfirmed ? <span className="text-warning">No visit time yet</span> : ACTION_LABEL[req.actionType]} · <span className="mono">{req.id}</span></div>
+                            <div className="strong" title={req.team}>{req.actionType === 'technician' ? req.team.replace(/\s*\(.*\)$/, '') : req.assignee}</div>
+                            <div className="cell-sub">{req.stage === 'assigned' && !req.scheduleConfirmed ? <span className="text-warning">No visit time yet</span> : <StageBadge stage={req.stage} awaitingSchedule={!req.scheduleConfirmed} compact />}</div>
                           </>
                         ) : i.status === 'closed' ? (
                           <Badge tone="success">Done</Badge>
                         ) : (
-                          <Badge tone="warning">Not given to anyone</Badge>
+                          <Badge tone="warning">Nobody yet</Badge>
                         )}
                       </td>
-                      <td data-label="Person">{req ? req.assignee : i.status === 'closed' ? '—' : 'Not given yet'}{req && <div className="cell-sub" title={req.team}>{req.team.replace(/ \(external partner\)$/, '')}</div>}</td>
                     </tr>
                   );
                 })}

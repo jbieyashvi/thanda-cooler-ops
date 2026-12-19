@@ -2,8 +2,8 @@ import { Phone, ArrowRight } from 'lucide-react';
 import { useStore } from '../state/store';
 import { useCooler } from '../state/selectors';
 import { useRoute, setQuery, navigate } from '../state/router';
-import { fmtDate, fmtDateTime, daysSince, fmtDaysAgo } from '../data/time';
-import { visitPlanText } from '../data/derive';
+import { fmtDateTime, daysSince } from '../data/time';
+import { visitPlanText, coolerNow } from '../data/derive';
 import { Drawer, SimTag } from './ui';
 import { CoolerGlyph, coolerSignal } from './CoolerGlyph';
 
@@ -48,17 +48,7 @@ export function CoolerDrawer() {
     navigate(`issues/${issueId}/act?step=assign&from=cooler`);
   };
 
-  // One plain sentence about the cooler, then one line of detail. Nothing else.
-  const lastVisit = `Last rep visit ${fmtDate(c.lastVisit)} (${fmtDaysAgo(c.lastVisit)})`;
-  const happening: { tone: 'critical' | 'warning' | 'success' | 'neutral'; text: string; sub: string } = !smart
-    ? { tone: 'neutral', text: "No sensor. We can't see it right now.", sub: `${lastVisit}: ${c.lastInspection ? c.lastInspection.finding : 'cooling OK'}.` }
-    : c.condition === 'no_signal'
-      ? { tone: 'warning', text: 'Sensor not sending.', sub: `Last report ${c.lastSignal ? fmtDateTime(c.lastSignal) : '—'}. The cooler may still be fine.` }
-      : c.condition === 'switched_off'
-        ? { tone: 'warning', text: `No power for ${c.hoursNoPower} hours.`, sub: 'Power cut or switched off at the shop. We do not know yet.' }
-        : c.condition === 'too_warm'
-          ? { tone: 'critical', text: `Not cooling. ${c.tempC}°C now.`, sub: `Warm (above 8°C) for ${c.hoursAbove8} hours.` }
-          : { tone: 'success', text: `Cooling fine. ${c.tempC}°C now.`, sub: 'Cold enough (below 8°C).' };
+  const happening = coolerNow(c);
   const late = !!req && v.overdue && !/late/i.test(v.nextAction);
   const whoOn = req
     ? `${req.assignee} · ${req.scheduleConfirmed ? visitPlanText(req) : 'no visit time yet'}`

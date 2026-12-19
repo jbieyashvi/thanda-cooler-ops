@@ -91,6 +91,15 @@ export interface Issue {
   shopkeeper?: { working: boolean; at: string };
   followUpVisit?: string | null;
   diagnosis?: Diagnosis;
+  /** What the zonal manager asked for on this problem (newest last). */
+  managerAsks?: ManagerAsk[];
+}
+
+export type ManagerAskKind = 'remind' | 'replace' | 'move' | 'keep';
+export interface ManagerAsk {
+  at: string;
+  kind: ManagerAskKind;
+  by: string;
 }
 
 /**

@@ -18,12 +18,11 @@ const WT: Record<1 | 2, { title: string; who: string; start: string; zone: AppSt
     zone: 'North',
     role: 'manager',
     steps: [
-      { title: 'Open the attention queue', body: 'On the overview, choose “View attention queue” (or the Overdue card).', advance: (r) => r.path[0] === 'coolers' },
+      { title: 'Open the attention queue', body: 'On the overview, choose “See all problems”.', advance: (r) => r.path[0] === 'coolers' },
       { title: 'Open Gupta Kirana (TC-10232)', body: 'Select the Gupta Kirana row. It is at the top: cooling issue detected, repair overdue.', advance: (r) => r.query.get('cooler') === 'TC-10232' },
-      { title: 'Review the existing repair', body: 'A repair already exists, so the drawer offers “Review existing repair” instead of creating a new one.', advance: (r) => r.path[0] === 'issues' && r.path[1] === 'ISS-10232' && !r.path[2] },
-      { title: 'Tell a senior', body: 'The manager does not give work — Service desk does. The repair is late, so choose “Repair late · tell a senior”.', advance: (r) => r.path[0] === 'requests' && r.path[1] === 'TH-10232' },
-      { title: 'Escalate', body: 'The slot was never confirmed. Choose “Escalate”, pick a reason and confirm.', advance: (_r, s) => (s.requests.find((x) => x.id === 'TH-10232')?.escalations.length ?? 0) > 0 },
-      { title: 'Done', body: 'The same request is now High priority with an escalation in its timeline. No duplicate repair was created.', advance: () => false },
+      { title: 'Review the existing repair', body: 'A repair already exists, so the drawer offers “See the repair” instead of making a new one.', advance: (r) => r.path[0] === 'issues' && r.path[1] === 'ISS-10232' && !r.path[2] },
+      { title: 'Tell a senior', body: 'The manager does not give work — the Service desk does. The repair is late and no visit time was given, so choose “Tell a senior”.', advance: (_r, s) => (s.requests.find((x) => x.id === 'TH-10232')?.escalations.length ?? 0) > 0 },
+      { title: 'Done', body: 'The repair team’s supervisor was told. The same repair is now High priority. No second repair was made.', advance: () => false },
     ],
   },
   2: {
@@ -33,7 +32,7 @@ const WT: Record<1 | 2, { title: string; who: string; start: string; zone: AppSt
     zone: 'South',
     role: 'desk',
     steps: [
-      { title: 'Filter to stale basic coolers', body: 'Choose the saved view “Basic · last visit 14+ days”.', advance: (r) => r.query.get('type') === 'Basic' && !!r.query.get('visit') },
+      { title: 'Find coolers nobody visited', body: 'Set the filters: Cooler type “Basic” and Last visit “Visited 14+ days ago”.', advance: (r) => r.query.get('type') === 'Basic' && !!r.query.get('visit') },
       { title: 'Open Raju Provisions (TC-20418)', body: 'Condition is unknown — no sensor, last visit weeks ago, and an unverified complaint.', advance: (r) => r.query.get('cooler') === 'TC-20418' },
       { title: 'Request inspection', body: 'Choose “Request inspection”. The prototype switches you to the Service desk with the cooler preselected.', advance: (r) => r.path[0] === 'issues' && r.path[1] === 'ISS-20418' && r.path[2] === 'act' },
       { title: 'Assign the rep and review', body: 'Routing sends it to Kiran Rao. Pick a time window and priority, then choose Review. Try submitting empty first to see validation.', advance: (r) => r.query.get('step') === 'review' },

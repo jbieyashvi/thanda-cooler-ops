@@ -6,10 +6,10 @@ import { useViews } from '../state/selectors';
 import { useRoute, setQuery } from '../state/router';
 import { AREAS, ZONES } from '../data/seed';
 import { CONDITION_LABEL, STALE_VISIT_DAYS, type CoolerView } from '../data/derive';
-import { fmtDate, fmtDateTime, fmtDuration } from '../data/time';
+import { fmtDuration } from '../data/time';
 import { issueAgeHours, issueTargetState, diagnosisOf, DIAGNOSIS_LABEL, symptomState } from '../data/derive';
 import { CoolerGlyph, coolerSignal } from '../components/CoolerGlyph';
-import { ConditionBadge, EmptyState, Callout, SimTag, Pagination, usePaged } from '../components/ui';
+import { ConditionBadge, EmptyState, Callout, Pagination, usePaged } from '../components/ui';
 import type { Condition, ZoneFilter } from '../data/types';
 
 const ATTENTION: Record<string, string> = {
@@ -21,12 +21,6 @@ const ATTENTION: Record<string, string> = {
   all: 'All coolers',
 };
 
-const PRESETS = [
-  { label: 'Not cooling', q: { attention: 'confirmed' } },
-  { label: 'Repair late', q: { attention: 'overdue' } },
-  { label: 'No sensor · not visited 14+ days', q: { attention: 'all', type: 'Basic', visit: '14' } },
-  { label: 'Sensor not sending', q: { attention: 'all', cond: 'no_signal' } },
-];
 
 export function Coolers() {
   const { state, dispatch } = useStore();
@@ -99,18 +93,6 @@ export function Coolers() {
           <button role="radio" aria-checked={!isMap} className={!isMap ? 'is-on' : ''} onClick={() => setQuery({ view: null })}><List size={15} aria-hidden /> List</button>
           <button role="radio" aria-checked={isMap} className={isMap ? 'is-on' : ''} onClick={() => setQuery({ view: 'map', page: null })}><MapIcon size={15} aria-hidden /> Map</button>
         </div>
-      </div>
-
-      <div className="presets" role="group" aria-label="Saved views">
-        <span className="presets__label">Saved views</span>
-        {PRESETS.map((p) => {
-          const on = Object.entries(p.q).every(([k, v]) => (query.get(k) ?? (k === 'attention' ? 'needs' : '')) === v) && (p.q.type ? true : !type) && (p.q.visit ? true : !visit) && !signal;
-          return (
-            <button key={p.label} className={`chip-btn ${on ? 'is-on' : ''}`} aria-pressed={on} onClick={() => { setSearch(''); setQuery({ q: null, area: null, type: null, cond: null, visit: null, signal: null, page: null, ...p.q }, false); }}>
-              {p.label}
-            </button>
-          );
-        })}
       </div>
 
       <div className="filters" role="search">
@@ -276,21 +258,19 @@ function Row({ v }: { v: CoolerView }) {
           <CoolerGlyph kind={sig.kind} state={sig.state} size={26} title={sig.detail} />
           <div>
             <button className="cell-link mono" onClick={(e) => { e.stopPropagation(); open(); }} aria-label={`Open ${c.id}, ${c.shop}`}>{c.id}</button>
-            <div className={`cell-sub ctag-text ctag-text--${sig.state}`}>{sig.kind === 'smart' ? sig.label : 'No sensor'}</div>
           </div>
         </div>
       </td>
       <td>
         <div className="cell-strong">{c.shop}</div>
-        <div className="cell-sub">{c.area}, {c.city}{c.simulated ? <> <SimTag /></> : ''}</div>
+        <div className="cell-sub">{c.area}, {c.city}</div>
       </td>
       <td data-label="Is it cooling?">
         <ConditionBadge c={c} />
-        {v.tier !== 'none' && <div className={`cell-sub tier-text tier-text--${v.tier}`}><span className={`prio-dot prio-dot--${v.tier}`} aria-hidden />{v.tier === 'confirmed' ? (v.overdue ? 'Not cooling · repair late' : 'Not cooling') : 'Need a check'}</div>}
+        {v.overdue ? <div className="cell-sub text-critical strong">Repair late</div> : v.tier === 'verify' && <div className="cell-sub tier-text tier-text--verify"><span className="prio-dot prio-dot--verify" aria-hidden />Need a check</div>}
       </td>
       <td data-label="Last checked">
         <span className={v.freshness.stale ? 'stale' : ''}>{v.freshness.text}</span>
-        <div className="cell-sub">{c.type === 'Basic' ? `Last rep visit ${fmtDate(c.lastVisit)}` : c.lastSignal ? `Last reading ${fmtDateTime(c.lastSignal)}` : ''}</div>
       </td>
       <td data-label="Problem" className="next-cell">
         {v.issue ? (

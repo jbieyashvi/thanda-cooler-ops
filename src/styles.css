@@ -1914,3 +1914,29 @@ h3 { font-size: 14px; }
   .partner-row b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .partner-row > svg:first-child { display: none; }
 }
+
+/* Manager problem page: one screen, three blocks */
+.mi-head { margin: 4px 0 16px; }
+.mi-head h1 { margin: 2px 0 8px; }
+.mi-status { display: inline-block; font-weight: 600; font-size: 14px; padding: 4px 10px; border-radius: 999px; background: var(--neutral-soft); }
+.mi-status--critical { background: var(--critical-soft); color: var(--critical); }
+.mi-status--warning { background: var(--warning-soft); color: var(--warning); }
+.mi-status--success { background: var(--success-soft); color: var(--success); }
+.mi-card { padding: 4px 0; }
+.mi-card .dsimple { margin: 0; border-radius: 0; border: 0; border-bottom: 1px solid var(--border); padding: 16px 20px; }
+.mi-card .dsimple:last-child { border-bottom: 0; }
+.mi-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; align-items: center; }
+.mi-done { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 4px; font-size: 13px; color: var(--success); }
+.mi-done li { display: flex; gap: 6px; align-items: center; }
+.mi-more { margin-top: 16px; padding: 4px 16px; }
+.mi-more__h { margin: 16px 0 8px; }
+.page--narrow { max-width: 760px; }
+.decide-row { display: flex; align-items: center; gap: 8px; padding-right: 16px; }
+.decide-row .fix-row { flex: 1; min-width: 0; }
+.decide-row__btns { display: flex; gap: 6px; flex-shrink: 0; }
+.ask-chip { display: inline-block; margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--warning); background: var(--warning-soft); padding: 1px 8px; border-radius: 999px; }
+@media (max-width: 720px) {
+  .decide-row { flex-direction: column; align-items: stretch; padding: 0 0 12px; gap: 0; }
+  .decide-row__btns { padding: 0 16px; }
+  .decide-row__btns .btn { flex: 1; }
+}

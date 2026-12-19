@@ -495,7 +495,7 @@ export function seedState(coolers: Cooler[]) {
     }
 
     // repeated low sales — relocation consideration
-    if (zone === 'West' || zone === 'East') {
+    if (zone === 'West' || zone === 'East' || zone === 'North') {
       const b3 = basics[9];
       b3.share = 20;
       b3.casesMonthly = 3;

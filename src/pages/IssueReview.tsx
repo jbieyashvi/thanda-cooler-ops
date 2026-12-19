@@ -2,10 +2,11 @@ import { CoolerTag } from '../components/CoolerGlyph';
 import { ArrowRight, Radio, MessageSquare, ClipboardCheck, Server, ShieldCheck, Wrench, ArrowLeft } from 'lucide-react';
 import { useStore } from '../state/store';
 import { navigate } from '../state/router';
-import { activeRequestsFor, issueAgeHours, isRepairOverdue, ACTION_LABEL, windowText, visitPlanText, nextUpdateDue, CONDITION_LABEL, symptomState, CATEGORY_LABEL, diagnosisOf, stageLabel } from '../data/derive';
+import { activeRequestsFor, lastAsk, issueAgeHours, isRepairOverdue, ACTION_LABEL, windowText, visitPlanText, nextUpdateDue, CONDITION_LABEL, symptomState, CATEGORY_LABEL, diagnosisOf, stageLabel } from '../data/derive';
 import { fmtDateTime, fmtDuration, fmtDate, fmtAgo } from '../data/time';
 import { Card, KV, SlaBar, StageBadge, Timeline, Callout, Badge, ConditionBadge, ShareBar, SimTag, EmptyState, DiagnosisBadge, Disclosure } from '../components/ui';
 import { DeskOnly } from '../components/Role';
+import { ManagerIssue } from './ManagerIssue';
 import type { Evidence } from '../data/types';
 
 const EV_ICON: Record<Evidence['kind'], typeof Radio> = { sensor: Radio, complaint: MessageSquare, inspection: ClipboardCheck, system: Server };
@@ -15,6 +16,7 @@ export function IssueReview({ issueId }: { issueId: string }) {
   const { state } = useStore();
   const issue = state.issues.find((i) => i.id === issueId);
   if (!issue) return <div className="page"><EmptyState title="Problem not found" body={`${issueId} does not exist in this demo. It may have been removed by a reset.`} action={<a className="btn" href="#/issues">Back to issues</a>} /></div>;
+  if (state.role === 'manager') return <ManagerIssue issue={issue} />;
   const cooler = state.coolers.find((c) => c.id === issue.coolerId)!;
   const active = activeRequestsFor(issue.id, state.requests);
   const past = state.requests.filter((r) => r.issueId === issue.id && r.stage === 'closed');
@@ -23,7 +25,6 @@ export function IssueReview({ issueId }: { issueId: string }) {
   const overdue = !!(req && isRepairOverdue(req, issue));
   const closed = issue.status === 'closed';
   const awaitingVerification = req?.stage === 'awaiting_verification';
-  const owner = req ? req.assignee : closed ? '—' : 'Not given to anyone yet';
   const due = req ? nextUpdateDue(req) : null;
   const sym = symptomState(issue);
   const latest = [...issue.evidence].sort((a, b) => b.at.localeCompare(a.at))[0];
@@ -68,6 +69,7 @@ export function IssueReview({ issueId }: { issueId: string }) {
         </Callout>
       )}
       {closed && <Callout tone="success" title={`Closed ${issue.closedAt ? fmtDateTime(issue.closedAt) : ''}`}>{issue.verification ? `Checked by ${issue.verification.source.toLowerCase()} · ${fmtDateTime(issue.verification.at)}` : 'Closed after checking it is cold.'}</Callout>}
+      {(() => { const a = lastAsk(issue); return a && !closed ? <Callout tone="warning" title={a.kind === 'remind' ? 'Manager asked you to hurry' : a.kind === 'replace' ? 'Manager approved a new cooler' : a.kind === 'move' ? 'Manager decided: move the cooler' : 'Manager decided: keep the cooler here'}>{a.by} · {fmtDateTime(a.at)}</Callout> : null; })()}
       {issue.reopenCount > 0 && !closed && <Callout tone="warning">This issue has been reopened {issue.reopenCount} time{issue.reopenCount > 1 ? 's' : ''}. Check if the last repair really fixed it.</Callout>}
 
       <section className="card issue-summary" aria-label="Issue summary">
@@ -137,12 +139,11 @@ export function IssueReview({ issueId }: { issueId: string }) {
               items={[
                 ['Shop first told us', `${fmtDateTime(issue.reportedAt)} · ${issue.reportedBy}`],
                 ['Open for', closed ? `Closed after ${fmtDuration(age)}` : fmtDuration(age)],
-                ['Who is on it', owner],
               ]}
             />
           </Card>
 
-          <Card title="Work already given" subtitle={active.length ? 'Only one open job of each type is allowed.' : undefined}>
+          <Card title="Work already given">
             {active.length === 0 ? (
               <p className="muted small">No active request. {closed ? '' : 'Choose the next action to assign work.'}</p>
             ) : (
@@ -179,16 +180,18 @@ export function IssueReview({ issueId }: { issueId: string }) {
               <ConditionBadge c={cooler} withSub />
               <KV
                 items={[
-                  ['Type', cooler.type === 'Smart' ? 'Has sensor · reading every 15 min' : 'No sensor'],
+                  ['Type', cooler.type === 'Smart' ? 'Has sensor' : 'No sensor'],
                   ['Is it cooling?', cooler.type === 'Basic' ? "Can't see — no sensor" : CONDITION_LABEL[cooler.condition]],
                   ['Last rep visit', `${fmtDate(cooler.lastVisit)} · ${cooler.lastInspection?.by ?? cooler.rep}`],
                   ['Shop owner', `${cooler.owner} · ${cooler.contactPref === 'whatsapp' ? 'WhatsApp' : cooler.contactPref === 'sms' ? 'SMS' : cooler.contactPref === 'call' ? 'Call' : 'No updates'}`],
                 ]}
               />
-              <div>
-                <div className="label-sm">Thanda share of shelf (sales)</div>
-                <ShareBar value={cooler.share} caption={`at last visit ${fmtDate(cooler.lastVisit)}`} />
-              </div>
+              {(issue.category === 'low_sales' || issue.category === 'stocking') && (
+                <div>
+                  <div className="label-sm">Thanda share of shelf (sales)</div>
+                  <ShareBar value={cooler.share} caption={`at last visit ${fmtDate(cooler.lastVisit)}`} />
+                </div>
+              )}
             </div>
           </Card>
 
