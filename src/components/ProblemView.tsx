@@ -2,13 +2,14 @@ import { useState, type ReactNode } from 'react';
 import { ArrowRight, Check, Phone } from 'lucide-react';
 import { useStore, actorFor } from '../state/store';
 import { navigate } from '../state/router';
-import { activeRequestsFor, suspectedMisuse, nextUpdate, lastAsk, issueAgeHours, isRepairOverdue, windowText, visitPlanText, coolerNow, needsDecision, canReplace, diagnosisOf, DIAGNOSIS_LABEL, TARGET_HOURS } from '../data/derive';
+import { activeRequestsFor, suspectedMisuse, nextUpdate, lastAsk, issueAgeHours, isRepairOverdue, windowText, coolerNow, needsDecision, canReplace, diagnosisOf, freshness, DIAGNOSIS_LABEL, TARGET_HOURS } from '../data/derive';
 import { fmtDuration, fmtDate, fmtDateTime, fmtAgo, todayIso, nowIso, isoDateOnly, addHours } from '../data/time';
 import { TECH_PARTNER } from '../data/seed';
 import { Disclosure, Timeline, Modal } from './ui';
 import { VerifyDialog } from './VerifyDialog';
 import { DecisionDialog, type Decision } from './DecisionDialog';
 import { recommend, routeFor } from '../pages/ActionWizard';
+import { NextChip, nextStep } from './NextChip';
 import type { ActionType, Cooler, ServiceRequest } from '../data/types';
 
 const ACT_TITLE: Record<ActionType, string> = { technician: 'Assign technician', inspection: 'Request inspection', conversation: 'Contact shopkeeper', manager_review: 'Ask manager' };
@@ -201,44 +202,66 @@ export function useProblemView(issueId: string | null | undefined) {
   if (!desk && decided) done.push(decided.kind === 'replace' ? `You approved a replacement · ${fmtAgo(decided.at)} · service desk is arranging it` : decided.kind === 'move' ? `You approved planning a move · ${fmtAgo(decided.at)} · service desk is planning it` : `You decided to keep the cooler here · ${fmtAgo(decided.at)}`);
   if (issue.shopkeeper) done.push(issue.shopkeeper.working ? `Shop says it is cold · ${fmtAgo(issue.shopkeeper.at)}` : `Shop says still not cold · ${fmtAgo(issue.shopkeeper.at)}`);
 
+  // Evidence, schedule and activity: the facts both roles need without opening anything.
+  const fresh = freshness(cooler);
+  const step = closed ? null : nextStep(issue, cooler, state.requests, state.role, true);
+  const visit = !req
+    ? null
+    : checking ? { text: 'Visit done · technician says it is fixed', tone: '' }
+    : req.stage === 'in_progress' ? { text: `${req.actionType === 'technician' ? 'Technician' : req.assignee.split(' ')[0]} at the shop now`, tone: '' }
+    : req.scheduleConfirmed ? { text: `${windowText(req)} · confirmed`, tone: '' }
+    : { text: `${windowText(req)} · not confirmed yet`, tone: dayPassed ? 'text-critical' : 'text-warning' };
+  const activity = [...issue.events, ...(req?.events ?? [])].sort((x, y) => y.at.localeCompare(x.at));
+
   const body = (
     <>
       <span className={`mi-status mi-status--${status.tone}`}>{status.text}</span>
       {desk && ask && !closed && <p className="pd-ask">{ASK_TITLE[ask.kind]} · {fmtAgo(ask.at)}</p>}
 
-      <section className={`dsimple dsimple--${issue.category === 'cooling_fault' ? now.tone : 'warning'}`} aria-label="What is wrong">
-        <div className="label-sm">What is wrong</div>
+      <section className={`dsimple dsimple--${issue.category === 'cooling_fault' ? now.tone : 'warning'}`} aria-label="Condition">
+        <div className="label-sm">Condition</div>
         <p className="dsimple__main">{wrong.text}</p>
         <p className="dsimple__sub">{wrong.sub}</p>
-        {issue.complaint && <p className="dsimple__sub">Shop said: “{issue.complaint}”</p>}
+        <p className={`dsimple__sub ${fresh.stale ? 'stale' : ''}`}>Evidence: {fresh.text}</p>
       </section>
 
       {!closed && (
-        <section className="dsimple" aria-label="Who is on it">
-          <div className="label-sm">Who is on it</div>
+        <section className="dsimple" aria-label="Owner and visit">
+          <div className="label-sm">Owner · visit</div>
           {req ? (
             <>
-              <p className="dsimple__line">{who} · {checking ? 'says it is fixed' : req.scheduleConfirmed ? visitPlanText(req) : 'visit requested, not confirmed'}</p>
-              <p className="dsimple__sub">
-                Job <span className="mono">{req.id}</span> · {req.priority === 'High' ? 'urgent' : req.priority === 'Low' ? 'not urgent' : 'normal'}
-                <br />Next update: {nextUpdate(req)}
-                {dayPassed && <><br /><span className="text-critical">Asked for {windowText(req)}. That day has passed.</span></>}
-              </p>
+              <p className="dsimple__line">{who}</p>
+              <dl className="pv-facts">
+                <dt>Visit</dt><dd className={visit?.tone}>{visit?.text}{dayPassed && ' · day has passed'}</dd>
+                <dt>Job</dt><dd><span className="mono">{req.id}</span> · {req.priority === 'High' ? 'urgent' : req.priority === 'Low' ? 'not urgent' : 'normal'}</dd>
+                <dt>Next update</dt><dd>{nextUpdate(req)}</dd>
+              </dl>
             </>
           ) : decide ? (
             <p className="dsimple__line">Waiting for the manager to move or keep the cooler.</p>
           ) : (
-            <p className="dsimple__line text-warning">Nobody yet · waiting {fmtDuration(age)}</p>
+            <>
+              <p className="dsimple__line text-warning">Nobody yet · waiting {fmtDuration(age)}</p>
+              <p className="dsimple__sub">No visit planned yet.</p>
+            </>
           )}
         </section>
       )}
 
-      {(note || done.length > 0 || demo) && (
-        <section className="dsimple" aria-label={desk ? 'What you do' : 'What you can do'}>
-          <div className="label-sm">{closed ? 'Closed' : desk ? 'What you do' : 'What you can do'}</div>
+      {(step || note || done.length > 0 || demo) && (
+        <section className="dsimple" aria-label={closed ? 'Closed' : 'Next action'}>
+          <div className="label-sm">{closed ? 'Closed' : 'Next action'}</div>
+          {step && <div className="pv-next"><NextChip step={step} /></div>}
           {note}
           {done.length > 0 && <ul className="mi-done">{done.map((d) => <li key={d}><Check size={14} aria-hidden /> {d}</li>)}</ul>}
           {demo && <div className="demo-box" aria-label={`Demo: act as ${who}`}><span className="demo-box__tag">Demo</span>{demo}</div>}
+        </section>
+      )}
+
+      {activity.length > 0 && (
+        <section className="dsimple pv-activity" aria-label="Latest activity">
+          <div className="label-sm">Latest activity</div>
+          <Timeline events={activity.slice(0, 2)} />
         </section>
       )}
 
@@ -248,8 +271,12 @@ export function useProblemView(issueId: string | null | undefined) {
       {req && dialog === 'status' && <StatusDialog req={req} onClose={() => setDialog(null)} />}
 
       <Disclosure summary="Full details">
+        {issue.complaint && <p className="dsimple__sub">Shop said: “{issue.complaint}”</p>}
+        {req?.reason && <p className="dsimple__sub">Why this job: {req.reason}</p>}
+        {req && <p className="dsimple__sub">Sent by {req.createdBy} · {fmtDateTime(req.createdAt)}</p>}
         <p className="dsimple__contact"><Phone size={13} aria-hidden /> Shop owner {cooler.owner} · Rep {cooler.rep}</p>
-        <Timeline events={issue.events} />
+        {activity.length > 2 && <div className="label-sm pv-all">All activity</div>}
+        {activity.length > 2 && <Timeline events={activity} />}
       </Disclosure>
     </>
   );

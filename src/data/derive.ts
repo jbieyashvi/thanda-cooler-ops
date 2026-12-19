@@ -206,7 +206,7 @@ function nextAction(c: Cooler, issue: Issue | undefined, r: ServiceRequest | und
   return 'No action needed';
 }
 
-function freshness(c: Cooler) {
+export function freshness(c: Cooler) {
   if (c.type === 'Basic') {
     const d = daysSince(c.lastVisit);
     return { text: `Rep visit ${fmtDaysAgo(c.lastVisit)}`, source: 'Rep visit', stale: d > STALE_VISIT_DAYS };
