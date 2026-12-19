@@ -1,14 +1,15 @@
 import { ArrowRight, Radio, MessageSquare, ClipboardCheck, Server, ArrowLeft, Check } from 'lucide-react';
 import { useStore } from '../state/store';
 import { navigate } from '../state/router';
-import { activeRequestsFor, lastAsk, issueAgeHours, isRepairOverdue, windowText, visitPlanText, coolerNow, needsDecision, diagnosisOf, DIAGNOSIS_LABEL, CONDITION_LABEL } from '../data/derive';
+import { activeRequestsFor, nextUpdate, lastAsk, issueAgeHours, isRepairOverdue, windowText, visitPlanText, coolerNow, needsDecision, suspectedMisuse, ACTION_LABEL, diagnosisOf, DIAGNOSIS_LABEL, CONDITION_LABEL } from '../data/derive';
 import { fmtDateTime, fmtDuration, fmtDate, fmtAgo, todayIso } from '../data/time';
 import { Callout, EmptyState, Timeline, Disclosure, KV, SlaBar, SimTag } from '../components/ui';
 import { ManagerIssue } from './ManagerIssue';
+import { recommend } from './ActionWizard';
 import type { Evidence } from '../data/types';
 
 const EV_ICON: Record<Evidence['kind'], typeof Radio> = { sensor: Radio, complaint: MessageSquare, inspection: ClipboardCheck, system: Server };
-const ASK_TITLE = { remind: 'Manager asked you to hurry', replace: 'Manager approved a new cooler', move: 'Manager decided: move the cooler', keep: 'Manager decided: keep the cooler here' } as const;
+const ASK_TITLE = { remind: 'Manager requested a follow-up', replace: 'Manager approved a replacement', move: 'Manager approved planning a move', keep: 'Manager decided: keep the cooler here' } as const;
 
 /**
  * Service desk view of one problem. Same shape as the manager's page:
@@ -39,7 +40,7 @@ export function IssueReview({ issueId }: { issueId: string }) {
   const status = closed
     ? { tone: 'success', text: 'Fixed and closed' }
     : checking
-      ? { tone: 'success', text: 'Says fixed · check it is cold' }
+      ? { tone: 'success', text: 'Says fixed · verify cooling' }
       : overdue
         ? { tone: 'critical', text: `Repair late · open ${fmtDuration(age)}` }
         : decide && !req
@@ -59,7 +60,7 @@ export function IssueReview({ issueId }: { issueId: string }) {
     ? null
     : req
       ? {
-          text: `${req.actionType === 'technician' ? team : req.assignee} · ${checking ? 'says it is fixed' : req.scheduleConfirmed ? visitPlanText(req) : 'no visit time yet'}`,
+          text: `${req.actionType === 'technician' ? team : req.assignee} · ${checking ? 'says it is fixed' : req.scheduleConfirmed ? visitPlanText(req) : 'visit requested, not confirmed'}`,
           sub: askedDayPassed ? `You asked for ${windowText(req)}. That day has passed.` : undefined,
         }
       : decide
@@ -70,16 +71,16 @@ export function IssueReview({ issueId }: { issueId: string }) {
   const main = closed
     ? { label: 'See how it was closed', href: `#/flows/w4?issue=${issue.id}`, tone: '' }
     : checking
-      ? { label: 'Check it is cold, then close', href: `#/flows/w4?issue=${issue.id}`, tone: 'btn--primary' }
+      ? { label: 'Verify cooling', href: `#/issues?problem=${issue.id}`, tone: 'btn--primary' }
       : overdue && req && !seniorTold
-        ? { label: 'Tell a senior', href: `#/requests/${req.id}?escalate=1`, tone: 'btn--danger' }
+        ? { label: 'Follow up on repair', href: `#/requests/${req.id}?escalate=1`, tone: 'btn--danger' }
         : req
           ? { label: 'See the job', href: `#/requests/${req.id}`, tone: '' }
           : decide
             ? null
             : decided
               ? { label: decided.kind === 'move' ? 'Plan the move' : decided.kind === 'replace' ? 'Send a new cooler' : 'Send rep to talk to the shop', href: `#/issues/${issue.id}/act`, tone: 'btn--primary' }
-              : { label: issue.category === 'cooling_fault' ? 'Send technician' : 'Send technician or rep', href: `#/issues/${issue.id}/act`, tone: 'btn--primary' };
+              : { label: suspectedMisuse(issue) ? 'Review evidence' : ACTION_LABEL[recommend(issue, cooler).type], href: `#/issues/${issue.id}/act`, tone: 'btn--primary' };
 
   const done: string[] = [];
   if (seniorTold) done.push(`Senior told: ${seniorTold.to} · ${fmtAgo(seniorTold.at)}`);
@@ -87,7 +88,8 @@ export function IssueReview({ issueId }: { issueId: string }) {
 
   return (
     <div className="page page--narrow">
-      <button className="back-link" onClick={() => (history.length > 1 ? history.back() : navigate('issues'))}><ArrowLeft size={14} aria-hidden /> Back</button>
+      {/* Always the list, never browser history: history can bounce back into the wizard. */}
+      <button className="back-link" onClick={() => navigate(`issues?problem=${issue.id}`)}><ArrowLeft size={14} aria-hidden /> Back to problems</button>
       <div className="mi-head">
         <div className="eyebrow"><span className="mono">{issue.id}</span> · {issue.source} · {cooler.area} {cooler.simulated && <SimTag />}</div>
         <h1>{cooler.shop}</h1>
@@ -111,6 +113,7 @@ export function IssueReview({ issueId }: { issueId: string }) {
             <div className="label-sm">Who is on it</div>
             <p className={`dsimple__line ${req || decide ? '' : 'text-warning'}`}>{who.text}</p>
             {who.sub && <p className="dsimple__sub"><span className={askedDayPassed || overdue ? 'text-critical' : ''}>{who.sub}</span></p>}
+            {!decide && <p className="dsimple__sub">Next update: {nextUpdate(req)}</p>}
           </div>
         )}
         <div className="dsimple">

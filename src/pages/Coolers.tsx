@@ -5,12 +5,13 @@ import { useStore } from '../state/store';
 import { useViews } from '../state/selectors';
 import { useRoute, setQuery } from '../state/router';
 import { AREAS, ZONES } from '../data/seed';
-import { CONDITION_LABEL, STALE_VISIT_DAYS, type CoolerView } from '../data/derive';
+import { CONDITION_LABEL, basicCheckDue, type CoolerView } from '../data/derive';
 import { fmtDuration } from '../data/time';
 import { issueAgeHours } from '../data/derive';
+import { NextChip, nextStep } from '../components/NextChip';
 import { CoolerGlyph, coolerSignal } from '../components/CoolerGlyph';
 import { ConditionBadge, EmptyState, Callout, Pagination, usePaged } from '../components/ui';
-import { visitPlanText, UNASSIGNED_LATE_HOURS } from '../data/derive';
+import { needsDecision, UNASSIGNED_LATE_HOURS } from '../data/derive';
 import type { Condition, ZoneFilter } from '../data/types';
 
 const ATTENTION: Record<string, string> = {
@@ -156,7 +157,7 @@ export function Coolers() {
               <span><i className="mpin mpin--critical mpin--smart" />Not cooling</span>
               <span><i className="mpin mpin--warning mpin--smart" />Need a check</span>
               <span><i className="mpin mpin--smart mpin--smart" />Sensor · all fine</span>
-              <span><i className="mpin mpin--basic mpin--basic" />No sensor · all fine</span>
+              <span><i className="mpin mpin--basic mpin--basic" />No sensor · checked recently</span>
               <span className="map-legend__note">Filled = has sensor · empty = no sensor · places are approximate</span>
             </div>
           </div>
@@ -281,29 +282,24 @@ function Row({ v }: { v: CoolerView }) {
   );
 }
 
-/** Who is dealing with this cooler. Same column for both roles; the desk reads it as its own to-do. */
+/** Who is dealing with this cooler, and one small line for the next step and whose it is. */
 function WhoCell({ v, desk = false }: { v: CoolerView; desk?: boolean }) {
+  const { state } = useStore();
   const c = v.cooler;
   const req = v.request;
+  const step = nextStep(v.issue, c, state.requests, state.role);
   if (req) {
     const who = req.actionType === 'technician' ? req.team.replace(/\s*\(.*\)$/, '') : req.assignee;
-    const line = v.overdue
-      ? <span className="text-critical strong">Repair late</span>
-      : req.stage === 'awaiting_verification'
-        ? 'Repair done · checking it is cold'
-        : req.scheduleConfirmed
-          ? visitPlanText(req)
-          : <span className="text-warning">No visit time yet</span>;
-    return (<><div className="strong">{who}</div><div className="cell-sub">{line}</div></>);
+    return (<><div className="strong">{who}</div>{v.overdue && !desk && <div className="cell-sub text-critical strong">Repair late</div>}<div><NextChip step={step} shown={who} /></div></>);
   }
-  if (v.tier === 'confirmed') return (<><div className="text-warning strong">Nobody yet</div><div className="cell-sub">{desk ? 'Send a technician' : 'Service desk will send a technician'}</div></>);
-  const needsEyes = v.tier !== 'none' || (c.type === 'Basic' && v.visitDays >= STALE_VISIT_DAYS);
-  if (!needsEyes) return <span className="muted">All fine</span>;
+  if (v.issue && needsDecision(v.issue, state.requests)) return (<><div className="strong">Waiting for manager</div><div><NextChip step={step} /></div></>);
+  const needsEyes = v.tier !== 'none' || basicCheckDue(c);
+  // Only a fresh sensor reading can say "fine". A basic cooler only says when it was last seen.
+  if (!needsEyes && !v.issue) return <span className="muted">{c.type === 'Basic' ? 'Checked recently' : 'All fine'}</span>;
+  if (!v.issue) return (<><div className="text-warning strong">Nobody yet</div><div><NextChip step={nextStep(undefined, c, state.requests, state.role, true)} /></div></>);
   // Assigning is the service desk's job. The manager only sees if it waited too long.
-  const waited = v.issue ? issueAgeHours(v.issue) : 0;
-  return (<><div className="text-warning strong">Nobody yet</div>{waited >= UNASSIGNED_LATE_HOURS
-    ? <div className="cell-sub"><span className="text-critical">{desk ? `Waiting ${fmtDuration(waited)}` : `Waiting ${fmtDuration(waited)} for service desk`}</span></div>
-    : <div className="cell-sub">{desk ? 'Give it to someone' : 'Service desk will assign'}</div>}</>);
+  const waited = issueAgeHours(v.issue);
+  return (<><div className="text-warning strong">Nobody yet{waited >= UNASSIGNED_LATE_HOURS && <span className="text-critical"> · {fmtDuration(waited)}</span>}</div><div><NextChip step={step} /></div></>);
 }
 
 function Select({ label, value, onChange, options, visibleLabel }: { label: string; value: string; onChange: (v: string) => void; options: [string, string][]; visibleLabel?: boolean }) {

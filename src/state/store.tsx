@@ -26,7 +26,7 @@ export interface AppState {
 }
 
 const VERSION = 4;
-const KEY = 'thanda-cooler-ops-demo-v2';
+const KEY = 'thanda-cooler-ops-demo-v3';
 
 export function freshState(): AppState {
   setClockOffset(0);
@@ -95,10 +95,12 @@ export type Action =
   | { type: 'SYNC_STATE'; id: string; state: PendingInspection['state'] }
   | { type: 'APPLY_INSPECTION'; id: string }
   | { type: 'SENSOR_CHECK'; issueId: string }
+  /** Demo stand-in: the beat rep looks at a basic cooler after a repair and finds it cold. */
+  | { type: 'REP_VERIFY'; issueId: string; by: string }
   | { type: 'SHOP_CONFIRM'; requestId: string; working: boolean }
   | { type: 'CLOSE_ISSUE'; issueId: string; followUp: string | null; note: string; tellShop?: boolean }
   | { type: 'REOPEN_ISSUE'; issueId: string; reason: string }
-  | { type: 'MANAGER_ASK'; issueId: string; kind: ManagerAskKind }
+  | { type: 'MANAGER_ASK'; issueId: string; kind: ManagerAskKind; reason?: string }
   | { type: 'LOG_COMPLAINT'; coolerId: string; issueId: string; text: string }
   | { type: 'SET_MOBILE'; patch: Partial<AppState['mobile']> }
   | { type: 'WALKTHROUGH'; value: AppState['walkthrough'] };
@@ -215,11 +217,13 @@ function reducer(state: AppState, a: Action): AppState {
     case 'MANAGER_ASK': {
       const s = tick(state);
       const by = actorFor(s.role, s.zone);
-      const title = { remind: 'Manager asked the service desk to hurry', replace: 'Manager approved a new cooler for this shop', move: 'Manager decided: move the cooler to another shop', keep: 'Manager decided: keep the cooler here' }[a.kind];
+      const title = { remind: 'Manager asked the service desk to follow up', replace: 'Manager approved a replacement cooler', move: 'Manager approved planning a move to another shop', keep: 'Manager decided: keep the cooler here' }[a.kind];
+      // Approving is not doing: replace and move become a task on the service desk's list.
+      const task = a.kind === 'replace' ? 'Service desk task: arrange the replacement. The cooler has not been replaced yet.' : a.kind === 'move' ? 'Service desk task: plan the move. The cooler has not been moved yet.' : undefined;
       return mapIssue(s, a.issueId, (i) => ({
         ...i,
-        managerAsks: [...(i.managerAsks ?? []), { at: nowIso(), kind: a.kind, by }],
-        events: [...i.events, ev(title, by, undefined, a.kind === 'remind' ? 'warning' : 'info')],
+        managerAsks: [...(i.managerAsks ?? []), { at: nowIso(), kind: a.kind, by, ...(a.reason ? { reason: a.reason } : {}) }],
+        events: [...i.events, ev(title, by, [a.reason && `Reason: ${a.reason}`, task].filter(Boolean).join(' · ') || undefined, a.kind === 'remind' ? 'warning' : 'info')],
       }));
     }
     case 'ESCALATE': {
@@ -319,6 +323,15 @@ function reducer(state: AppState, a: Action): AppState {
         verification: { ...i.verification, source: 'Sensor reading', at: nowIso(), detail: '5.1°C — below 8°C for the last 3 readings' },
         evidence: [...i.evidence, { id: `sen-${Date.now()}`, kind: 'sensor', label: 'Verification reading', value: '5.1°C · below 8°C for 45 min', source: 'Smart sensor · 15-min interval', at: nowIso() }],
         events: [...i.events, ev('Sensor confirms cooling', 'Smart sensor', '5.1°C, below 8°C for the last 3 readings.', 'success')],
+      }));
+    }
+    case 'REP_VERIFY': {
+      const s = tick(state, 30);
+      return mapIssue(s, a.issueId, (i) => ({
+        ...i,
+        verification: { source: 'Rep inspection', at: nowIso(), detail: `${a.by}: cold to touch, 6°C on the probe` },
+        evidence: [...i.evidence, { id: `rv-${Date.now()}`, kind: 'inspection', label: 'Rep check after repair', value: 'Cold · 6°C on the probe', source: `${a.by} · on site`, at: nowIso() }],
+        events: [...i.events, ev('Rep confirms cooling after repair', a.by, '6°C on the probe.', 'success')],
       }));
     }
     case 'SHOP_CONFIRM': {

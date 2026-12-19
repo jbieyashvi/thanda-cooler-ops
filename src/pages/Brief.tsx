@@ -38,8 +38,8 @@ export function Brief() {
       <div className="brief-grid">
         <Card title="Who I’m designing for">
           <ul className="brief-list">
-            <li><strong>Zonal sales manager — primary.</strong> Owns ~10,000 coolers and 35 reps, judged on sales and coolers working, but only hears about problems that reached the service desk (“warm for a week”). Needs to see the whole zone, including what nobody knows.</li>
-            <li><strong>Service desk agent — primary.</strong> Turns complaints and sensor alerts into the right job and chases it. Today that is a spreadsheet and phone calls (“half my day phoning technicians”).</li>
+            <li><strong>Zonal sales manager — primary.</strong> Owns ~10,000 coolers and 35 reps, judged on sales and coolers working, but only hears about problems that reached the service desk (illustrative quote, not from an interview: “warm for a week”). Needs to see the whole zone, including what nobody knows.</li>
+            <li><strong>Service desk agent — primary.</strong> Turns complaints and sensor alerts into the right job and chases it. Assumed today: a spreadsheet and phone calls (illustrative quote, not from an interview: “half my day phoning technicians”).</li>
             <li><strong>Field sales rep — secondary.</strong> 50–60 shops a day, weak network in shops, hates forms. The rep is the only sensor for the 70% basic coolers, so the task must fit the beat and take under a minute.</li>
             <li><strong>Kirana owner — secondary.</strong> Busy at the counter, WhatsApp-first, prefers Hindi or a regional language. Needs one reference number and a time that is actually confirmed.</li>
             <li><strong>Added: technician partner</strong> as an external actor. Its app is out of scope, but its slot confirmation drives the “Awaiting schedule” state and the 48-hour clock.</li>
@@ -56,6 +56,7 @@ export function Brief() {
         </Card>
 
         <Card title="Assumptions">
+          <p className="brief-foot">Not verified with real users. I did not interview managers, desk agents, reps or shopkeepers. Persona details above are assumptions to test first.</p>
           <ul className="brief-list brief-list--tight">
             <li>Data is “as of” 16 Dec 2026, 14:00 IST. Ages and the 48-hour clock are measured from the <em>first report</em>, not from when a job was created.</li>
             <li>“Switched off” (no power) cannot tell a power cut from the shop switching off. It is never labelled misuse until a rep sees it on site.</li>
@@ -67,7 +68,7 @@ export function Brief() {
           </ul>
         </Card>
 
-        <Card title="What research taught me">
+        <Card title="What desk research suggests">
           <ul className="brief-list brief-list--tight">
             <li><strong>A reading is not a verdict.</strong> IoT cold-chain monitoring treats temperature as a time series; “too warm” is a duration over a threshold, and missing data is its own state. → Separate Too warm, Switched off, No signal and No live data.</li>
             <li><strong>The beat is the unit of field work.</strong> FMCG field-sales apps organise the day as a route of outlets with merchandising captured during the visit. → Inspections land on the rep’s existing beat, not a separate trip.</li>
@@ -76,7 +77,7 @@ export function Brief() {
             <li><strong>Offline-first means local write, visible sync.</strong> → “Saved on this device · Waiting to sync”, auto-sync and Retry.</li>
             <li><strong>Visibility of system status.</strong> → Every fact shows its source and time; every request shows its next update due.</li>
           </ul>
-          <p className="brief-foot">Desk research. Sources: MDPI <em>Sensors</em> 20(3):846; FieldAssist; Anaxee kirana survey; Dynamics 365 Field Service; Android offline-first guide; NN/g heuristic #1.</p>
+          <p className="brief-foot">Desk research only, no user interviews. Each point is a design hypothesis to validate. Sources: MDPI <em>Sensors</em> 20(3):846; FieldAssist; Anaxee kirana survey; Dynamics 365 Field Service; Android offline-first guide; NN/g heuristic #1.</p>
         </Card>
       </div>
 

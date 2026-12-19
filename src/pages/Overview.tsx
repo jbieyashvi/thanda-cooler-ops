@@ -1,6 +1,8 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { DecisionDialog } from '../components/DecisionDialog';
 import { ArrowRight, AlertTriangle, Clock, HelpCircle, ChevronRight, MapPin, Wrench, Eye } from 'lucide-react';
 import { useStore } from '../state/store';
+import { NextChip, nextStep } from '../components/NextChip';
 import { useViews } from '../state/selectors';
 import { NETWORK, ZONES, AREAS } from '../data/seed';
 import { fmtDaysAgo } from '../data/time';
@@ -14,6 +16,7 @@ const nf = new Intl.NumberFormat('en-IN');
 
 export function Overview() {
   const { state, dispatch, toast } = useStore();
+  const [moving, setMoving] = useState<string | null>(null);
   const views = useViews();
   const zones: Zone[] = state.zone === 'All' ? ZONES : [state.zone];
 
@@ -168,12 +171,13 @@ export function Overview() {
                   <span className="fix-row__how fix-row__how--verify">{i.category === 'low_sales' ? 'Sales low again' : 'Move this cooler?'}</span>
                 </button>
                 <span className="decide-row__btns">
-                  <button className="btn btn--sm btn--primary" onClick={() => { dispatch({ type: 'MANAGER_ASK', issueId: i.id, kind: 'move' }); toast('Service desk will plan the move', 'success'); }}>Move it</button>
+                  <button className="btn btn--sm btn--primary" onClick={() => setMoving(i.id)}>Move it…</button>
                   <button className="btn btn--sm" onClick={() => { dispatch({ type: 'MANAGER_ASK', issueId: i.id, kind: 'keep' }); toast('Cooler stays at this shop', 'success'); }}>Keep it</button>
                 </span>
               </li>
             ))}
           </ul>
+          {(() => { const d = decisions.find((x) => x.i.id === moving); return d ? <DecisionDialog kind="move" issue={d.i} cooler={d.c} onClose={() => setMoving(null)} /> : null; })()}
         </Card>
       )}
 
@@ -193,7 +197,7 @@ export function Overview() {
                   <small>{v.cooler.area} · sells {v.cooler.casesMonthly} cases a month</small>
                 </span>
                 <span className={`fix-row__how fix-row__how--${v.tier}`}>{howLong(v)}</span>
-                <span className="fix-row__next">{v.nextAction}</span>
+                <span className="fix-row__next"><NextChip step={nextStep(v.issue, v.cooler, state.requests, state.role, v.tier !== 'none')} /></span>
                 <ChevronRight size={16} aria-hidden className="muted" />
               </button>
             </li>

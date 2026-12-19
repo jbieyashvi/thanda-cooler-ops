@@ -494,6 +494,18 @@ export function seedState(coolers: Cooler[]) {
       );
     }
 
+    // South: suspected misuse from a photo. Only "suspected" until a rep checks on site.
+    if (zone === 'South') {
+      const b4 = basics[12] ?? basics[basics.length - 1];
+      const at = daysAgo(1, 11, 0);
+      const mi = mkIssue(b4.id, 'Cooler may be overloaded', 'cooling_fault', 'suspected', 'Helpline complaint', at, 'reported', [
+        { id: 'x1', kind: 'complaint', label: 'Photo from shopkeeper', value: 'Cooler packed to the top; boxes block the back vents', source: 'WhatsApp photo · shop owner', at },
+        { id: 'x2', kind: 'system', label: 'Live monitoring', value: 'No sensor. Not checked on site yet.', source: 'Asset register', at },
+      ], 'Drinks are not cold enough.');
+      mi.diagnosis = { status: 'suspected', detail: 'Photo suggests the cooler is overloaded and vents are blocked. Not confirmed — a rep must check on site.', source: 'Photo from shopkeeper · WhatsApp', at };
+      issues.push(mi);
+    }
+
     // repeated low sales — relocation consideration
     if (zone === 'West' || zone === 'East' || zone === 'North') {
       const b3 = basics[9];

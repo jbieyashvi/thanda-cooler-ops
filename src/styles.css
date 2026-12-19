@@ -1956,3 +1956,22 @@ h3 { font-size: 14px; }
 .drawer .dsimple .mi-actions { margin-top: 8px; }
 .toast__action { background: none; border: 0; color: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; padding: 0 4px; font-size: 13px; }
 tr.is-selected > td { background: var(--primary-soft); }
+
+/* Next step on a row: filled = your job, grey = someone else is on it. */
+.next-chip { display: inline-flex; align-items: center; gap: 3px; margin-top: 4px; font-size: 12px; line-height: 18px; font-weight: 600; padding: 0 8px; border-radius: 999px; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.next-chip--primary { color: var(--primary); background: var(--primary-soft); }
+.next-chip--warning { color: var(--warning); background: var(--warning-soft); }
+.next-chip--critical { color: var(--critical); background: var(--critical-soft); }
+.next-chip--success { color: var(--success); background: var(--success-soft); }
+.next-chip--other { font-weight: 500; color: var(--text-2); padding: 0; }
+.fix-row__next .next-chip { margin-top: 0; }
+.demo-box { margin-top: 10px; padding: 8px 10px; border: 1px dashed var(--border); border-radius: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.demo-box__tag { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--text-2); margin-right: 2px; }
+
+/* Manager decision dialog */
+.modal__body .field { margin-top: 14px; }
+.modal__body textarea { width: 100%; }
+.decision-next { margin-top: 14px; padding: 10px 12px; border-radius: 8px; background: var(--neutral-soft); font-size: 13px; line-height: 1.45; }
+.verify-get { margin: 12px 0; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.modal__body .check-row { margin-top: 10px; }
+.form-error { margin: 0 auto 0 0; display: inline-flex; gap: 6px; align-items: center; color: var(--critical); font-size: 13px; font-weight: 600; }

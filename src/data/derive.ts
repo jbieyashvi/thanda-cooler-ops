@@ -19,11 +19,14 @@ export const STAGES: { key: Stage; label: string }[] = [
 export const stageLabel = (s: Stage) => STAGES.find((x) => x.key === s)!.label;
 
 export const ACTION_LABEL: Record<ActionType, string> = {
-  technician: 'Send technician',
-  inspection: 'Ask rep to visit',
-  conversation: 'Talk to shopkeeper',
+  technician: 'Assign technician',
+  inspection: 'Request inspection',
+  conversation: 'Contact shopkeeper',
   manager_review: 'Manager to decide',
 };
+
+/** Misuse is only ever suspected from evidence (photo, rep note). It is never confirmed by the system. */
+export const suspectedMisuse = (i: Issue | undefined) => !!i && i.diagnosis?.status === 'suspected' && /overload|vents|other products|switched off on purpose/i.test(i.diagnosis.detail);
 
 export const CONDITION_LABEL: Record<Condition, string> = {
   cooling: 'Cooling',
@@ -149,7 +152,7 @@ export function viewCooler(c: Cooler, issues: Issue[], requests: ServiceRequest[
     (c.condition === 'no_signal' ||
       c.condition === 'switched_off' ||
       awaitingVerification ||
-      (c.type === 'Basic' && (issue?.confirmation === 'unverified' || visitDays > VERY_STALE_VISIT_DAYS)));
+      (c.type === 'Basic' && (issue?.confirmation === 'unverified' || basicCheckDue(c))));
   const commercial = !confirmed && !needsVerification && issue && (issue.category === 'stocking' || issue.category === 'low_sales');
 
   const tier: Tier = confirmed ? 'confirmed' : needsVerification || commercial ? 'verify' : 'none';
@@ -170,32 +173,33 @@ export function viewCooler(c: Cooler, issues: Issue[], requests: ServiceRequest[
     tier,
     overdue,
     score,
-    nextAction: nextAction(c, issue, request, overdue, visitDays),
+    nextAction: nextAction(c, issue, request, overdue),
     freshness: freshness(c),
     visitDays,
     needsVerification: needsVerification,
   };
 }
 
-function nextAction(c: Cooler, issue: Issue | undefined, r: ServiceRequest | undefined, overdue: boolean, visitDays: number) {
+function nextAction(c: Cooler, issue: Issue | undefined, r: ServiceRequest | undefined, overdue: boolean) {
   if (r) {
-    if (r.stage === 'awaiting_verification') return 'Check it works, then close';
-    if (overdue) return 'Repair late · chase it';
-    if (r.actionType === 'technician') return r.scheduleConfirmed ? 'Follow repair' : 'Waiting for visit time';
+    if (r.stage === 'awaiting_verification') return 'Verify cooling';
+    if (overdue) return 'Follow up on repair';
+    if (!r.scheduleConfirmed) return 'Confirm visit time';
+    if (r.actionType === 'technician') return 'Follow repair';
     if (r.actionType === 'inspection') return 'Follow rep visit';
     if (r.actionType === 'manager_review') return 'Manager to decide';
     return 'Follow shop visit';
   }
   if (issue) {
-    if (issue.category === 'cooling_fault' && issue.confirmation === 'confirmed') return 'Send technician';
-    if (issue.category === 'power') return 'Find why power is off';
-    if (issue.category === 'stocking') return 'Talk to shopkeeper';
-    if (issue.category === 'low_sales') return 'Think about moving it';
-    return 'Ask rep to visit';
+    if (suspectedMisuse(issue)) return 'Review evidence';
+    if (issue.category === 'cooling_fault' && issue.confirmation === 'confirmed') return 'Assign technician';
+    if (issue.category === 'stocking') return 'Contact shopkeeper';
+    if (issue.category === 'low_sales') return 'Ask manager';
+    return 'Request inspection';
   }
   if (c.condition === 'too_warm') return 'Check the alert';
-  if (c.condition === 'no_signal') return 'Check the sensor';
-  if (c.type === 'Basic' && visitDays > VERY_STALE_VISIT_DAYS) return 'Ask rep to visit';
+  if (c.condition === 'no_signal' || c.condition === 'switched_off') return 'Request inspection';
+  if (basicCheckDue(c)) return 'Request inspection';
   return 'No action needed';
 }
 
@@ -296,11 +300,39 @@ export function canReplace(i: Issue, req: ServiceRequest | undefined) {
   return (!!req && isRepairOverdue(req, i)) || issueAgeHours(i) >= 72 || i.reopenCount > 0;
 }
 
+/** Last time a person verified a basic cooler: the later of the last inspection and the last rep visit. */
+export function lastVerified(c: Cooler) {
+  const insp = c.lastInspection?.syncedAt ?? c.lastInspection?.at;
+  return insp && insp > c.lastVisit ? insp : c.lastVisit;
+}
+
+/**
+ * The one rule for a cooler with no sensor, used by every screen: an old check is not evidence.
+ * Over VERY_STALE_VISIT_DAYS since a person last looked, its condition is unknown.
+ */
+export function basicCheckDue(c: Cooler) {
+  return c.type === 'Basic' && daysSince(lastVerified(c)) > VERY_STALE_VISIT_DAYS;
+}
+
 /** One plain sentence about the cooler right now, and one line of detail. */
 export function coolerNow(c: Cooler): { tone: 'critical' | 'warning' | 'success' | 'neutral'; text: string; sub: string } {
-  if (c.type !== 'Smart') return { tone: 'neutral', text: "No sensor. We can't see it right now.", sub: `Last rep visit ${fmtDate(c.lastVisit)} (${fmtDaysAgo(c.lastVisit)}): ${c.lastInspection ? c.lastInspection.finding : 'cooling OK'}.` };
-  if (c.condition === 'no_signal') return { tone: 'warning', text: 'Sensor not sending.', sub: `Last report ${c.lastSignal ? fmtDateTime(c.lastSignal) : '—'}. The cooler may still be fine.` };
+  if (c.type !== 'Smart') {
+    const v = lastVerified(c);
+    if (basicCheckDue(c)) return { tone: 'warning', text: 'Current condition unknown.', sub: `No sensor. Last checked ${fmtDaysAgo(v)} (${fmtDate(v)}). Needs an inspection.` };
+    return { tone: 'neutral', text: `No sensor. Rep checked it ${fmtDaysAgo(v)}.`, sub: `Found then: ${c.lastInspection ? c.lastInspection.finding : 'cooling OK'}. No live reading since.` };
+  }
+  if (c.condition === 'no_signal') return { tone: 'warning', text: 'Sensor not sending.', sub: `Last report ${c.lastSignal ? fmtDateTime(c.lastSignal) : '—'}. Current condition unknown.` };
   if (c.condition === 'switched_off') return { tone: 'warning', text: `No power for ${c.hoursNoPower} hours.`, sub: 'Power cut or switched off at the shop. We do not know yet.' };
   if (c.condition === 'too_warm') return { tone: 'critical', text: `Not cooling. ${c.tempC}°C now.`, sub: `Warm (above 8°C) for ${c.hoursAbove8} hours.` };
   return { tone: 'success', text: `Cooling fine. ${c.tempC}°C now.`, sub: 'Cold enough (below 8°C).' };
+}
+
+/** When the next news on a problem is due, in plain words. Same on every page and role. */
+export function nextUpdate(r: ServiceRequest | undefined): string {
+  if (!r) return 'When the service desk gives it to someone';
+  const who = r.actionType === 'technician' ? 'the technician team' : r.assignee;
+  if (r.stage === 'awaiting_verification') return 'When the service desk verifies it is cold';
+  if (!r.scheduleConfirmed) return `When ${who} confirms the visit time`;
+  if (r.stage === 'in_progress') return 'When the work is finished';
+  return `After the visit · ${windowText(r)}`;
 }

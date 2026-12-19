@@ -4,7 +4,7 @@ import { useStore } from '../state/store';
 import { useCooler } from '../state/selectors';
 import { useRoute, setQuery, navigate } from '../state/router';
 import { fmtDateTime, daysSince } from '../data/time';
-import { visitPlanText, coolerNow } from '../data/derive';
+import { visitPlanText, coolerNow, basicCheckDue, lastVerified } from '../data/derive';
 import { Drawer, SimTag } from './ui';
 import { CoolerGlyph, coolerSignal } from './CoolerGlyph';
 
@@ -23,7 +23,8 @@ export function CoolerDrawer() {
   const req = v.request;
   const smart = c.type === 'Smart';
   const sig = coolerSignal(c);
-  const unknown = !smart || c.condition === 'no_signal' || c.condition === 'switched_off';
+  // We can't see it: smart with no signal or no power, or basic and not checked for a long time.
+  const unknown = basicCheckDue(c) || c.condition === 'no_signal' || c.condition === 'switched_off';
 
   const requestInspection = () => {
     let issueId = issue?.id;
@@ -44,9 +45,11 @@ export function CoolerDrawer() {
       });
     }
     dispatch({ type: 'SAVE_DRAFT', issueId, draft: { actionType: 'inspection' } });
+    // The manager asks; assigning the rep is the service desk's job. Stay in the manager view.
     if (state.role !== 'desk') {
-      dispatch({ type: 'SET_ROLE', role: 'desk' });
-      toast('Switched to Service desk view to assign the inspection', 'info');
+      toast('Inspection requested. Service desk will send the rep.', 'success');
+      setQuery({ cooler: null });
+      return;
     }
     navigate(`issues/${issueId}/act?step=assign&from=cooler`);
   };
@@ -61,7 +64,8 @@ export function CoolerDrawer() {
     toast(issue ? 'Added to the open problem' : 'Complaint saved as a new problem', 'success');
     setComplaint(null);
     setComplaintErr('');
-    navigate(`issues/${issueId}`);
+    // Stay where you are: the new problem opens in its own panel, ready to send.
+    setQuery({ cooler: null, problem: issueId });
   };
   const desk = state.role === 'desk';
   // Desk works the problem in its own panel; the manager gets the full page.
@@ -79,9 +83,9 @@ export function CoolerDrawer() {
     req
       ? { label: req.actionType === 'technician' ? 'See the repair' : 'See the job', onClick: () => openProblem(issue!.id) }
       : unknown && state.role === 'manager'
-        ? (issue ? { label: 'See the problem', onClick: () => navigate(`issues/${issue.id}`) } : null)
+        ? (issue ? { label: 'See the problem', onClick: () => navigate(`issues/${issue.id}`) } : { label: 'Request inspection', onClick: requestInspection })
       : unknown
-        ? { label: 'Ask rep to visit', onClick: requestInspection }
+        ? { label: 'Request inspection', onClick: requestInspection }
         : issue
           ? { label: 'See the problem', onClick: () => openProblem(issue.id) }
           : null;
@@ -105,7 +109,7 @@ export function CoolerDrawer() {
           </div>
         </div>
       }
-      footer={<DrawerActions primary={primary} secondary={issue && !req && unknown && state.role !== 'manager' ? { label: 'See the problem', onClick: () => openProblem(issue.id) } : null} />}
+      footer={<DrawerActions idle={smart ? 'Nothing to do. Sensor says it is cold.' : `Nothing to do. Rep checked it ${daysSince(lastVerified(c))} days ago.`} primary={primary} secondary={issue && !req && unknown && state.role !== 'manager' ? { label: 'See the problem', onClick: () => openProblem(issue.id) } : null} />}
     >
       <section className={`dsimple dsimple--${happening.tone}`} aria-label="What is happening">
         <div className="label-sm">What is happening</div>
@@ -149,7 +153,7 @@ export function CoolerDrawer() {
 }
 
 
-function DrawerActions({ primary, secondary }: { primary: { label: string; onClick: () => void } | null; secondary: { label: string; onClick: () => void } | null }) {
+function DrawerActions({ idle, primary, secondary }: { idle: string; primary: { label: string; onClick: () => void } | null; secondary: { label: string; onClick: () => void } | null }) {
   return (
     <>
       {secondary && <button className="btn" onClick={secondary.onClick}>{secondary.label}</button>}
@@ -158,7 +162,7 @@ function DrawerActions({ primary, secondary }: { primary: { label: string; onCli
           {primary.label} <ArrowRight size={16} aria-hidden />
         </button>
       )}
-      {!primary && !secondary && <span className="muted small">Nothing to do. The cooler is fine.</span>}
+      {!primary && !secondary && <span className="muted small">{idle}</span>}
     </>
   );
 }

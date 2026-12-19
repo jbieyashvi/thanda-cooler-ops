@@ -100,6 +100,8 @@ export interface ManagerAsk {
   at: string;
   kind: ManagerAskKind;
   by: string;
+  /** Why the manager decided. Required for replace and move. */
+  reason?: string;
 }
 
 /**

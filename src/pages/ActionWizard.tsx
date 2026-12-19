@@ -39,9 +39,9 @@ interface Option {
   when: string;
 }
 const OPTIONS: Option[] = [
-  { type: 'technician', icon: Wrench, title: 'Send technician', what: 'Book a repair visit with the CoolServe technician team.', when: 'When the cooler is not cooling. The technician finds out why at the shop.' },
-  { type: 'inspection', icon: ClipboardCheck, title: 'Ask rep to visit', what: 'The rep for this shop goes and checks the cooler.', when: 'When we can’t see the cooler, or don’t know why it is not cooling.' },
-  { type: 'conversation', icon: MessageCircle, title: 'Talk to shopkeeper', what: 'The rep talks to the owner about stock or how the cooler is used, on the next visit.', when: 'For sales or stock problems, when the cooler is working.' },
+  { type: 'technician', icon: Wrench, title: 'Assign technician', what: 'Book a repair visit with the CoolServe technician team.', when: 'When the cooler is not cooling. The technician finds out why at the shop.' },
+  { type: 'inspection', icon: ClipboardCheck, title: 'Request inspection', what: 'The rep for this shop goes and checks the cooler.', when: 'When we can’t see the cooler, or don’t know why it is not cooling.' },
+  { type: 'conversation', icon: MessageCircle, title: 'Contact shopkeeper', what: 'The rep talks to the owner about stock or how the cooler is used, on the next visit.', when: 'For sales or stock problems, when the cooler is working.' },
   { type: 'manager_review', icon: UserCheck, title: 'Manager to decide', what: 'The zonal manager decides if the cooler should move to another shop.', when: 'When sales stay low again and again.' },
 ];
 
@@ -58,6 +58,9 @@ export function recommend(issue: Issue, c: Cooler): { type: ActionType; because:
     return { type: 'inspection', because: `Basic cooler with no sensor; last visit was ${fmtDate(c.lastVisit)} (${fmtDaysAgo(c.lastVisit)}). The complaint is unverified, so the condition must be checked first.` };
   return { type: 'inspection', because: "Sensor has not sent anything lately. Someone must check at the shop." };
 }
+
+/** Where the desk goes when it leaves the wizard: back to the list, with this problem open beside it. */
+export const backToList = (issueId: string) => navigate(`issues?problem=${issueId}`);
 
 export function ActionWizard({ issueId }: { issueId: string }) {
   const { state } = useStore();
@@ -77,8 +80,8 @@ export function ActionWizard({ issueId }: { issueId: string }) {
 
   return (
     <div className="page page--narrow">
-      <button className="back-link" onClick={() => (step === 'select' ? navigate(`issues/${issue.id}`) : setQuery({ step: STEPS[idx - 1].key }, false))}>
-        <ArrowLeft size={14} aria-hidden /> {step === 'select' ? `Back to ${issue.id}` : 'Back'}
+      <button className="back-link" onClick={() => (step === 'select' ? (query.get('from') === 'cooler' ? navigate(`coolers?cooler=${cooler.id}`) : backToList(issue.id)) : setQuery({ step: STEPS[idx - 1].key }, false))}>
+        <ArrowLeft size={14} aria-hidden /> {step === 'select' ? 'Back to problems' : 'Back'}
       </button>
       <div className="page-head">
         <div>
@@ -111,7 +114,8 @@ function SelectStep({ issue, cooler }: { issue: Issue; cooler: Cooler }) {
   const { state, dispatch } = useStore();
   const draft = state.drafts[issue.id] ?? {};
   const rec = recommend(issue, cooler);
-  const [choice, setChoice] = useState<ActionType | undefined>(draft.actionType);
+  // Start on the suggestion so Continue just works; the desk can still pick another.
+  const [choice, setChoice] = useState<ActionType | undefined>(draft.actionType ?? (activeRequestForCooler(cooler.id, state.requests, rec.type) ? undefined : rec.type));
   const [err, setErr] = useState('');
   const active = activeRequestsFor(issue.id, state.requests);
   const existingRepair = active.find((r) => r.actionType === 'technician');
@@ -171,7 +175,7 @@ function SelectStep({ issue, cooler }: { issue: Issue; cooler: Cooler }) {
       </fieldset>
       {err && <p className="field-error" role="alert">{err}</p>}
       <div className="form-actions">
-        <button className="btn" onClick={() => navigate(`issues/${issue.id}`)}>Cancel</button>
+        <button className="btn" onClick={() => backToList(issue.id)}>Cancel</button>
         <button className="btn btn--primary" onClick={next}>Continue <ArrowRight size={16} aria-hidden /></button>
       </div>
     </>
@@ -194,7 +198,7 @@ function ExistingRepair({ req, issue }: { req: ServiceRequest; issue: Issue }) {
       </p>
       <div className="existing__actions">
         <a className="btn" href={`#/requests/${req.id}`}>Follow repair</a>
-        <a className={`btn ${overdue ? 'btn--danger' : ''}`} href={`#/requests/${req.id}?escalate=1`}>Repair late · tell a senior</a>
+        <a className={`btn ${overdue ? 'btn--danger' : ''}`} href={`#/requests/${req.id}?escalate=1`}>Repair late · follow up</a>
       </div>
     </div>
   );
@@ -321,7 +325,7 @@ function AssignStep({ issue, cooler }: { issue: Issue; cooler: Cooler }) {
           </div>
         </div>
         <div className="schedule-state">
-          <Badge tone="warning">No visit time yet</Badge>
+          <Badge tone="warning">Requested · not confirmed</Badge>
           <span className="small muted">Shown as “awaiting schedule” until {route.assignee} confirms. The shopkeeper is only told a visit time once it is confirmed.</span>
         </div>
       </Card>
@@ -413,7 +417,7 @@ function ReviewStep({ issue, cooler }: { issue: Issue; cooler: Cooler }) {
   const submit = () => {
     if (!key || status === 'sending') return;
     if (existing) {
-      navigate(`requests/${existing.id}?new=1`);
+      backToList(issue.id);
       return;
     }
     setStatus('sending');
@@ -446,8 +450,8 @@ function ReviewStep({ issue, cooler }: { issue: Issue; cooler: Cooler }) {
       };
       dispatch({ type: 'CREATE_REQUEST', request: req });
       dispatch({ type: 'CLEAR_DRAFT', issueId: issue.id });
-      toast(`${key} created and sent to ${r.assignee}`, 'success');
-      navigate(`requests/${key}?new=1`);
+      toast(`Sent to ${r.assignee}`, 'success');
+      backToList(issue.id);
     }, 1100);
   };
 
@@ -471,7 +475,7 @@ function ReviewStep({ issue, cooler }: { issue: Issue; cooler: Cooler }) {
             ['Issue', `${issue.id} · ${issue.title}`],
             ['Work', ACTION_LABEL[draft.actionType]],
             ['Assigned to', `${r.assignee} (${r.team})`],
-            ['When', <span>{new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', weekday: 'short' }).format(new Date(`${draft.windowDate}T12:00:00`))}, {draft.windowSlot} <Badge tone="warning">No visit time yet</Badge></span>],
+            ['When', <span>{new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', weekday: 'short' }).format(new Date(`${draft.windowDate}T12:00:00`))}, {draft.windowSlot} <Badge tone="warning">Requested · not confirmed</Badge></span>],
             ['How urgent', draft.priority === 'High' ? 'Urgent' : draft.priority === 'Low' ? 'Not urgent' : draft.priority === 'Medium' ? 'Normal' : draft.priority],
             ['Reason', draft.reason],
             ['Notes', draft.notes || <span className="muted">None</span>],
@@ -490,12 +494,13 @@ function ReviewStep({ issue, cooler }: { issue: Issue; cooler: Cooler }) {
       </div>
 
       <div className="form-actions">
+        {status === 'failed' && <p className="form-error" role="alert"><AlertTriangle size={14} aria-hidden /> Not sent. Check internet and press Retry. Nothing was created.</p>}
         <button className="btn" onClick={() => setQuery({ step: 'assign' }, false)} disabled={status === 'sending'}><ArrowLeft size={16} aria-hidden /> Back to edit</button>
         <button className="btn btn--primary" onClick={submit} disabled={status === 'sending' || !key || (!!dup && !existing)} aria-busy={status === 'sending'}>
           {status === 'sending' ? <><Loader2 size={16} className="spin" aria-hidden /> Sending…</> : status === 'failed' ? <><RotateCw size={16} aria-hidden /> Retry</> : <>Confirm and send</>}
         </button>
       </div>
-      <p className="sr-only" aria-live="assertive">{status === 'sending' ? 'Sending request' : status === 'failed' ? 'Request failed. Retry available.' : ''}</p>
+      <p className="sr-only" aria-live="polite">{status === 'sending' ? 'Sending request' : ''}</p>
     </>
   );
 }

@@ -5,8 +5,9 @@ import { useStore } from '../state/store';
 import { useRoute, setQuery, navigate } from '../state/router';
 import { activeRequestsFor, lastAsk, needsDecision, issueAgeHours, isRepairOverdue, issueTargetState, symptomState, CATEGORY_LABEL, diagnosisOf, DIAGNOSIS_LABEL } from '../data/derive';
 import { fmtDateTime, fmtDuration } from '../data/time';
-import { Badge, StageBadge, EmptyState, Pagination, usePaged } from '../components/ui';
-import type { Issue } from '../data/types';
+import { NextChip, nextStep } from '../components/NextChip';
+import { Badge, EmptyState, Pagination, usePaged } from '../components/ui';
+import type { Issue, ServiceRequest } from '../data/types';
 
 // The four "chase" cards are the filters. Tabs only split open from done.
 const TABS = [
@@ -16,6 +17,8 @@ const TABS = [
 ] as const;
 const CARD_TABS = ['overdue', 'unassigned', 'notime', 'verify'];
 const CARD_LABEL: Record<string, string> = { overdue: 'Repairs late', unassigned: 'Not given to anyone', notime: 'No visit time yet', verify: 'Fixed? Check them' };
+
+const doerOf = (r: ServiceRequest) => (r.actionType === 'technician' ? r.team.replace(/\s*\(.*\)$/, '') : r.assignee);
 
 export function Issues() {
   const { state } = useStore();
@@ -83,10 +86,10 @@ export function Issues() {
         <h2 className="desk-today__h">What to chase today</h2>
         <div className="desk-today__grid">
           {([
-            ['overdue', 'red', today.late, today.late === 1 ? 'repair is late' : 'repairs are late', 'Call the technician now'],
-            ['unassigned', 'amber', today.nobody, 'not given to anyone', 'Give each one to a technician or rep'],
-            ['notime', 'amber', today.noTime, 'no visit time yet', 'Ask them for a visit time'],
-            ['verify', 'green', today.check, 'fixed? check them', 'Check it is cold, then close'],
+            ['overdue', 'red', today.late, today.late === 1 ? 'repair is late' : 'repairs are late', 'Follow up on repair'],
+            ['unassigned', 'amber', today.nobody, 'not given to anyone', 'Assign or request inspection'],
+            ['notime', 'amber', today.noTime, 'no visit time yet', 'Confirm visit time'],
+            ['verify', 'green', today.check, 'fixed? check them', 'Verify cooling, then close'],
           ] as const).map(([k, tone, n, label, hint]) => (
             <button key={k} type="button" aria-pressed={tab === k} onClick={() => setQuery({ tab: tab === k ? null : k, page: null })} className={`dt dt--${tone} ${n ? '' : 'is-zero'} ${tab === k ? 'is-on' : ''}`}><b>{n}</b><span>{label}</span><small>{hint}</small></button>
           ))}
@@ -152,17 +155,15 @@ export function Issues() {
                       </td>
                       <td data-label="Who is on it">
                         {req ? (
-                          <>
-                            <div className="strong" title={req.team}>{req.actionType === 'technician' ? req.team.replace(/\s*\(.*\)$/, '') : req.assignee}</div>
-                            <div className="cell-sub">{req.stage === 'assigned' && !req.scheduleConfirmed ? <span className="text-warning">No visit time yet</span> : <StageBadge stage={req.stage} awaitingSchedule={!req.scheduleConfirmed} compact />}</div>
-                          </>
+                          <div className="strong" title={req.team}>{doerOf(req)}</div>
                         ) : i.status === 'closed' ? (
                           <Badge tone="success">Done</Badge>
                         ) : needsDecision(i, state.requests) ? (
-                          <><Badge tone="neutral">Waiting for manager</Badge><div className="cell-sub">To move or keep the cooler</div></>
+                          <Badge tone="neutral">Waiting for manager</Badge>
                         ) : (
                           <Badge tone="warning">Nobody yet</Badge>
                         )}
+                        <div><NextChip step={nextStep(i, cooler, state.requests, state.role)} shown={req ? doerOf(req) : undefined} /></div>
                       </td>
                     </tr>
                   );

@@ -1,9 +1,11 @@
 import { ArrowLeft, Radio, MessageSquare, ClipboardCheck, Server, Check } from 'lucide-react';
 import { useStore } from '../state/store';
 import { navigate } from '../state/router';
-import { activeRequestsFor, issueAgeHours, isRepairOverdue, visitPlanText, windowText, coolerNow, lastAsk, needsDecision, canReplace, UNASSIGNED_LATE_HOURS } from '../data/derive';
+import { activeRequestsFor, nextUpdate, issueAgeHours, isRepairOverdue, visitPlanText, windowText, coolerNow, lastAsk, needsDecision, canReplace, UNASSIGNED_LATE_HOURS } from '../data/derive';
 import { fmtDateTime, fmtDuration, fmtAgo, todayIso } from '../data/time';
 import { Timeline, Disclosure } from '../components/ui';
+import { useState } from 'react';
+import { DecisionDialog, type Decision } from '../components/DecisionDialog';
 import type { Evidence, Issue } from '../data/types';
 
 const EV_ICON: Record<Evidence['kind'], typeof Radio> = { sensor: Radio, complaint: MessageSquare, inspection: ClipboardCheck, system: Server };
@@ -11,6 +13,7 @@ const EV_ICON: Record<Evidence['kind'], typeof Radio> = { sensor: Radio, complai
 /** The zonal manager's view of one problem: what is wrong, who is fixing it, what you can do. */
 export function ManagerIssue({ issue }: { issue: Issue }) {
   const { state, dispatch, toast } = useStore();
+  const [dialog, setDialog] = useState<Decision | null>(null);
   const cooler = state.coolers.find((c) => c.id === issue.coolerId)!;
   const req = activeRequestsFor(issue.id, state.requests)[0];
   const age = issueAgeHours(issue);
@@ -51,7 +54,7 @@ export function ManagerIssue({ issue }: { issue: Issue }) {
     : checking
       ? { text: `${team} says it is fixed.`, sub: 'The service desk is checking it is cold before closing.' }
       : req
-        ? { text: `${req.actionType === 'technician' ? team : req.assignee} · ${req.scheduleConfirmed ? visitPlanText(req) : 'no visit time yet'}`, sub: askedDayPassed ? `They were asked for ${windowText(req)}. That day has passed.` : undefined }
+        ? { text: `${req.actionType === 'technician' ? team : req.assignee} · ${req.scheduleConfirmed ? visitPlanText(req) : 'visit requested, not confirmed'}`, sub: askedDayPassed ? `They were asked for ${windowText(req)}. That day has passed.` : undefined }
         : { text: 'Nobody yet.', sub: unassignedLate ? `Waiting ${fmtDuration(age)} for the service desk to send someone.` : `The service desk will send ${issue.category === 'cooling_fault' ? 'a technician' : `${cooler.rep} (rep) to check`}.` };
 
   const ask = (kind: 'remind' | 'replace' | 'move' | 'keep', msg: string) => {
@@ -67,8 +70,8 @@ export function ManagerIssue({ issue }: { issue: Issue }) {
 
   const done: string[] = [];
   if (seniorTold) done.push(`You told ${seniorTold.to} · ${fmtAgo(seniorTold.at)}`);
-  if (reminded) done.push(`You reminded the service desk · ${fmtAgo(reminded.at)}`);
-  if (decided) done.push(decided.kind === 'replace' ? `You approved a new cooler · ${fmtAgo(decided.at)}` : decided.kind === 'move' ? `You decided to move the cooler · ${fmtAgo(decided.at)}` : `You decided to keep the cooler here · ${fmtAgo(decided.at)}`);
+  if (reminded) done.push(`You asked the service desk to follow up · ${fmtAgo(reminded.at)}`);
+  if (decided) done.push(decided.kind === 'replace' ? `You approved a replacement · ${fmtAgo(decided.at)} · service desk is arranging it` : decided.kind === 'move' ? `You approved planning a move · ${fmtAgo(decided.at)} · service desk is planning it` : `You decided to keep the cooler here · ${fmtAgo(decided.at)}`);
 
   return (
     <div className="page page--narrow">
@@ -91,21 +94,22 @@ export function ManagerIssue({ issue }: { issue: Issue }) {
             <div className="label-sm">Who is fixing it</div>
             <p className={`dsimple__line ${req ? '' : 'text-warning'}`}>{who.text}</p>
             {who.sub && <p className="dsimple__sub"><span className={askedDayPassed || unassignedLate ? 'text-critical' : ''}>{who.sub}</span></p>}
+            <p className="dsimple__sub">Next update: {nextUpdate(req)}</p>
           </div>
         )}
         {!closed && (
           <div className="dsimple">
             <div className="label-sm">What you can do</div>
             <div className="mi-actions">
-              {overdue && !seniorTold && <button className="btn btn--danger" onClick={tellSenior}>Tell a senior</button>}
+              {overdue && !seniorTold && <button className="btn btn--danger" onClick={tellSenior}>Escalate to a senior</button>}
               {decide && (
                 <>
-                  <button className="btn btn--primary" onClick={() => ask('move', 'Service desk will plan the move')}>Move the cooler</button>
+                  <button className="btn btn--primary" onClick={() => setDialog('move')}>Move the cooler…</button>
                   <button className="btn" onClick={() => ask('keep', 'Cooler stays at this shop')}>Keep it here</button>
                 </>
               )}
-              {!reminded && !checking && !decide && <button className={`btn ${overdue ? '' : 'btn--primary'}`} onClick={() => ask('remind', 'Service desk will see your reminder at the top')}>Remind service desk</button>}
-              {replace && <button className="btn" onClick={() => ask('replace', 'Service desk will send a new cooler')}>Replace cooler</button>}
+              {!reminded && !checking && !decide && <button className={`btn ${overdue ? '' : 'btn--primary'}`} onClick={() => ask('remind', 'Service desk will see your request at the top')}>Request service desk follow-up</button>}
+              {replace && <button className="btn" onClick={() => setDialog('replace')}>Replace cooler…</button>}
               {checking && !done.length && <span className="muted small">Nothing for you. The service desk closes it once it is cold.</span>}
             </div>
             {done.length > 0 && (
@@ -116,6 +120,8 @@ export function ManagerIssue({ issue }: { issue: Issue }) {
           </div>
         )}
       </section>
+
+      <DecisionDialog kind={dialog} issue={issue} cooler={cooler} onClose={() => setDialog(null)} />
 
       <div className="card mi-more">
         <Disclosure summary="Full details">

@@ -1,6 +1,7 @@
 import type { Cooler } from '../data/types';
 import { daysSince, fmtAgo, fmtDate } from '../data/time';
-import { VERY_STALE_VISIT_DAYS } from '../data/derive';
+import { basicCheckDue, lastVerified } from '../data/derive';
+export { lastVerified };
 
 /**
  * Visual identity for Thanda's two monitoring models.
@@ -27,20 +28,15 @@ export function coolerSignal(c: Cooler): CoolerSignal {
     return { kind: 'smart', state: 'live', label: 'Sensor working', detail: `Sensor sends a reading every 15 min${c.lastSignal ? ` · last reading ${fmtAgo(c.lastSignal)}` : ''}` };
   }
   const verified = lastVerified(c);
-  const stale = daysSince(verified) > VERY_STALE_VISIT_DAYS;
+  const stale = basicCheckDue(c);
   return {
     kind: 'basic',
     state: stale ? 'stale' : 'checked',
-    label: `No sensor · rep checked ${fmtDate(verified)}`,
-    detail: `No sensor · rep last checked it on ${fmtDate(verified)}${stale ? ' (over 30 days ago)' : ''}`,
+    label: stale ? `Condition unknown · last checked ${fmtDate(verified)}` : `No sensor · rep checked ${fmtDate(verified)}`,
+    detail: stale ? `No sensor · condition unknown · last checked ${daysSince(verified)} days ago` : `No sensor · rep last checked it on ${fmtDate(verified)}`,
   };
 }
 
-/** Last time a person verified a basic cooler: the later of the last inspection and the last rep visit. */
-export function lastVerified(c: Cooler) {
-  const insp = c.lastInspection?.syncedAt ?? c.lastInspection?.at;
-  return insp && insp > c.lastVisit ? insp : c.lastVisit;
-}
 
 export function CoolerGlyph({ kind, state, size = 20, title }: { kind: 'smart' | 'basic'; state: GlyphState; size?: number; title?: string }) {
   const w = Math.round((size * 24) / 28);

@@ -36,7 +36,7 @@ export function RequestTracking({ requestId }: { requestId: string }) {
 
   return (
     <div className="page">
-      <button className="back-link" onClick={() => navigate(`issues/${issue.id}`)}><ArrowLeft size={14} aria-hidden /> {issue.id}</button>
+      <button className="back-link" onClick={() => navigate(state.role === 'desk' ? `issues?problem=${issue.id}` : `issues/${issue.id}`)}><ArrowLeft size={14} aria-hidden /> {state.role === 'desk' ? 'Back to problems' : issue.id}</button>
       {isNew && (
         <div className="confirm-banner" role="status">
           <CheckCircle2 size={20} aria-hidden />
@@ -60,7 +60,7 @@ export function RequestTracking({ requestId }: { requestId: string }) {
           {!closed && req.actionType === 'technician' && (
             <button className={`btn ${overdue ? 'btn--danger' : ''}`} onClick={() => setEscOpen(true)}>Tell a senior</button>
           )}
-          {req.stage === 'awaiting_verification' && <DeskOnly what="check it is cold and close it"><a className="btn btn--primary" href={`#/flows/w4?issue=${issue.id}`}>Check it is cold, then close</a></DeskOnly>}
+          {req.stage === 'awaiting_verification' && <DeskOnly what="check it is cold and close it"><a className="btn btn--primary" href={`#/issues?problem=${issue.id}`}>Verify cooling</a></DeskOnly>}
         </div>
       </div>
 

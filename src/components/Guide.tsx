@@ -34,13 +34,13 @@ const WT: Record<1 | 2, { title: string; who: string; start: string; zone: AppSt
     steps: [
       { title: 'Find coolers nobody visited', body: 'Set the filters: Cooler type “Basic” and Last visit “Visited 14+ days ago”.', advance: (r) => r.query.get('type') === 'Basic' && !!r.query.get('visit') },
       { title: 'Open Raju Provisions (TC-20418)', body: 'Condition is unknown — no sensor, last visit weeks ago, and an unverified complaint.', advance: (r) => r.query.get('cooler') === 'TC-20418' },
-      { title: 'Request inspection', body: 'Choose “Ask rep to visit”. The cooler is already filled in.', advance: (r) => r.path[0] === 'issues' && r.path[1] === 'ISS-20418' && r.path[2] === 'act' },
+      { title: 'Request inspection', body: 'Choose “Request inspection”. The cooler is already filled in.', advance: (r) => r.path[0] === 'issues' && r.path[1] === 'ISS-20418' && r.path[2] === 'act' },
       { title: 'Assign the rep and review', body: 'Routing sends it to Kiran Rao. Pick a time window and priority, then choose Review. Try submitting empty first to see validation.', advance: (r) => r.query.get('step') === 'review' },
-      { title: 'Confirm (it will fail once)', body: 'Choose “Confirm and send”. The first attempt fails on purpose — choose Retry. Your inputs are kept and only one request is created.', advance: (r) => r.path[0] === 'requests' && r.path[1]?.startsWith('TH-20418') },
-      { title: 'Open the field app', body: 'From prototype controls choose “Open field app (W2)”.', advance: (r) => (r.path[0] === 'flows' && r.path[1] === 'w2') || r.path[0] === 'mobile' },
+      { title: 'Confirm (it will fail once)', body: 'Choose “Confirm and send”. The first attempt fails on purpose — choose Retry. You land back on Problems with the job shown in the side panel.', advance: (r, s) => r.query.get('problem') === 'ISS-20418' && s.requests.some((x) => x.id.startsWith('TH-20418')) },
+      { title: 'Open the rep’s phone app', body: 'In the side panel, under Demo, choose “Open Kiran’s phone app”. The rep adds the visit to their route there.', advance: (r) => (r.path[0] === 'flows' && r.path[1] === 'w2') || r.path[0] === 'mobile' },
       { title: 'Inspect offline, then sync', body: 'Add the task to today’s route, turn the connection off, save the inspection (“Saved on this device”), then turn it back on to sync.', advance: (_r, s) => s.pending.some((p) => p.requestId.startsWith('TH-20418') && p.state === 'synced') },
-      { title: 'Verify and close', body: 'Go to W4 · Close and check. If the rep found it cold, close with a follow-up date. If not, it can’t be closed — reopen and send a technician.', advance: (_r, s) => s.issues.find((i) => i.id === 'ISS-20418')?.status === 'closed' },
-      { title: 'Done', body: 'Closed with a verification source and timestamp, and a follow-up visit booked.', advance: () => false },
+      { title: 'Verify and close', body: 'Go back to Problems and open Raju Provisions. If the rep found it cold, choose “Close problem”. If not, it can’t be closed — choose “Not fixed” and send a technician.', advance: (_r, s) => s.issues.find((i) => i.id === 'ISS-20418')?.status === 'closed' },
+      { title: 'Done', body: 'Closed with a verification source and timestamp.', advance: () => false },
     ],
   },
 };
