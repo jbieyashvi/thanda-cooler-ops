@@ -1712,11 +1712,6 @@ h3 { font-size: 14px; }
 .login__art { gap: 28px; }
 
 /* Role tabs in the sidebar (replaces the topbar Manager/Service desk switch) */
-.role-tabs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 2px; margin: 0 4px 14px; padding: 3px; background: var(--surface-2, #eef0f4); border: 1px solid var(--border); border-radius: 10px; }
-.role-tabs__tab { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 32px; padding: 4px; overflow: hidden; border: 0; border-radius: 7px; background: transparent; color: var(--text-2); font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: pointer; }
-.role-tabs__tab:hover:not(.is-on) { color: var(--text); background: rgba(15, 23, 41, 0.04); }
-.role-tabs__tab.is-on { background: var(--surface); color: var(--cobalt); font-weight: 600; box-shadow: 0 1px 2px rgba(15, 23, 41, 0.1), 0 0 0 1px var(--cobalt-line); }
-.role-tabs__tab:focus-visible { outline: 2px solid var(--cobalt); outline-offset: 1px; }
 
 /* ── Collapsible sidebar (desktop only; ≤960px it is a drawer) ── */
 .sidebar__toggle { margin-left: auto; color: var(--text-3); }
@@ -1730,7 +1725,6 @@ h3 { font-size: 14px; }
   }
   .sidebar--collapsed .brand { flex-direction: column; gap: 10px; padding: 4px 0 14px; }
   .sidebar--collapsed .sidebar__toggle { margin: 0; }
-  .sidebar--collapsed .role-tabs { grid-template-columns: 1fr; margin: 0 0 12px; }
   .sidebar--collapsed .nav__group { font-size: 0; height: 1px; background: var(--border); margin: 8px 6px; padding: 0; }
   .sidebar--collapsed .nav__group:first-child { display: none; }
   .sidebar--collapsed .nav__item, .sidebar--collapsed .proto-link { justify-content: center; position: relative; padding-left: 0; padding-right: 0; }
@@ -1812,3 +1806,11 @@ h3 { font-size: 14px; }
 /* Leaflet panes use z-index 400–1000; keep them inside the map so drawers and dialogs stay on top */
 .mapview__map { isolation: isolate; z-index: 0; }
 .brand__mark { color: var(--primary); }
+/* Cooler drawer tabs — summary + next action stay pinned above */
+.dtabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin: 4px 0 14px; overflow-x: auto; scrollbar-width: none; }
+.dtab { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 9px 12px; border: 0; background: none; color: var(--text-2); font: inherit; font-size: 13.5px; font-weight: 500; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; cursor: pointer; }
+.dtab:hover { color: var(--text); }
+.dtab.is-on { color: var(--text); font-weight: 600; border-bottom-color: var(--primary); }
+.dtab:focus-visible { outline: none; box-shadow: var(--focus); border-radius: var(--r-sm); }
+.dtab__n { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--critical-soft); color: var(--critical); font-size: 11px; font-weight: 700; display: inline-grid; place-items: center; }
+.dpanel > .dsec:first-child { margin-top: 0; }

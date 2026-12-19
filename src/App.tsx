@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  LayoutDashboard, Refrigerator, AlertCircle, Wrench, ClipboardList, Layers, BookOpen, FileText, RotateCcw, LogOut, Menu, Briefcase, Headset, PanelLeftClose, PanelLeftOpen, X, CheckCircle2, Info, AlertTriangle,
+  LayoutDashboard, Refrigerator, AlertCircle, Wrench, ClipboardList, Layers, BookOpen, FileText, RotateCcw, LogOut, Menu, PanelLeftClose, PanelLeftOpen, X, CheckCircle2, Info, AlertTriangle,
 } from 'lucide-react';
 import { useStore, freshState, resetDemo } from './state/store';
 import { useRoute, navigate } from './state/router';
@@ -102,17 +102,6 @@ function Shell() {
           </button>
           <button className="icon-btn sidebar__close" onClick={() => setNavOpen(false)} aria-label="Close menu"><X size={18} /></button>
         </div>
-        <div className="role-tabs" role="radiogroup" aria-label="View as role">
-          {(['manager', 'desk'] as const).map((r) => {
-            const Icon = r === 'manager' ? Briefcase : Headset;
-            return (
-              <button key={r} role="radio" aria-checked={state.role === r} className={`role-tabs__tab ${state.role === r ? 'is-on' : ''}`} title={collapsed ? (r === 'manager' ? 'Zonal manager' : 'Service desk') : undefined} onClick={() => dispatch({ type: 'SET_ROLE', role: r })}>
-                <Icon size={14} aria-hidden />
-                <span className="side-label">{r === 'manager' ? 'Manager' : 'Service desk'}</span>
-              </button>
-            );
-          })}
-        </div>
         <nav className="nav">
           <div className="nav__group" aria-hidden>Operations</div>
           {NAV.map((n) => {
@@ -184,6 +173,13 @@ function Shell() {
             <span className="updated" title="Sensor and visit data reference time for this prototype">
               <span className="updated__dot" aria-hidden /> Data updated {fmtDateYear(DATA_AS_OF)}, {fmtTime(DATA_AS_OF)} IST
             </span>
+            <div className="segmented" role="radiogroup" aria-label="View as role">
+              {(['manager', 'desk'] as const).map((r) => (
+                <button key={r} role="radio" aria-checked={state.role === r} className={state.role === r ? 'is-on' : ''} onClick={() => dispatch({ type: 'SET_ROLE', role: r })}>
+                  {r === 'manager' ? 'Manager' : 'Service desk'}
+                </button>
+              ))}
+            </div>
           </div>
         </header>
 

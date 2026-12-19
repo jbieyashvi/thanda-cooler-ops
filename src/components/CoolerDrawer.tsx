@@ -1,10 +1,11 @@
+import { useEffect, useRef, useState } from 'react';
 import { MapPin, Phone, Radio, HelpCircle, ClipboardCheck, Wrench, ArrowRight, CheckCircle2, User, Users } from 'lucide-react';
 import { useStore } from '../state/store';
 import { useCooler } from '../state/selectors';
 import { useRoute, setQuery, navigate } from '../state/router';
 import { fmtDate, fmtDateTime, fmtAgo, fmtDuration, daysSince, fmtDaysAgo } from '../data/time';
 import { ACTION_LABEL, issueAgeHours, windowText, visitPlanText, stageLabel, symptomState } from '../data/derive';
-import { Drawer, ConditionBadge, TierBadge, ShareBar, KV, Callout, SlaBar, StageBadge, SimTag, Badge, DiagnosisBadge, Disclosure } from './ui';
+import { Drawer, ConditionBadge, TierBadge, ShareBar, KV, Callout, SlaBar, StageBadge, SimTag, Badge, DiagnosisBadge } from './ui';
 import { TempChart } from './TempChart';
 import { CoolerGlyph, coolerSignal } from './CoolerGlyph';
 
@@ -15,6 +16,9 @@ export function CoolerDrawer() {
   const v = useCooler(id);
   const { state, dispatch, toast } = useStore();
   const close = () => setQuery({ cooler: null });
+  const [tab, setTab] = useState<DTab>('condition');
+  useEffect(() => setTab('condition'), [id]);
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   if (!v) return null;
   const c = v.cooler;
   const issue = v.issue;
@@ -48,6 +52,13 @@ export function CoolerDrawer() {
     }
     navigate(`issues/${issueId}/act?step=assign&from=cooler`);
   };
+
+  const tabs: [DTab, string, number?][] = [
+    ['condition', 'Condition'],
+    ['work', 'Issue & work', issue ? 1 : 0],
+    ['visits', 'Visits & sales'],
+    ['shop', 'Shop'],
+  ];
 
   const known: string[] = [];
   const toVerify: string[] = [];
@@ -129,6 +140,35 @@ export function CoolerDrawer() {
         <div className="small muted"><Phone size={12} aria-hidden /> Owner: {req ? `${req.assignee} · ${req.team} · ${stageLabel(req.stage)}` : issue ? 'Service Desk queue — not yet assigned' : `${c.rep} (route owner)`}</div>
       </section>
 
+      <div className="dtabs" role="tablist" aria-label="Cooler details">
+        {tabs.map(([k, label, n], i) => (
+          <button
+            key={k}
+            ref={(el) => { tabRefs.current[k] = el; }}
+            id={`dtab-${k}`}
+            role="tab"
+            aria-selected={tab === k}
+            aria-controls={`dpanel-${k}`}
+            tabIndex={tab === k ? 0 : -1}
+            className={`dtab ${tab === k ? 'is-on' : ''}`}
+            onClick={() => setTab(k)}
+            onKeyDown={(e) => {
+              const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+              if (!d) return;
+              e.preventDefault();
+              const nk = tabs[(i + d + tabs.length) % tabs.length][0];
+              setTab(nk);
+              tabRefs.current[nk]?.focus();
+            }}
+          >
+            {label}
+            {n ? <span className="dtab__n">{n}</span> : null}
+          </button>
+        ))}
+      </div>
+      <div className="dpanel" role="tabpanel" id={`dpanel-${tab}`} aria-labelledby={`dtab-${tab}`}>
+        {tab === 'condition' && (
+          <>
       {smart && c.condition !== 'no_signal' && (
         <section className="dsec">
           <h3 className="dsec__title"><Radio size={15} aria-hidden /> Current sensor reading</h3>
@@ -168,24 +208,10 @@ export function CoolerDrawer() {
         </section>
       )}
 
-      <section className="dsec">
-        <h3 className="dsec__title"><ClipboardCheck size={15} aria-hidden /> Last rep inspection</h3>
-        <div className="split">
-          <KV
-            items={[
-              ['Visited', `${fmtDate(c.lastVisit)} · ${fmtDaysAgo(c.lastVisit)}`],
-              ['By', c.lastInspection?.by ?? c.rep],
-              ['Found', c.lastInspection ? c.lastInspection.finding : 'Cooling OK at visit'],
-              ['Sales', `${c.casesMonthly} cases / month`],
-            ]}
-          />
-          <div className="split__aside">
-            <div className="label-sm">Thanda shelf share</div>
-            <ShareBar value={c.share} caption={`Estimated at visit ${fmtDate(c.lastVisit)} — commercial, not cooling condition`} />
-          </div>
-        </div>
-      </section>
-
+          </>
+        )}
+        {tab === 'work' && (
+          <>
       <section className="dsec">
         <h3 className="dsec__title"><Wrench size={15} aria-hidden /> Open issue and work</h3>
         {!issue ? (
@@ -222,8 +248,33 @@ export function CoolerDrawer() {
         )}
       </section>
 
+          </>
+        )}
+        {tab === 'visits' && (
+          <>
       <section className="dsec">
-        <Disclosure summary="Shop, owner and field rep">
+        <h3 className="dsec__title"><ClipboardCheck size={15} aria-hidden /> Last rep inspection</h3>
+        <div className="split">
+          <KV
+            items={[
+              ['Visited', `${fmtDate(c.lastVisit)} · ${fmtDaysAgo(c.lastVisit)}`],
+              ['By', c.lastInspection?.by ?? c.rep],
+              ['Found', c.lastInspection ? c.lastInspection.finding : 'Cooling OK at visit'],
+              ['Sales', `${c.casesMonthly} cases / month`],
+            ]}
+          />
+          <div className="split__aside">
+            <div className="label-sm">Thanda shelf share</div>
+            <ShareBar value={c.share} caption={`Estimated at visit ${fmtDate(c.lastVisit)} — commercial, not cooling condition`} />
+          </div>
+        </div>
+      </section>
+
+          </>
+        )}
+        {tab === 'shop' && (
+          <>
+      <section className="dsec">
         <KV
           items={[
             [<><MapPin size={14} aria-hidden /> Location</>, `${c.area}, ${c.city} · ${c.zone} zone`],
@@ -231,11 +282,15 @@ export function CoolerDrawer() {
             [<><Users size={14} aria-hidden /> Field rep</>, `${c.rep} · ${c.route}`],
           ]}
         />
-        </Disclosure>
       </section>
+          </>
+        )}
+      </div>
     </Drawer>
   );
 }
+
+type DTab = 'condition' | 'work' | 'visits' | 'shop';
 
 function DrawerActions({ primary, secondary }: { primary: { label: string; onClick: () => void } | null; secondary: { label: string; onClick: () => void } | null }) {
   return (
