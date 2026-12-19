@@ -2050,3 +2050,25 @@ tr.is-selected > td { background: var(--primary-soft); }
 .drawer-prio { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; font-size: 13px; color: var(--text-2); }
 .drawer-prio b { color: var(--text); font-weight: 500; }
 .drawer-prio--head { margin: 6px 0 0; }
+
+/* ── One drawer that widens for repair details (right edge fixed, left edge moves) ── */
+.drawer { width: min(460px, calc(100vw - 56px)); transition: width 280ms ease-in-out; }
+.drawer--wide { width: min(640px, calc(100vw - 56px)); }
+.drawer__body { overflow-x: hidden; }
+.drawer-view { animation: view-fwd 280ms ease-in-out; }
+.drawer-view--back { animation-name: view-back; }
+.drawer-view--fade { animation: fade 280ms ease-in-out; }
+@media (max-width: 720px) { .drawer, .drawer--wide { width: 100%; } }
+@media (prefers-reduced-motion: reduce) {
+  .drawer { transition: none; animation: none; }
+  .drawer-view, .drawer-view--fade { animation: none !important; }
+}
+
+/* ── Table: IDs and priority reasons never clip ── */
+@media (min-width: 721px) {
+  .table--coolers .col-id { width: 148px; } .table--coolers .col-shop { width: auto; } .table--coolers .col-prio { width: 18%; } .table--coolers .col-cond { width: 13%; } .table--coolers .col-ev { width: 13%; } .table--coolers .col-issue { width: 21%; }
+  .table--issues .col-id { width: 132px; } .table--issues .col-shop { width: auto; } .table--issues .col-prio { width: 17%; } .table--issues .col-sym { width: 15%; } .table--issues .col-age { width: 10%; } .table--issues .col-work { width: 22%; } .table--issues .col-owner { width: auto; }
+  .table-card .table--clean .prio-cell { min-width: 0; max-width: 100%; }
+  .table-card .table--clean .prio-cell small { display: block; white-space: normal; overflow: visible; text-overflow: clip; max-width: 100%; line-height: 16px; overflow-wrap: anywhere; }
+  .table-card .table--clean .cid { min-width: 0; }
+}

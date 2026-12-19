@@ -123,6 +123,7 @@ export function CoolerDrawer() {
         open
         onClose={close}
         view="repair"
+        wide
         dir={dir}
         label={`Repair for cooler ${c.id}`}
         back={{ label: 'Back to cooler', onClick: () => setQuery({ panel: null }) }}

@@ -20,6 +20,7 @@ export function ProblemDrawer() {
   return (
     <Drawer
       open
+      wide
       onClose={() => setQuery({ problem: null })}
       label={`Problem ${issue.id}`}
       title={
