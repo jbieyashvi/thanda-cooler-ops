@@ -1,13 +1,13 @@
 import { useMemo } from 'react';
-import { ArrowRight, AlertTriangle, Clock, HelpCircle, WifiOff, ChevronRight, MapPin } from 'lucide-react';
-import { CoolerGlyph, CoolerTag, lastVerified } from '../components/CoolerGlyph';
+import { ArrowRight, AlertTriangle, Clock, HelpCircle, ChevronRight, MapPin, Wrench, Eye } from 'lucide-react';
 import { useStore } from '../state/store';
 import { useViews } from '../state/selectors';
 import { NETWORK, ZONES, AREAS } from '../data/seed';
-import { DATA_AS_OF, fmtDateYear, fmtTime, fmtDate as fmtDateShort, daysSince } from '../data/time';
-import { VERY_STALE_VISIT_DAYS } from '../data/derive';
+import { fmtDaysAgo } from '../data/time';
+import { VERY_STALE_VISIT_DAYS, issueAgeHours, isRepairOverdue, isActive } from '../data/derive';
+import type { CoolerView } from '../data/derive';
 import { navigate } from '../state/router';
-import { Card, ConditionBadge, SimTag, InfoTip } from '../components/ui';
+import { Card, SimTag, InfoTip } from '../components/ui';
 import type { Zone } from '../data/types';
 
 const nf = new Intl.NumberFormat('en-IN');
@@ -43,7 +43,27 @@ export function Overview() {
     };
   }, [views]);
 
-  const queue = [...views].filter((v) => v.tier !== 'none').sort((a, b) => b.score - a.score).slice(0, 6);
+  // Not cooling first, late repairs first, then the shops that sell the most.
+  const queue = [...views]
+    .filter((v) => v.tier !== 'none')
+    .sort((a, b) => (a.tier === b.tier ? 0 : a.tier === 'confirmed' ? -1 : 1) || Number(b.overdue) - Number(a.overdue) || b.cooler.casesMonthly - a.cooler.casesMonthly)
+    .slice(0, 6);
+
+  // How the repair partner is doing on this zone's open jobs.
+  const partners = useMemo(() => {
+    const ids = new Set(views.map((v) => v.cooler.id));
+    const by = new Map<string, { open: number; late: number; noTime: number }>();
+    for (const r of state.requests) {
+      if (!isActive(r) || r.actionType !== 'technician' || !ids.has(r.coolerId)) continue;
+      const name = r.team.replace(/\s*\(.*\)$/, '');
+      const p = by.get(name) ?? { open: 0, late: 0, noTime: 0 };
+      p.open++;
+      if (isRepairOverdue(r, state.issues.find((i) => i.id === r.issueId))) p.late++;
+      if (!r.scheduleConfirmed) p.noTime++;
+      by.set(name, p);
+    }
+    return [...by].map(([name, p]) => ({ name, ...p }));
+  }, [views, state.requests, state.issues]);
 
   const areas = useMemo(() => {
     const list = zones.flatMap((z) => AREAS[z].map((a) => ({ ...a, zone: z })));
@@ -74,35 +94,9 @@ export function Overview() {
         .slice(0, 3),
     [areas],
   );
-  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-  const headline = m.confirmed
-    ? `${plural(m.confirmed, 'cooler is', 'coolers are')} not cooling right now${m.overdue ? `, and ${plural(m.overdue, 'repair is', 'repairs are')} late` : ''}.`
-    : 'No cooler is known to be not cooling right now.';
 
   const netSmartPct = network.total ? Math.round((network.smart / network.total) * 100) : 0;
 
-  const cov = useMemo(() => {
-    const smart = views.filter((v) => v.cooler.type === 'Smart');
-    const basic = views.filter((v) => v.cooler.type === 'Basic');
-    const live = smart.filter((v) => v.cooler.condition === 'cooling' || v.cooler.condition === 'too_warm');
-    const noSig = smart.filter((v) => v.cooler.condition === 'no_signal').length;
-    const noPow = smart.filter((v) => v.cooler.condition === 'switched_off').length;
-    const stale = basic.filter((v) => v.visitDays > VERY_STALE_VISIT_DAYS).length;
-    const ages = basic.map((v) => daysSince(lastVerified(v.cooler))).sort((x, y) => x - y);
-    const latest = live.map((v) => v.cooler.lastSignal).filter(Boolean).sort().pop() as string | undefined;
-    return {
-      latest,
-      offline: noSig + noPow,
-      basicMedian: ages.length ? ages[Math.floor(ages.length / 2)] : 0,
-      segs: [
-        { key: 'live', label: 'Sensor working', n: live.length, href: 'coolers?attention=all&type=Smart&signal=live' },
-        { key: 'offline', label: 'Sensor not sending', n: noSig, href: 'coolers?attention=all&cond=no_signal', warn: true },
-        { key: 'nopower', label: 'Sensor has no power', n: noPow, href: 'coolers?attention=all&cond=switched_off', warn: true },
-        { key: 'checked', label: 'No sensor · rep checked in 30 days', n: basic.length - stale, href: 'coolers?attention=all&type=Basic&visit=within30' },
-        { key: 'stale', label: 'No sensor · not checked 30+ days', n: stale, href: 'coolers?attention=all&type=Basic&visit=30', warn: true },
-      ],
-    };
-  }, [views]);
   const zoneLabel = state.zone === 'All' ? 'All zones' : `${state.zone} zone`;
 
   return (
@@ -111,7 +105,6 @@ export function Overview() {
         <div>
           <h1>Today in {state.zone === 'All' ? 'all zones' : `${state.zone} zone`}</h1>
           <p className="page-head__sub">
-            Updated {fmtDateYear(DATA_AS_OF)}, {fmtTime(DATA_AS_OF)} IST ·{' '}
             <span className="nowrap">
               <SimTag>Prototype data</SimTag>
               <InfoTip label="About the prototype dataset">
@@ -127,17 +120,8 @@ export function Overview() {
         </div>
       </div>
 
-      <div className="today" role="status">
-        <p className="today__line">{headline}</p>
-        {ranked[0] && (
-          <p className="today__next">
-            Start with <button className="link-btn" onClick={() => navigate(`coolers?area=${encodeURIComponent(ranked[0].area)}`)}>{ranked[0].area}</button>
-            <span className="muted"> · Rep {ranked[0].rep}</span>
-          </p>
-        )}
-      </div>
 
-      <div className="metrics">
+      <div className="metrics metrics--3">
         <Metric
           tone="critical"
           icon={<AlertTriangle size={16} />}
@@ -162,14 +146,31 @@ export function Overview() {
           hint="We are not sure. Send the rep"
           onClick={() => navigate('coolers?attention=verify')}
         />
-        <Metric
-          icon={<WifiOff size={16} />}
-          label="Can't see right now"
-          value={m.basic + m.noSignal}
-          hint={`No sensor, or sensor off · of ${m.total}`}
-          onClick={() => navigate('coolers?attention=unknown')}
-        />
       </div>
+
+      <Card
+        title="Fix these first"
+        info="Not cooling first, then late repairs, then the shops that sell the most."
+        actions={<button className="btn btn--ghost btn--sm" onClick={() => navigate('coolers')}>View all <ChevronRight size={14} aria-hidden /></button>}
+        className="card--flush"
+      >
+        <ul className="fix-list">
+          {queue.map((v) => (
+            <li key={v.cooler.id}>
+              <button className="fix-row" onClick={() => navigate(`coolers?cooler=${v.cooler.id}`)}>
+                <span className={`prio-dot prio-dot--${v.tier}`} aria-hidden />
+                <span className="fix-row__main">
+                  <b>{v.cooler.shop}</b>
+                  <small>{v.cooler.area} · sells {v.cooler.casesMonthly} cases a month</small>
+                </span>
+                <span className={`fix-row__how fix-row__how--${v.tier}`}>{howLong(v)}</span>
+                <span className="fix-row__next">{v.nextAction}</span>
+                <ChevronRight size={16} aria-hidden className="muted" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Card>
 
       {ranked.length > 0 && (
         <Card title="Where to go first" info="Areas with the most problems come first: coolers not cooling and late repairs, then coolers that need a check, then no-sensor coolers not visited in 30 days." className="card--flush">
@@ -196,79 +197,46 @@ export function Overview() {
         </Card>
       )}
 
-      <Card
-        title="Which coolers can we see?"
-        info={<>Working status is only known for smart coolers that are reporting. Basic cooler condition is unknown between rep visits, so this page does not show a “% working” figure. Segments are calculated from the {m.total} demo records; network totals are simulated aggregates.</>}
-        className="coverage coverage--v2"
-        actions={<span className="coverage__scope">{nf.format(network.total)} coolers · {zoneLabel}</span>}
-      >
-        <div className="cov-sum">
-          <div className="cov-sum__col">
-            <CoolerGlyph kind="smart" state="live" size={30} />
-            <div className="cov-sum__body">
-              <div className="cov-sum__title">Smart <span className="cov-sum__how">has a sensor · we see it live</span></div>
-              <div className="cov-sum__value">{nf.format(network.smart)}<span className="cov-sum__pct">{netSmartPct}%</span></div>
-              <div className="cov-sum__fresh">Latest reading {cov.latest ? `${fmtDateShort(cov.latest)}, ${fmtTime(cov.latest)}` : '—'} · <span className={cov.offline ? 'text-warning' : ''}>{cov.offline} of {m.smart} sensors not sending</span></div>
-            </div>
-          </div>
-          <div className="cov-sum__col cov-sum__col--basic">
-            <CoolerGlyph kind="basic" state="checked" size={30} />
-            <div className="cov-sum__body">
-              <div className="cov-sum__title">Basic <span className="cov-sum__how">no sensor · only the rep can check</span></div>
-              <div className="cov-sum__value">{nf.format(network.basic)}<span className="cov-sum__pct">{100 - netSmartPct}%</span></div>
-              <div className="cov-sum__fresh">Usually checked {cov.basicMedian} days ago · we can't see them between visits</div>
-            </div>
-          </div>
-        </div>
-
-        <div className="cov-bar" role="group" aria-label="Coverage by evidence source. Each segment opens the matching coolers.">
-          {cov.segs.map((sg) => (
-            <button key={sg.key} className={`cov-bar__seg cov-bar__seg--${sg.key}`} style={{ flexGrow: sg.n }} hidden={!sg.n} onClick={() => navigate(sg.href)} title={`${sg.label}: ${sg.n} of ${m.total} demo coolers`} aria-label={`${sg.label}: ${sg.n} of ${m.total} demo coolers. Show these coolers`} />
-          ))}
-        </div>
-        <ul className="cov-legend">
-          {cov.segs.map((sg, i) => (
-            <li key={sg.key} className={i === 3 ? 'cov-legend__split' : ''}>
-              <button className="cov-legend__item" onClick={() => navigate(sg.href)}>
-                <span className={`cov-legend__sw cov-bar__seg--${sg.key}`} aria-hidden />
-                <span className="cov-legend__label">{sg.label}</span>
-                <span className={`cov-legend__n ${sg.warn && sg.n ? 'text-warning' : ''}`}>{sg.n}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </Card>
-
-      <div className="grid-2 grid-2--overview">
-        <Card
-          title="Fix these first"
-          info="Most urgent first. Coolers that are not cooling come before coolers that need a check."
-          actions={<button className="btn btn--ghost btn--sm" onClick={() => navigate('coolers')}>View all <ChevronRight size={14} aria-hidden /></button>}
-          className="card--flush"
-        >
-          <ul className="mini-queue">
-            {queue.map((v) => (
-              <li key={v.cooler.id}>
-                <button className="mini-queue__row" onClick={() => navigate(`coolers?cooler=${v.cooler.id}`)}>
-                  <span className={`prio-dot prio-dot--${v.tier}`} aria-hidden />
-                  <span className="mini-queue__main">
-                    <span className="mini-queue__shop">{v.cooler.shop}</span>
-                    <span className="mini-queue__meta"><CoolerTag c={v.cooler} /> · {v.cooler.id} · {v.cooler.area}{v.cooler.simulated ? ' · simulated' : ''}</span>
-                  </span>
-                  <span className="mini-queue__tier">
-                    <ConditionBadge c={v.cooler} />
-                    <span className={`tier-text tier-text--${v.tier}`}>{v.tier === 'confirmed' ? (v.overdue ? 'Not cooling · repair late' : 'Not cooling') : 'Need a check'}</span>
-                  </span>
-                  <span className="mini-queue__next"><span className="mini-queue__next-label">To do</span>{v.nextAction}</span>
+      {partners.length > 0 && (
+        <Card title="Repair partner" info="Technician jobs open in this zone. Late means the cooler has waited more than 2 days." className="card--flush">
+          <ul className="partner-list">
+            {partners.map((p) => (
+              <li key={p.name}>
+                <button className="partner-row" onClick={() => navigate('requests')}>
+                  <Wrench size={16} aria-hidden className="muted" />
+                  <b>{p.name}</b>
+                  <span>{p.open} open</span>
+                  <span className={p.late ? 'text-critical' : 'muted'}>{p.late} late</span>
+                  <span className={p.noTime ? 'text-warning' : 'muted'}>{p.noTime} no visit time</span>
                   <ChevronRight size={16} aria-hidden className="muted" />
                 </button>
               </li>
             ))}
           </ul>
         </Card>
-      </div>
+      )}
+
+      <p className="see-line">
+        <Eye size={14} aria-hidden /> We see {netSmartPct}% of your {nf.format(network.total)} coolers live (they have a sensor). The rest we only know when a rep visits.{' '}
+        <button className="link-btn" onClick={() => navigate('coolers?attention=unknown')}>See the ones we can't see</button>
+      </p>
     </div>
   );
+}
+
+function dur(h: number) {
+  return h < 48 ? `${Math.round(h)} hours` : `${Math.round(h / 24)} days`;
+}
+
+/** How long the cooler has been like this, in one short phrase. */
+function howLong(v: CoolerView) {
+  const c = v.cooler;
+  if (c.condition === 'too_warm') return `Warm for ${dur(c.hoursAbove8)}`;
+  if (v.tier === 'confirmed' && v.issue) return `Not cooling for ${dur(issueAgeHours(v.issue))}`;
+  if (c.condition === 'switched_off') return `No power for ${dur(c.hoursNoPower)}`;
+  if (c.condition === 'no_signal') return 'Sensor not sending';
+  if (v.issue) return `Shop told us ${dur(issueAgeHours(v.issue))} ago`;
+  return `Rep visit ${fmtDaysAgo(c.lastVisit)}`;
 }
 
 function Metric({ icon, label, value, hint, onClick, tone }: { icon: React.ReactNode; label: string; value: number; hint: string; onClick: () => void; tone?: 'critical' | 'warning' }) {
