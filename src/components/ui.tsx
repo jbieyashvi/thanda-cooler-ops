@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle, CheckCircle2, Circle, CircleDot, Clock, HelpCircle, Power, Snowflake, Thermometer, WifiOff, X, Flame, Info, ChevronDown, Stethoscope, ChevronLeft, ChevronRight, ArrowLeft,
 } from 'lucide-react';
@@ -268,6 +269,8 @@ function useFocusTrap(open: boolean, onClose: () => void) {
   useEffect(() => {
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
+    // If the opener disappears (e.g. an item in a closed "More" menu), return focus to that menu's button.
+    const fallback = prev?.closest('.more-menu')?.querySelector<HTMLElement>(':scope > button') ?? null;
     const el = ref.current;
     if (el) trapStack.push(el);
     const focusables = () => Array.from(el?.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])') ?? []).filter((x) => !x.hasAttribute('disabled'));
@@ -293,6 +296,7 @@ function useFocusTrap(open: boolean, onClose: () => void) {
       const at = el ? trapStack.lastIndexOf(el) : -1;
       if (at >= 0) trapStack.splice(at, 1);
       if (prev?.isConnected) prev.focus?.();
+      else if (fallback?.isConnected) fallback.focus();
     };
   }, [open]);
   return ref;
@@ -326,11 +330,39 @@ export function Drawer({ open, onClose, title, children, footer, label, back, vi
   );
 }
 
+/** Stop the page behind from scrolling while any modal is open (counted, so stacked modals work). */
+let scrollLocks = 0;
+function useScrollLock(on: boolean) {
+  useEffect(() => {
+    if (!on) return;
+    const body = document.body;
+    if (scrollLocks++ === 0) {
+      const gap = window.innerWidth - document.documentElement.clientWidth;
+      body.dataset.prevOverflow = body.style.overflow;
+      body.dataset.prevPad = body.style.paddingRight;
+      body.style.overflow = 'hidden';
+      if (gap > 0) body.style.paddingRight = `${gap}px`;
+    }
+    return () => {
+      if (--scrollLocks === 0) {
+        body.style.overflow = body.dataset.prevOverflow ?? '';
+        body.style.paddingRight = body.dataset.prevPad ?? '';
+      }
+    };
+  }, [on]);
+}
+
+/**
+ * Centred dialog. Always portalled to <body>, so it is centred on the browser window
+ * even when opened from inside a drawer (the drawer's transform would otherwise trap it).
+ * Escape closes, Tab stays inside, focus goes back to the opener; the drawer underneath stays open.
+ */
 export function Modal({ open, onClose, title, children, footer, wide }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
   const ref = useFocusTrap(open, onClose);
+  useScrollLock(open);
   if (!open) return null;
-  return (
-    <div className="overlay overlay--center" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+  return createPortal(
+    <div className="overlay overlay--center overlay--modal" onMouseDown={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) onClose(); }} onClick={(e) => e.stopPropagation()}>
       <div className={`modal ${wide ? 'modal--wide' : ''}`} role="dialog" aria-modal="true" aria-label={title} ref={ref}>
         <header className="modal__head">
           <h2>{title}</h2>
@@ -341,7 +373,8 @@ export function Modal({ open, onClose, title, children, footer, wide }: { open: 
         <div className="modal__body">{children}</div>
         {footer && <footer className="modal__foot">{footer}</footer>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

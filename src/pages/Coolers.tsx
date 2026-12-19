@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect, useRef } from 'react';
+import { useMemo, useState, useEffect, useRef, createContext, useContext } from 'react';
 import { Search, SearchX, Info, List, Map as MapIcon } from 'lucide-react';
 import { CoolerMap } from '../components/CoolerMap';
 import { useStore } from '../state/store';
@@ -6,8 +6,11 @@ import { useViews } from '../state/selectors';
 import { useRoute, setQuery } from '../state/router';
 import { AREAS, ZONES } from '../data/seed';
 import { byPriority, typeLabel, PRIORITY_RANK, type CoolerView } from '../data/derive';
-import { fmtDuration } from '../data/time';
-import { issueAgeHours } from '../data/derive';
+import { fmtDuration, fmtAgo } from '../data/time';
+import { useWorkActions } from '../components/WorkActions';
+import { RepairModal } from '../components/RepairModal';
+import type { Issue, ServiceRequest } from '../data/types';
+import { issueAgeHours, lastAsk, recentlyClosed } from '../data/derive';
 import { NextChip } from '../components/NextChip';
 import { workOf, stepFor } from '../data/workflow';
 import { CoolerGlyph, coolerSignal } from '../components/CoolerGlyph';
@@ -188,25 +191,111 @@ export function Coolers() {
 
 /** The cooler table. Coolers and the Overview priority queue share it, so rows look and behave the same. */
 export function CoolerTable({ rows, label, sort }: { rows: CoolerView[]; label?: string; sort?: SortState }) {
+  const [inline, setInline] = useState<InlinePick | null>(null);
   return (
     <div className="table-wrap">
-      <table className="table table--queue table--clean table--coolers" aria-label={label}>
-        <thead>
-          <tr>
-            <SortTh k="id" sort={sort} className="col-id">Cooler</SortTh>
-            <SortTh k="shop" sort={sort} className="col-shop">Shop</SortTh>
-            <SortTh k="priority" sort={sort} className="col-prio">Priority</SortTh>
-            <SortTh k="cond" sort={sort} className="col-cond">Is it cooling?</SortTh>
-            <SortTh k="checked" sort={sort} className="col-ev">Last checked</SortTh>
-            <SortTh k="work" sort={sort} className="col-issue">Who is on it</SortTh>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((v) => <Row key={v.cooler.id} v={v} />)}
-        </tbody>
-      </table>
+      <InlineCtx.Provider value={setInline}>
+        <table className="table table--queue table--clean table--coolers" aria-label={label}>
+          <thead>
+            <tr>
+              <SortTh k="id" sort={sort} className="col-id">Cooler</SortTh>
+              <SortTh k="shop" sort={sort} className="col-shop">Shop</SortTh>
+              <SortTh k="priority" sort={sort} className="col-prio">Priority</SortTh>
+              <SortTh k="cond" sort={sort} className="col-cond">Is it cooling?</SortTh>
+              <SortTh k="checked" sort={sort} className="col-ev">Last checked</SortTh>
+              <SortTh k="work" sort={sort} className="col-issue">Who is on it</SortTh>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((v) => <Row key={v.cooler.id} v={v} />)}
+          </tbody>
+        </table>
+      </InlineCtx.Provider>
+      {inline && <InlineRunner key={`${inline.kind}-${inline.coolerId}`} p={inline} onDone={() => setInline(null)} />}
     </div>
   );
+}
+
+/* ---------- Manager inline actions: one button under "Who is on it", straight to a centred dialog ---------- */
+
+type InlineKind = 'escalate' | 'inspect' | 'repair' | 'resolution';
+interface InlinePick { kind: InlineKind; coolerId: string; issueId?: string }
+const InlineCtx = createContext<(p: InlinePick) => void>(() => {});
+
+/**
+ * The one thing a zonal manager can do from the row. Managers request or escalate; the service desk
+ * assigns. Once a request or escalation is in, the row says so instead of offering it again.
+ */
+export function inlineFor(v: CoolerView, requests: ServiceRequest[], issues: Issue[]):
+  | { kind: InlineKind; label: string; issueId?: string }
+  | { done: string; tone: 'critical' | 'muted' }
+  | null {
+  const c = v.cooler;
+  const issue = v.issue;
+  if (!issue) {
+    const closed = recentlyClosed(c.id, issues);
+    if (closed) return { kind: 'resolution', label: 'View resolution', issueId: closed.id };
+    const w = workOf(c, undefined, requests);
+    return w.stage === 'healthy' ? null : { kind: 'inspect', label: 'Request inspection' };
+  }
+  const w = workOf(c, issue, requests);
+  if (w.owner === 'manager' || w.stage === 'decided') return null;
+  const req = w.req;
+  if (req) {
+    if (v.overdue) {
+      const esc = req.escalations[req.escalations.length - 1];
+      return esc ? { done: `Escalated · ${fmtAgo(esc.at)}`, tone: 'critical' } : { kind: 'escalate', label: 'Escalate', issueId: issue.id };
+    }
+    return { kind: 'repair', label: req.actionType === 'technician' ? 'View repair' : 'View visit', issueId: issue.id };
+  }
+  if (issue.source === 'Manager request') return { done: `Inspection requested · ${fmtAgo(issue.reportedAt)}`, tone: 'muted' };
+  const asked = lastAsk(issue, ['remind']);
+  if (asked) return { done: `Inspection requested · ${fmtAgo(asked.at)}`, tone: 'muted' };
+  return { kind: 'inspect', label: 'Request inspection', issueId: issue.id };
+}
+
+function InlineAction({ v }: { v: CoolerView }) {
+  const { state } = useStore();
+  const pick = useContext(InlineCtx);
+  const a = inlineFor(v, state.requests, state.issues);
+  if (!a) return null;
+  if ('done' in a) return <span className={`inline-act__done text-${a.tone}`}>{a.done}</span>;
+  return (
+    <button
+      type="button"
+      className={`inline-act inline-act--${a.kind}`}
+      onClick={(e) => { e.stopPropagation(); pick({ kind: a.kind, coolerId: v.cooler.id, issueId: a.issueId }); }}
+      aria-label={`${a.label}, ${v.cooler.id} ${v.cooler.shop}`}
+      aria-haspopup="dialog"
+    >{a.label}</button>
+  );
+}
+
+/** Opens the chosen dialog without the drawer, and goes away when it closes. */
+function InlineRunner({ p, onDone }: { p: InlinePick; onDone: () => void }) {
+  if (p.kind === 'repair' || p.kind === 'resolution') {
+    return p.issueId ? <RepairModal kind={p.kind} coolerId={p.coolerId} issueId={p.issueId} onClose={onDone} /> : null;
+  }
+  return <ActionRunner p={p} onDone={onDone} />;
+}
+
+function ActionRunner({ p, onDone }: { p: InlinePick; onDone: () => void }) {
+  const wa = useWorkActions(p.coolerId, p.issueId);
+  const started = useRef(false);
+  const seen = useRef(false);
+  useEffect(() => {
+    if (!wa || started.current) return;
+    started.current = true;
+    if (p.kind === 'escalate') wa.open.escalate(); else wa.open.askInspection();
+    const t = setTimeout(() => { if (!seen.current) onDone(); }, 150);
+    return () => clearTimeout(t);
+  }, []);
+  useEffect(() => {
+    if (!wa) { onDone(); return; }
+    if (wa.busy) { seen.current = true; return; }
+    if (seen.current) onDone();
+  });
+  return wa?.node ?? null;
 }
 
 function MapItem({ v, active, onHover }: { v: CoolerView; active: boolean; onHover: (id: string | null) => void }) {
@@ -274,9 +363,11 @@ function Row({ v }: { v: CoolerView }) {
         <span className={v.freshness.stale ? 'stale' : ''}>{v.freshness.text}</span>
       </td>
       <td data-label="Who is on it" className="next-cell">
-        {v.issue ? (
-          <button className="cell-repair" onClick={openRepair} aria-label={`Repair details, ${c.shop}`}><WhoCell v={v} desk={!manager} /></button>
-        ) : <WhoCell v={v} desk={!manager} />}
+        {manager ? (
+          <><WhoCell v={v} /><InlineAction v={v} /></>
+        ) : v.issue ? (
+          <button className="cell-repair" onClick={openRepair} aria-label={`Repair details, ${c.shop}`}><WhoCell v={v} desk /></button>
+        ) : <WhoCell v={v} desk />}
       </td>
     </tr>
   );

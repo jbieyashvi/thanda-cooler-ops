@@ -68,7 +68,7 @@ export function workOf(c: Cooler, issue: Issue | undefined, requests: ServiceReq
   if (!issue) {
     if (c.condition === 'too_warm') return desk('diagnose', 'Request inspection', 'Sensor says warm. Cause not known yet.');
     if (needsLook(c)) {
-      if (c.condition === 'no_signal' || c.condition === 'switched_off') return desk('inspect', 'Assign inspection', c.condition === 'no_signal' ? 'Sensor is not sending. Cause not known.' : 'No power. Could be a power cut or switched off.');
+      if (c.condition === 'no_signal' || c.condition === 'switched_off') return desk('inspect', 'Request inspection', c.condition === 'no_signal' ? 'Sensor is not sending. Cause not known.' : 'No power. Could be a power cut or switched off.');
       return desk('inspect', 'Request inspection', `Basic cooler, data stale. Last checked ${daysSince(lastVerified(c))} days ago.`);
     }
     return { stage: 'healthy', owner: null, ownerName: '', action: 'No action', why: c.type === 'Smart' ? 'Sensor says it is cold.' : 'Checked recently.', proof: null };
@@ -106,10 +106,10 @@ export function workOf(c: Cooler, issue: Issue | undefined, requests: ServiceReq
   if (suspectedMisuse(issue) && issue.category !== 'power' && c.condition !== 'switched_off') return desk('misuse', 'Review evidence', 'Misuse only suspected from a photo. Not confirmed.', { pending });
   if (issue.category === 'stocking') return desk('shopkeeper', 'Contact shopkeeper', 'Other drinks fill the cooler. Cooling is fine.', { pending });
   if (issue.category === 'cooling_fault' && faultConfirmed(issue)) return desk('assign_tech', 'Assign technician', 'Fault confirmed on site. A technician repairs it.', { pending });
-  if (issue.category === 'power' || c.condition === 'switched_off' || c.condition === 'no_signal') return desk('inspect', 'Assign inspection', issue.category === 'power' || c.condition === 'switched_off' ? 'No power. Could be a power cut or switched off.' : 'Sensor is not sending. Cause not known.', { pending });
+  if (issue.category === 'power' || c.condition === 'switched_off' || c.condition === 'no_signal') return desk('inspect', 'Request inspection', issue.category === 'power' || c.condition === 'switched_off' ? 'No power. Could be a power cut or switched off.' : 'Sensor is not sending. Cause not known.', { pending });
   if (issue.source === 'Helpline complaint') return desk('diagnose', 'Request inspection', 'Shop complaint, not checked yet.', { pending });
   if (issue.category === 'cooling_fault') return desk('diagnose', 'Request inspection', c.type === 'Smart' && c.condition === 'too_warm' ? 'Sensor says warm. Cause not known yet.' : 'Fault suspected, not confirmed.', { pending });
-  return desk('inspect', c.type === 'Basic' ? 'Request inspection' : 'Assign inspection', c.type === 'Basic' ? 'Basic cooler, data stale. Someone must check on site.' : 'No live data. Someone must check on site.', { pending });
+  return desk('inspect', 'Request inspection', c.type === 'Basic' ? 'Basic cooler, data stale. Someone must check on site.' : 'No live data. Someone must check on site.', { pending });
 }
 
 /** Has the manager been waiting on the desk long enough to ask for a follow-up? */

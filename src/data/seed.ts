@@ -47,6 +47,18 @@ export const MANAGERS: Record<Zone, string> = {
 
 export const TECH_PARTNER = 'CoolServe Technicians';
 
+/**
+ * Service desk agents, one team per zone. A problem's desk owner is a team plus one agent;
+ * the national lead can own any zone's problems. Only the service desk changes the owner.
+ */
+export const DESK_LEAD = 'Rahul Menon';
+export const DESK_TEAMS: Record<Zone, { team: string; agents: string[] }> = {
+  North: { team: 'Service desk · North', agents: ['Neha Kapoor', 'Arjun Mehta'] },
+  South: { team: 'Service desk · South', agents: ['Lakshmi Iyer', 'Vivek Rao'] },
+  East: { team: 'Service desk · East', agents: ['Sourav Das', 'Ananya Bose'] },
+  West: { team: 'Service desk · West', agents: ['Priya Desai', 'Kunal Shah'] },
+};
+
 function areaInfo(zone: Zone, area: string) {
   return AREAS[zone].find((a) => a.area === area)!;
 }

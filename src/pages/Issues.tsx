@@ -1,9 +1,11 @@
 import { useMemo, useState, useEffect } from 'react';
-import { Inbox } from 'lucide-react';
+import { Inbox, List, Columns3 } from 'lucide-react';
 import { Search } from 'lucide-react';
 import { Select, FiltersButton, FilterChips, SortTh, useSort, useColumns, ColumnsButton, type Chip } from '../components/TableFilters';
 import { AGE_FILTER, ageMatches, WORK_FILTER, WORK_RANK, workKey, PRIORITY_FILTER, priorityMatches, sortBy } from '../data/filters';
 import { workOf } from '../data/workflow';
+import { boardStage } from '../data/board';
+import { ProblemBoard } from '../components/ProblemBoard';
 import { useStore } from '../state/store';
 import { useRoute, setQuery } from '../state/router';
 import { activeRequestsFor, lastAsk, needsDecision, issueAgeHours, isRepairOverdue, issueTargetState, symptomState, CATEGORY_LABEL, viewCooler, PRIORITY_RANK, problemCondition } from '../data/derive';
@@ -46,6 +48,8 @@ export function Issues() {
   const [search, setSearch] = useState(q);
   useEffect(() => setSearch(q), [q]);
   const tab = query.get('tab') ?? 'open';
+  // List is the default; the board is a desk view of the same rows and filters.
+  const board = state.role === 'desk' && query.get('view') === 'board';
   const sort = useSort('priority', SORT_FIRST);
   // Any filter change goes back to page 1; the drawer only touches ?problem, so filters stay put.
   const set = (k: string, v: string) => setQuery({ [k]: v || null, page: null });
@@ -59,16 +63,19 @@ export function Issues() {
         // Same priority the cooler has everywhere else (shared rules in derive.ts).
         const prio = i.status === 'closed' ? null : viewCooler(cooler, state.issues, state.requests).priority;
         const work = workKey(workOf(cooler, i.status === 'closed' ? undefined : i, state.requests), i, req);
+        const w = workOf(cooler, i, state.requests);
+        const stage = boardStage(i, w, req);
         const who = req ? doerOf(req) : i.status === 'closed' ? '' : needsDecision(i, state.requests) ? MANAGER : NOBODY;
         const age = issueAgeHours(i);
         const late = i.status !== 'closed' && issueTargetState(i, state.requests).tone !== 'neutral';
         const cond = problemCondition(i, cooler);
-        return { i, cooler, req, prio, work, who, age, late, cond };
+        const owner = req ? doerOf(req) : i.status === 'closed' ? 'Closed' : needsDecision(i, state.requests) ? 'Zonal manager' : 'Service desk';
+        return { i, cooler, req, prio, work, who, age, late, cond, w, stage, owner };
       })
       .filter((r) => state.zone === 'All' || r.cooler.zone === state.zone)
       .filter(({ i, req }) => {
         const open = i.status !== 'closed';
-        if (tab === 'open') return open;
+        if (tab === 'open') return open || board; // the board's Resolved column
         if (tab === 'overdue') return open && !!req && isRepairOverdue(req, i);
         if (tab === 'unassigned') return open && !req && !needsDecision(i, state.requests);
         if (tab === 'notime') return open && !!req && !req.scheduleConfirmed && req.stage === 'assigned';
@@ -77,7 +84,7 @@ export function Issues() {
         if (tab === 'closed') return !open;
         return true;
       });
-  }, [state, tab]);
+  }, [state, tab, board]);
 
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -184,13 +191,19 @@ export function Issues() {
         </div>
       </div>
       <div className="filters filters--tabs">
-        <div className="tabs" role="tablist" aria-label="Problem status">
+        {state.role === 'desk' && (
+          <div className="seg" role="group" aria-label="View">
+            <button type="button" className={`seg__btn ${board ? '' : 'is-on'}`} aria-pressed={!board} onClick={() => setQuery({ view: null }, false)}><List size={14} aria-hidden /> List</button>
+            <button type="button" className={`seg__btn ${board ? 'is-on' : ''}`} aria-pressed={board} onClick={() => setQuery({ view: 'board', page: null, ...(tab === 'reps' || tab === 'closed' ? { tab: null } : {}) }, false)}><Columns3 size={14} aria-hidden /> Board</button>
+          </div>
+        )}
+        {!board && <div className="tabs" role="tablist" aria-label="Problem status">
           {TABS.map(([k, l]) => (
             <button key={k} role="tab" aria-selected={tab === k || (k === 'open' && CARD_TABS.includes(tab))} className={`tab ${tab === k || (k === 'open' && CARD_TABS.includes(tab)) ? 'is-on' : ''}`} onClick={() => setQuery({ page: null, tab: k === 'open' ? null : k })}>
               {l}
             </button>
           ))}
-        </div>
+        </div>}
         <label className="search">
           <Search size={16} aria-hidden />
           <span className="sr-only">Search problems</span>
@@ -206,13 +219,15 @@ export function Issues() {
           <Select label="Area" visibleLabel value={f.area} onChange={(v) => set('area', v)} options={areaOptions} />
         </FiltersButton>
       </div>
-      <div className="table-card">
+      <div className={`table-card ${board ? 'table-card--board' : ''}`}>
         <div className="table-toolbar">
-          <ColumnsButton cols={cols} labels={COL_LABEL} locked={['problem']} />
+          {!board && <ColumnsButton cols={cols} labels={COL_LABEL} locked={['problem']} />}
           <span className="table-toolbar__count" aria-live="polite"><strong>{rows.length}</strong>{rows.length !== base.length && <span className="muted"> of {base.length}</span>} {base.length === 1 ? 'problem' : 'problems'}<span className="muted"> · {state.zone === 'All' ? 'all zones' : `${state.zone} zone`}</span></span>
           <FilterChips chips={chips} onRemove={removeChip} onClearAll={clearAll} />
         </div>
-        {rows.length === 0 ? (
+        {board && rows.length > 0 ? (
+          <ProblemBoard rows={rows} />
+        ) : rows.length === 0 ? (
           <EmptyState icon={<Inbox size={20} />} title={filtersOn ? 'No problems match these filters' : 'Nothing here'} body={filtersOn ? 'Try removing a filter, or search by cooler ID, shop or area.' : 'Nothing matches this view in the selected zone.'} action={filtersOn ? <button className="btn" onClick={clearAll}>Clear all</button> : undefined} />
         ) : (
           <div className="table-wrap">
@@ -275,7 +290,7 @@ export function Issues() {
             </table>
           </div>
         )}
-        <Pagination {...pg} noun="Problems" onPage={(p) => setQuery({ page: p === 1 ? null : String(p) })} onSize={(n) => setQuery({ size: n === 10 ? null : String(n), page: null })} />
+        {!board && <Pagination {...pg} noun="Problems" onPage={(p) => setQuery({ page: p === 1 ? null : String(p) })} onSize={(n) => setQuery({ size: n === 10 ? null : String(n), page: null })} />}
       </div>
     </div>
   );

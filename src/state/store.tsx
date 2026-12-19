@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import type {
-  ActionType, Cooler, Evidence, ManagerAskKind, Draft, Inspection, Issue, PendingInspection, Role, ServiceRequest, ShopMessage, TimelineEvent, ZoneFilter, Confirmation, IssueCategory, IssueSource,
+  ActionType, Cooler, Evidence, ManagerAskKind, DeskOwner, Draft, Inspection, Issue, PendingInspection, Role, ServiceRequest, ShopMessage, TimelineEvent, ZoneFilter, Confirmation, IssueCategory, IssueSource,
 } from '../data/types';
 import { sampleCoolers, simulatedCoolers, seedState, MANAGERS } from '../data/seed';
 import { nowIso, setClockOffset } from '../data/time';
@@ -103,6 +103,7 @@ export type Action =
   | { type: 'CLOSE_ISSUE'; issueId: string; followUp: string | null; note: string; tellShop?: boolean }
   | { type: 'REOPEN_ISSUE'; issueId: string; reason: string }
   | { type: 'MANAGER_ASK'; issueId: string; kind: ManagerAskKind; reason?: string }
+  | { type: 'SET_DESK_OWNER'; issueId: string; owner: DeskOwner }
   | { type: 'LOG_COMPLAINT'; coolerId: string; issueId: string; text: string }
   | { type: 'SET_MOBILE'; patch: Partial<AppState['mobile']> }
   | { type: 'WALKTHROUGH'; value: AppState['walkthrough'] };
@@ -228,7 +229,19 @@ function reducer(state: AppState, a: Action): AppState {
         events: [...i.events, ev(title, by, [a.reason && `Reason: ${a.reason}`, task].filter(Boolean).join(' · ') || undefined, a.kind === 'remind' ? 'warning' : 'info')],
       }));
     }
+    case 'SET_DESK_OWNER': {
+      if (state.role !== 'desk') return state; // the manager requests; only the desk assigns its own agents
+      const s = tick(state);
+      return mapIssue(s, a.issueId, (i) => ({
+        ...i,
+        deskOwner: a.owner,
+        events: [...i.events, ev(`Desk owner: ${a.owner.agent}`, actorFor(s.role, s.zone), a.owner.team, 'info')],
+      }));
+    }
     case 'ESCALATE': {
+      const open = state.requests.find((r) => r.id === a.requestId);
+      // One escalation per recipient per job: a second click, tab or view changes nothing.
+      if (!open || open.escalations.some((e) => e.to === a.to)) return state;
       let s = tick(state);
       const req = s.requests.find((r) => r.id === a.requestId)!;
       s = mapReq(s, a.requestId, (r) => ({

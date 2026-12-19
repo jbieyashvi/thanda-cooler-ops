@@ -95,7 +95,11 @@ export interface Issue {
   diagnosis?: Diagnosis;
   /** What the zonal manager asked for on this problem (newest last). */
   managerAsks?: ManagerAsk[];
+  /** The service desk team and agent who own this problem. Set by the desk only. */
+  deskOwner?: DeskOwner;
 }
+
+export interface DeskOwner { team: string; agent: string }
 
 export type ManagerAskKind = 'remind' | 'replace' | 'move' | 'keep';
 export interface ManagerAsk {

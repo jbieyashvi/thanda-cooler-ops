@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Check, Phone } from 'lucide-react';
 import { useStore } from '../state/store';
-import { nextUpdate, issueAgeHours, windowText, diagnosisOf, viewCooler, conditionOf, evidenceOf, typeLabel, lastAsk, problemCondition } from '../data/derive';
+import { nextUpdate, issueAgeHours, windowText, diagnosisOf, viewCooler, conditionOf, evidenceOf, typeLabel, lastAsk, problemCondition, deskOwnerOf } from '../data/derive';
 import { fmtDuration, fmtDateTime, fmtAgo, todayIso, hoursSince } from '../data/time';
 import { Timeline, PriorityBadge, SimTag } from './ui';
 import { NextChip } from './NextChip';
@@ -172,6 +172,7 @@ export function useCoolerPanel(coolerId: string | null | undefined, opts: { issu
           <div className="label-sm">Repair progress</div>
           <dl className="psec__facts">
             <dt>Owner</dt><dd>{owner}</dd>
+            {!closed && (() => { const d = deskOwnerOf(issue, c, state.requests); return <><dt>Desk owner</dt><dd data-desk-owner>{d.agent} <span className="muted">· {d.team}</span></dd></>; })()}
             <dt>Status</dt><dd><span className={`wstatus wstatus--${status.tone}`}>{status.text}</span></dd>
             {visit && <><dt>Visit</dt><dd className={dayPassed ? 'text-critical' : !req?.scheduleConfirmed && req?.stage === 'assigned' ? 'text-warning' : ''}>{visit}</dd></>}
             {expanded && req && w.stage !== 'decided' && <><dt>Next update</dt><dd>{nextUpdate(req)}</dd></>}
@@ -182,7 +183,7 @@ export function useCoolerPanel(coolerId: string | null | undefined, opts: { issu
       )}
 
       {/* 4. Contacts and history, out of the way until asked for. */}
-      <details className="psec psec--last psec--fold">
+      <details className="psec psec--last psec--fold" data-activity>
         <summary>
           <span className="label-sm">{desk ? 'Contact details and activity' : 'Activity and contacts'}</span>
           <span className="psec__fold-hint">{activity.length ? `${activity.length} update${activity.length === 1 ? '' : 's'}${latest ? ` · latest ${fmtAgo(latest.at)}` : ''}` : 'No updates yet'}</span>
@@ -208,5 +209,17 @@ export function useCoolerPanel(coolerId: string | null | undefined, opts: { issu
 
   const more = closed ? [] : [...wa.more, ...(opts.extraMore ?? [])];
   if (expanded && issue && opts.openFull) more.push({ label: 'Open full page', onClick: opts.openFull });
-  return { cooler: c, issue, req, work: w, body, primary: closed ? null : wa.primary, more };
+  // Resolved: nothing left to do, so the one button shows how it was fixed, in place.
+  const viewResolution: FootAction = {
+    label: 'View resolution',
+    onClick: () => {
+      const d = document.querySelector<HTMLDetailsElement>('.drawer details[data-activity]');
+      if (!d) return;
+      d.open = true;
+      setAllActivity(true);
+      d.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      d.querySelector<HTMLElement>('summary')?.focus({ preventScroll: true });
+    },
+  };
+  return { cooler: c, issue, req, work: w, body, primary: closed ? viewResolution : wa.primary, more };
 }

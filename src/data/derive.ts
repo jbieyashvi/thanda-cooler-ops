@@ -1,4 +1,5 @@
-import type { Cooler, Issue, ServiceRequest, ActionType, Stage, Condition, IssueCategory, Diagnosis, DiagnosisStatus, ManagerAsk, ManagerAskKind } from './types';
+import type { Cooler, Issue, ServiceRequest, ActionType, Stage, Condition, IssueCategory, Diagnosis, DiagnosisStatus, ManagerAsk, ManagerAskKind, DeskOwner } from './types';
+import { DESK_TEAMS, DESK_LEAD } from './seed';
 import { workOf } from './workflow';
 import { hoursSince, daysSince, fmtAgo, fmtDaysAgo, nowMs, addHours, fmtDate, fmtDateTime, todayIso } from './time';
 
@@ -510,4 +511,30 @@ export function problemCondition(i: Issue, c: Cooler): { tone: 'critical' | 'war
   if (cond.unknown) return { tone: 'warning', text: 'Condition unknown', sub, rank: 5 };
   const sym = symptomState(i);
   return { tone: sym.tone === 'critical' ? 'critical' : cond.tone === 'critical' ? 'critical' : 'neutral', text: sym.tone === 'critical' ? sym.label : cond.tone === 'critical' ? 'Not cold at last check' : 'Reported, not checked', sub, rank: 4 };
+}
+
+/**
+ * The service desk team and agent who own a problem. Set explicitly by the desk; otherwise the agent
+ * who sent the current job; otherwise the zone team's first agent.
+ */
+export function deskOwnerOf(i: Issue | undefined, c: Cooler, requests: ServiceRequest[]): DeskOwner {
+  const t = DESK_TEAMS[c.zone];
+  if (i?.deskOwner) return i.deskOwner;
+  const req = i ? activeRequestsFor(i.id, requests)[0] : undefined;
+  const by = req?.createdBy.replace(/^Service Desk · /, '');
+  const agent = by && (by === DESK_LEAD || t.agents.includes(by)) ? by : t.agents[0];
+  return { team: t.team, agent };
+}
+
+/** Desk agents anyone may own a problem: the zone team first, then the national lead. */
+export function deskAgentsFor(c: Cooler): DeskOwner[] {
+  const t = DESK_TEAMS[c.zone];
+  return [...t.agents.map((agent) => ({ team: t.team, agent })), { team: 'Service desk · National', agent: DESK_LEAD }];
+}
+
+/** The problem on this cooler closed most recently, if within `days` days. */
+export function recentlyClosed(coolerId: string, issues: Issue[], days = 14): Issue | undefined {
+  return issues
+    .filter((i) => i.coolerId === coolerId && i.status === 'closed' && i.closedAt && hoursSince(i.closedAt) <= days * 24)
+    .sort((a, b) => (b.closedAt ?? '').localeCompare(a.closedAt ?? ''))[0];
 }

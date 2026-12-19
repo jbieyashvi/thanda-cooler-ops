@@ -2217,3 +2217,89 @@ body:has(.drawer) .toasts { top: auto; bottom: 80px; }
 /* Cooler type sits under the IDs: one quiet line, the demo tag beside it. */
 .drawer__type { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin-top: 2px; font-size: 12px; color: var(--text-3); }
 .drawer__type > span:first-child { color: var(--text-2); font-weight: 500; }
+
+/* Shared assign dialog: who, when, why. */
+.assign__row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.assign__row .field { margin-bottom: 0; }
+.assign__hint { margin: 6px 0 12px; }
+.assign__ids { margin-bottom: 12px; }
+
+/* List / Board toggle: same segmented look as the tabs. */
+.seg { display: inline-flex; gap: 2px; padding: 3px; background: var(--neutral-soft); border: 1px solid var(--border); border-radius: var(--r-lg); }
+.seg__btn { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; min-height: 30px; border: 0; border-radius: var(--r-sm); background: none; font-size: 13px; font-weight: 500; color: var(--text-2); }
+.seg__btn:hover { color: var(--text); }
+.seg__btn.is-on { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(15,23,41,.08), 0 0 0 1px var(--border); }
+
+/* Problems board: six stage columns, scroll sideways when narrow. */
+.table-card--board { overflow: visible; display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
+.kboard { display: grid; grid-template-columns: repeat(6, minmax(210px, 1fr)); gap: 10px; padding: 12px; overflow-x: auto; background: var(--surface-2); border-top: 1px solid var(--border); flex: 1 1 auto; min-height: 0; border-radius: 0 0 var(--r-lg) var(--r-lg); }
+.kcol { display: flex; flex-direction: column; min-height: 0; background: var(--neutral-soft); border: 1px solid transparent; border-radius: var(--r-lg); transition: background .12s, border-color .12s; }
+.kcol.can-drop { border-color: var(--primary-line); border-style: dashed; }
+.kcol.can-drop.is-over { background: var(--primary-soft); border-color: var(--primary); }
+.kcol.no-drop { opacity: .6; }
+.kcol__head { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 6px; }
+.kcol__title { font-size: 12.5px; font-weight: 600; color: var(--text); }
+.kcol__count { font-size: 12px; color: var(--text-2); background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 0 7px; min-width: 22px; text-align: center; }
+.kcol__why { margin: 0 10px 6px; font-size: 12px; color: var(--critical); }
+.kcol__list { display: flex; flex-direction: column; gap: 8px; padding: 4px 8px 10px; overflow-y: auto; min-height: 60px; max-height: calc(100vh - 300px); }
+.kcol__empty { margin: 8px 4px; font-size: 12.5px; color: var(--text-3); text-align: center; }
+.kcol__more { align-self: center; font-size: 12.5px; }
+.kcard { position: relative; background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--border); border-radius: var(--r); padding: 9px 10px 8px; box-shadow: var(--shadow-sm); cursor: pointer; font-size: 12.5px; }
+.kcard[draggable="true"] { cursor: grab; }
+.kcard:hover { border-color: var(--border-strong); box-shadow: var(--shadow); }
+.kcard--high { border-left-color: var(--critical); }
+.kcard--medium { border-left-color: #e5a33b; }
+.kcard--low { border-left-color: var(--border-strong); }
+.kcard.is-dragging { opacity: .45; }
+.kcard.is-pending { border-style: dashed; border-left-style: solid; background: var(--primary-soft); }
+.kcard__top { display: flex; align-items: center; gap: 6px; }
+.kcard__id { border: 0; background: none; padding: 0; font-size: 12.5px; font-weight: 600; color: var(--primary); cursor: pointer; }
+.kcard__id:hover { text-decoration: underline; }
+.kcard__grip { margin-left: auto; color: var(--text-3); }
+.kcard__top .prio-badge { margin-left: auto; }
+.kcard__top .prio-badge + .kcard__grip { margin-left: 0; }
+.kcard__shop { margin-top: 5px; font-size: 13px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kcard__sub { color: var(--text-2); }
+.kcard__cond { margin-top: 4px; font-weight: 500; }
+.kcard__foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); color: var(--text-2); }
+.kcard__owner { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kcard__actions { position: relative; margin-top: 6px; }
+.kcard__move { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; padding: 2px 0; font-size: 12px; color: var(--text-2); cursor: pointer; }
+.kcard__move:hover, .kcard__move:focus-visible { color: var(--primary); }
+.kcard__menu { position: static; min-width: 0; margin-top: 4px; box-shadow: none; }
+.kcard__menu button { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
+.kcard__menu-sub { font-size: 11.5px; color: var(--text-2); font-weight: 400; white-space: normal; text-align: left; }
+.kcard__menu button.is-off { color: var(--text-3); cursor: not-allowed; }
+.kcard__menu button.is-off .kcard__menu-sub { color: var(--text-3); }
+.kcard__pending { margin: 6px 0 0; font-size: 12px; color: var(--primary); font-weight: 500; }
+.kcard__foot > :last-child { white-space: nowrap; flex-shrink: 0; }
+
+/* Modals: portalled to <body>, centred on the viewport, above any drawer (60) and below toasts (80). */
+.overlay--modal { z-index: 70; justify-content: center; align-items: center; padding: 24px 16px; background: rgba(15, 23, 41, 0.32); animation: fade 160ms ease-out; overscroll-behavior: contain; }
+.overlay--modal > .modal { width: min(520px, 100%); max-height: min(calc(100dvh - 48px), 760px); margin: 0; overflow: hidden; animation: modal-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.overlay--modal > .modal--wide { width: min(820px, 100%); }
+.overlay--modal > .modal--wide:has(.how-img) { width: min(1100px, 100%); }
+.overlay--modal .modal__head, .overlay--modal .modal__foot { flex-shrink: 0; }
+.overlay--modal .modal__body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+@keyframes modal-in { from { opacity: 0; transform: translateY(4px) scale(0.97); } to { opacity: 1; transform: none; } }
+@media (max-width: 560px) {
+  .overlay--modal { padding: 12px; }
+  .overlay--modal > .modal, .overlay--modal > .modal--wide { width: 100%; max-height: calc(100dvh - 24px); }
+  .overlay--modal .modal__head { padding: 14px 16px; }
+  .overlay--modal .modal__body { padding: 16px; }
+  .overlay--modal .modal__foot { padding: 10px 16px; }
+  .overlay--modal .modal__foot .btn { flex: 1 1 auto; }
+  .assign__row { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { .overlay--modal, .overlay--modal > .modal { animation: none; } }
+
+/* ---------- Manager inline actions under "Who is on it" ---------- */
+.next-cell > .inline-act, .next-cell > .inline-act__done { display: inline-flex; margin-top: 6px; }
+.inline-act { align-items: center; min-height: 26px; padding: 2px 10px; border-radius: var(--r-sm); border: 1px solid var(--border); background: var(--surface, #fff); color: var(--primary); font: inherit; font-size: 12.5px; font-weight: 600; line-height: 20px; cursor: pointer; white-space: nowrap; }
+.inline-act:hover { background: var(--primary-soft); border-color: var(--primary); }
+.inline-act:focus-visible { outline: none; box-shadow: var(--focus); }
+.inline-act--escalate { color: var(--critical); border-color: color-mix(in srgb, var(--critical) 40%, transparent); }
+.inline-act--escalate:hover { background: color-mix(in srgb, var(--critical) 8%, transparent); border-color: var(--critical); }
+.inline-act__done { font-size: 12px; font-weight: 600; white-space: nowrap; }
+.repair-modal__history { margin-top: 14px; }
+.repair-modal__history .label-sm { margin-bottom: 6px; }
