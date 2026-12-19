@@ -10,6 +10,7 @@ import { VerifyDialog } from './VerifyDialog';
 import { DecisionDialog, type Decision } from './DecisionDialog';
 import { recommend, routeFor } from '../pages/ActionWizard';
 import { NextChip, nextStep } from './NextChip';
+import { ConfirmDialog, type ConfirmSpec } from './ConfirmDialog';
 import type { ActionType, Cooler, ServiceRequest } from '../data/types';
 
 const ACT_TITLE: Record<ActionType, string> = { technician: 'Assign technician', inspection: 'Request inspection', conversation: 'Contact shopkeeper', manager_review: 'Ask manager' };
@@ -43,6 +44,7 @@ export function useProblemView(issueId: string | null | undefined) {
   const [verifyOpen, setVerifyOpen] = useState(false);
   const [decision, setDecision] = useState<Decision | null>(null);
   const [dialog, setDialog] = useState<'reassign' | 'status' | null>(null);
+  const [confirm, setConfirm] = useState<ConfirmSpec | null>(null);
   const issue = issueId ? state.issues.find((i) => i.id === issueId) : undefined;
   if (!issue) return null;
 
@@ -78,13 +80,43 @@ export function useProblemView(issueId: string | null | undefined) {
   const seniorFor = req?.actionType === 'technician' ? `${team} supervisor` : 'Regional sales manager';
   const escalate = () => {
     if (!req) return;
-    withUndo(`Told ${seniorFor}`, 'warning', () => dispatch({ type: 'ESCALATE', requestId: req.id, to: seniorFor, reason: `Repair late — open ${fmtDuration(age)}`, note: '' }));
+    const lateWhy = `Repair late — open ${fmtDuration(age)}`;
+    setConfirm({
+      title: desk ? 'Follow up on this repair?' : 'Escalate this repair?',
+      intro: `We tell the ${req.actionType === 'technician' ? seniorFor : seniorFor.toLowerCase()} the job is late${desk && canMsg ? ' and send the shop a sorry message' : ''}. You can undo this right after.`,
+      facts: [['Job', <><span className="mono">{req.id}</span> · {who}</>], ['Tell', seniorFor], ['Why', lateWhy]],
+      note: { label: 'Note for them', placeholder: 'e.g. Shop has called twice today' },
+      ok: desk ? 'Follow up' : 'Escalate',
+      tone: 'danger',
+      run: (note) => withUndo(`Told ${seniorFor}`, 'warning', () => dispatch({ type: 'ESCALATE', requestId: req.id, to: seniorFor, reason: lateWhy, note })),
+    });
   };
   const confirmTime = () => {
     if (!req) return;
-    withUndo('Visit time saved', 'success', () => dispatch({ type: 'CONFIRM_SCHEDULE', requestId: req.id, by: `${who} (on call)`, ...(dayPassed ? { date: todayIso() } : {}) }));
+    const when = dayPassed ? `Today, ${req.windowSlot}` : `${fmtDate(req.windowDate)}, ${req.windowSlot}`;
+    setConfirm({
+      title: 'Confirm the visit time?',
+      intro: `Only confirm after ${who} agreed this time on the call. The shop and the manager will see it as booked.`,
+      facts: [['Who', who], ['Visit', <>{when}{dayPassed && <span className="text-warning"> · moved from {fmtDate(req.windowDate)}</span>}</>], ['Job', <span className="mono">{req.id}</span>]],
+      ok: 'Confirm visit time',
+      run: () => withUndo('Visit time saved', 'success', () => dispatch({ type: 'CONFIRM_SCHEDULE', requestId: req.id, by: `${who} (on call)`, ...(dayPassed ? { date: todayIso() } : {}) })),
+    });
   };
-  const askDesk = (kind: 'remind' | 'keep', msg: string) => { dispatch({ type: 'MANAGER_ASK', issueId: issue.id, kind }); toast(msg, 'success'); };
+  const askDesk = (kind: 'remind' | 'keep') => {
+    const keep = kind === 'keep';
+    setConfirm({
+      title: keep ? 'Keep the cooler at this shop?' : 'Ask the service desk to follow up?',
+      intro: keep
+        ? 'The cooler stays where it is. The service desk sends the rep to talk to the shop about stocking more Thanda.'
+        : 'This puts the problem at the top of the service desk list with your request.',
+      facts: keep
+        ? [['Shop', `${cooler.shop} · ${cooler.area}`], ['Sales', `${cooler.casesMonthly} cases a month · Thanda ${cooler.share}% of the cooler`]]
+        : [['Shop', `${cooler.shop} · ${cooler.id}`], ['Now', req ? `${who} · ${req.scheduleConfirmed ? 'visit confirmed' : 'visit not confirmed'}` : 'Not given to anyone yet'], ['Open for', fmtDuration(age)]],
+      note: { label: keep ? 'Why keep it' : 'Note for the service desk', placeholder: keep ? 'e.g. Shop promised to clear the other drinks' : 'e.g. Owner is a key account, please call today' },
+      ok: keep ? 'Keep it here' : 'Request follow-up',
+      run: (note) => withUndo(keep ? 'Cooler stays at this shop' : 'Service desk will see your request at the top', 'success', () => dispatch({ type: 'MANAGER_ASK', issueId: issue.id, kind, ...(note ? { reason: note } : {}) })),
+    });
+  };
 
   // The suggestion the wizard would start with, ready to send in one click.
   const misuse = suspectedMisuse(issue);
@@ -112,7 +144,14 @@ export function useProblemView(issueId: string | null | undefined) {
       windowDate: sendDate, windowSlot: SLOT, scheduleConfirmed: false, priority, reason: rec.because, notes: '',
       shopkeeperPref: msgOk ? cooler.contactPref : 'none', stage: 'assigned', createdAt: nowIso(), createdBy: actorFor(state.role, state.zone), escalations: [], events: [],
     };
-    withUndo(`Sent to ${route.assignee}`, 'success', () => dispatch({ type: 'CREATE_REQUEST', request }));
+    setConfirm({
+      title: `${misuse ? 'Request inspection' : ACT_TITLE[rec.type]}?`,
+      intro: `${route.assignee} gets this job now and must confirm the visit time with you.`,
+      facts: [['Send to', route.assignee], ['Visit', `${fmtDate(sendDate)}, ${SLOT} · to be confirmed`], ['Urgency', priority === 'High' ? 'Urgent' : 'Normal'], ['Why', why], ['Shop', `${cooler.shop} · ${cooler.owner}`]],
+      note: { label: 'Note for the visit', placeholder: 'e.g. Shop closes 13:00–15:00' },
+      ok: `Send to ${sendTo.split(' ')[0]}`,
+      run: (notes) => withUndo(`Sent to ${route.assignee}`, 'success', () => dispatch({ type: 'CREATE_REQUEST', request: { ...request, notes } })),
+    });
   };
   const wizard = () => navigate(`issues/${issue.id}/act`);
 
@@ -146,7 +185,14 @@ export function useProblemView(issueId: string | null | undefined) {
   } else if (desk) {
     if (badInspection) {
       note = <p className="dsimple__line text-critical">Rep says: {badInspection.cooling === 'not_running' ? 'not running' : 'still not cold'}</p>;
-      actions.push({ label: 'Not fixed · choose next step', tone: 'primary', onClick: () => withUndo('Problem open again · send someone', 'warning', () => dispatch({ type: 'REOPEN_ISSUE', issueId: issue.id, reason: `Rep inspection: ${badInspection.finding}` })) });
+      actions.push({ label: 'Not fixed · choose next step', tone: 'primary', onClick: () => setConfirm({
+        title: 'Mark as not fixed?',
+        intro: 'The problem opens again and you choose who to send next. The current job ends.',
+        facts: [['Rep found', badInspection.cooling === 'not_running' ? 'Not running' : 'Still not cold'], ['Finding', badInspection.finding], ['Job', <span className="mono">{req!.id}</span>]],
+        ok: 'Open the problem again',
+        tone: 'danger',
+        run: () => withUndo('Problem open again · send someone', 'warning', () => dispatch({ type: 'REOPEN_ISSUE', issueId: issue.id, reason: `Rep inspection: ${badInspection.finding}` })),
+      }) });
     } else if (checking) {
       note = <p className={`dsimple__line ${verified ? 'text-success' : ''}`}>{verified ? <><Check size={15} aria-hidden /> Cold now{issue.verification ? ` · ${issue.verification.source.toLowerCase()}` : ' · rep checked'}</> : `Not verified yet · ${cooler.type === 'Smart' ? 'check the sensor' : 'needs a rep check'}. Close only after proof.`}</p>;
       actions.push({ label: 'Request verification', tone: 'primary', onClick: () => setVerifyOpen(true) });
@@ -182,10 +228,10 @@ export function useProblemView(issueId: string | null | undefined) {
     // Manager: set priorities and approve exceptions. The service desk does the work.
     if (checking) note = <p className="dsimple__sub">Nothing for you. The service desk closes it once it is cold.</p>;
     else if (decide) {
-      actions.push({ label: 'Keep it here', onClick: () => askDesk('keep', 'Cooler stays at this shop') }, { label: 'Move the cooler…', tone: 'primary', onClick: () => setDecision('move') });
+      actions.push({ label: 'Keep it here', onClick: () => askDesk('keep') }, { label: 'Move the cooler…', tone: 'primary', onClick: () => setDecision('move') });
     } else {
       if (replace) actions.push({ label: 'Review replacement', onClick: () => setDecision('replace') });
-      if (!reminded) actions.push({ label: 'Request follow-up', tone: overdue && !seniorTold ? undefined : 'primary', onClick: () => askDesk('remind', 'Service desk will see your request at the top') });
+      if (!reminded) actions.push({ label: 'Request follow-up', tone: overdue && !seniorTold ? undefined : 'primary', onClick: () => askDesk('remind') });
       if (overdue && req && !seniorTold) actions.push({ label: 'Escalate', tone: 'danger', onClick: escalate });
       if (!actions.length) note = <p className="dsimple__sub">Nothing for you now. The service desk is on it.</p>;
     }
@@ -269,6 +315,7 @@ export function useProblemView(issueId: string | null | undefined) {
       <DecisionDialog kind={decision} issue={issue} cooler={cooler} onClose={() => setDecision(null)} />
       {req && dialog === 'reassign' && <ReassignDialog req={req} cooler={cooler} onClose={() => setDialog(null)} />}
       {req && dialog === 'status' && <StatusDialog req={req} onClose={() => setDialog(null)} />}
+      <ConfirmDialog spec={confirm} onClose={() => setConfirm(null)} />
 
       <Disclosure summary="Full details">
         {issue.complaint && <p className="dsimple__sub">Shop said: “{issue.complaint}”</p>}

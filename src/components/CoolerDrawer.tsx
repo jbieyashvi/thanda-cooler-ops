@@ -9,6 +9,7 @@ import { Drawer, SimTag, PriorityBadge } from './ui';
 import { NextChip, nextStep } from './NextChip';
 import { CoolerGlyph, coolerSignal } from './CoolerGlyph';
 import { useProblemView, DrawerFoot } from './ProblemView';
+import { ConfirmDialog, type ConfirmSpec } from './ConfirmDialog';
 
 /**
  * S4 (smart) / S5 (unknown condition) cooler detail drawer. Opened from any page via ?cooler=ID.
@@ -21,6 +22,7 @@ export function CoolerDrawer() {
   const { state, dispatch, toast } = useStore();
   const [complaint, setComplaint] = useState<string | null>(null);
   const [complaintErr, setComplaintErr] = useState('');
+  const [confirm, setConfirm] = useState<ConfirmSpec | null>(null);
   const close = () => setQuery({ cooler: null, panel: null });
   const pv = useProblemView(v?.issue?.id);
   const repair = query.get('panel') === 'repair' && !!pv;
@@ -46,7 +48,20 @@ export function CoolerDrawer() {
   // We can't see it: smart with no signal or no power, or basic and not checked for a long time.
   const unknown = basicCheckDue(c) || c.condition === 'no_signal' || c.condition === 'switched_off';
 
+  // The manager reviews the ask first; the service desk goes on to the assign step, which is its own review.
   const requestInspection = () => {
+    if (state.role === 'desk') { doRequestInspection(''); return; }
+    const why = c.condition === 'no_signal' ? 'Sensor is not sending' : c.condition === 'switched_off' ? 'No power reported' : `No sensor · last visit ${daysSince(c.lastVisit)} days ago`;
+    setConfirm({
+      title: 'Request an inspection?',
+      intro: 'The service desk sends the rep to check this cooler on site. You will see it in the queue as asked.',
+      facts: [['Shop', `${c.shop} · ${c.area}`], ['Cooler', `${c.id} · ${c.type}`], ['Why', why], ['Rep', c.rep]],
+      note: { label: 'Note for the service desk', placeholder: 'e.g. Shop owner said it smells of burning' },
+      ok: 'Request inspection',
+      run: doRequestInspection,
+    });
+  };
+  const doRequestInspection = (note: string) => {
     let issueId = issue?.id;
     if (!issueId) {
       issueId = `ISS-${c.id.slice(3)}`;
@@ -64,7 +79,7 @@ export function CoolerDrawer() {
         },
       });
     }
-    dispatch({ type: 'SAVE_DRAFT', issueId, draft: { actionType: 'inspection' } });
+    dispatch({ type: 'SAVE_DRAFT', issueId, draft: { actionType: 'inspection', ...(note ? { notes: note } : {}) } });
     // The manager asks; assigning the rep is the service desk's job. Stay in the manager view.
     if (state.role !== 'desk') {
       toast('Inspection requested. Service desk will send the rep.', 'success');
@@ -205,6 +220,7 @@ export function CoolerDrawer() {
       <p className="dsimple__contact">
         <Phone size={13} aria-hidden /> Shop owner {c.owner} ({c.contactPref === 'whatsapp' ? 'WhatsApp' : c.contactPref === 'sms' ? 'SMS' : c.contactPref === 'call' ? 'phone' : 'no updates'}) · Rep {c.rep}
       </p>
+      <ConfirmDialog spec={confirm} onClose={() => setConfirm(null)} />
     </Drawer>
   );
 }

@@ -2080,3 +2080,6 @@ tr.is-selected > td { background: var(--primary-soft); }
 .pv-next { margin: 2px 0 6px; }
 .pv-activity .timeline { margin-top: 4px; }
 .pv-all { margin-top: 12px; }
+.pq__cooler { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.pq__cooler svg { flex: none; }
+.confirm-facts { margin: 0; padding: 12px 14px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md, 8px); }

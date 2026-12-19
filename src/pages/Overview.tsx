@@ -8,6 +8,7 @@ import { NETWORK, ZONES, AREAS } from '../data/seed';
 import { VERY_STALE_VISIT_DAYS, isRepairOverdue, isActive, needsDecision, byPriority, coolerNow, PRIORITY_LABEL, PRIORITY_HINT, type PriorityLevel } from '../data/derive';
 import { navigate, setQuery, useRoute } from '../state/router';
 import { Card, SimTag, InfoTip, PriorityBadge } from '../components/ui';
+import { CoolerGlyph, coolerSignal } from '../components/CoolerGlyph';
 import type { Zone } from '../data/types';
 
 const nf = new Intl.NumberFormat('en-IN');
@@ -132,7 +133,7 @@ export function Overview() {
             {decisions.map(({ i, c }) => (
               <li key={i.id} className="decide-row">
                 <button className="fix-row" onClick={() => navigate(`issues/${i.id}`)}>
-                  <span className="prio-dot prio-dot--verify" aria-hidden />
+                  <CoolerGlyph kind={coolerSignal(c).kind} state={coolerSignal(c).state} size={24} title={coolerSignal(c).detail} />
                   <span className="fix-row__main">
                     <b>{c.shop}</b>
                     <small>{c.area} · sells only {c.casesMonthly} cases a month · Thanda {c.share}% of the cooler</small>
@@ -174,10 +175,11 @@ export function Overview() {
             </div>
             {queue.map((v) => {
               const now = coolerNow(v.cooler);
+              const sig = coolerSignal(v.cooler);
               const open = query.get('cooler') === v.cooler.id;
               return (
                 <button key={v.cooler.id} role="row" className={`pq__row ${open ? 'is-selected' : ''}`} onClick={() => setQuery({ cooler: v.cooler.id, panel: null }, false)} aria-label={`${v.cooler.shop}, ${v.cooler.id}. ${v.priority.level} priority: ${v.priority.reason}`}>
-                  <span role="cell" className="pq__who"><b>{v.cooler.shop}</b><small className="mono">{v.cooler.id}</small></span>
+                  <span role="cell" className="pq__cooler"><CoolerGlyph kind={sig.kind} state={sig.state} size={26} title={sig.detail} /><span className="pq__who"><b>{v.cooler.shop}</b><small className="mono">{v.cooler.id}</small></span></span>
                   <span role="cell"><PriorityBadge level={v.priority.level} /></span>
                   <span role="cell" className="pq__why">{v.priority.reason}</span>
                   <span role="cell" className={`pq__cond pq__cond--${now.tone}`}>{now.text.replace(/\.$/, '')}</span>
