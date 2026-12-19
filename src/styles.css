@@ -1847,3 +1847,18 @@ h3 { font-size: 14px; }
   .goto__row > .muted { display: none; }
   .today__line { font-size: 16px; }
 }
+
+/* Service desk — what to chase today */
+.desk-today { margin: 0 0 12px; }
+.desk-today__h { margin: 0 0 8px; font-size: 15px; font-weight: 650; color: var(--text); }
+.desk-today__grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.dt { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: var(--radius, 10px); border: 1px solid var(--border); border-left-width: 4px; background: var(--surface, #fff); text-align: left; font: inherit; color: var(--text); text-decoration: none; cursor: pointer; }
+.dt:hover { background: var(--surface-2, #f7f8fa); }
+.dt b { font-size: 24px; line-height: 1.1; }
+.dt span { font-size: 15px; font-weight: 600; }
+.dt small { font-size: 13px; color: var(--text-2); }
+.dt--red { border-left-color: #dc2626; } .dt--red b { color: #dc2626; }
+.dt--amber { border-left-color: #d97706; } .dt--amber b { color: #b45309; }
+.dt--green { border-left-color: #16a34a; } .dt--green b { color: #15803d; }
+.dt.is-zero { opacity: .6; } .dt.is-zero b { color: var(--text-2); }
+@media (max-width: 900px) { .desk-today__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

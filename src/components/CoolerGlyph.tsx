@@ -21,18 +21,18 @@ export interface CoolerSignal {
 export function coolerSignal(c: Cooler): CoolerSignal {
   if (c.type === 'Smart') {
     if (c.condition === 'no_signal')
-      return { kind: 'smart', state: 'offline', label: 'Smart · offline', detail: `Smart cooler, not reporting${c.lastSignal ? ` · last signal ${fmtAgo(c.lastSignal)}` : ''}` };
+      return { kind: 'smart', state: 'offline', label: 'Sensor not sending', detail: `Has a sensor, but it is not sending${c.lastSignal ? ` · last signal ${fmtAgo(c.lastSignal)}` : ''}` };
     if (c.condition === 'switched_off')
-      return { kind: 'smart', state: 'unknown', label: 'Smart · no power', detail: `Smart cooler without power · cooling unknown${c.hoursNoPower ? ` for ${c.hoursNoPower}h` : ''}` };
-    return { kind: 'smart', state: 'live', label: 'Smart · live', detail: `Smart cooler reporting every 15 min${c.lastSignal ? ` · last reading ${fmtAgo(c.lastSignal)}` : ''}` };
+      return { kind: 'smart', state: 'unknown', label: 'Sensor · no power', detail: `Has a sensor, but no power · can't tell if cooling${c.hoursNoPower ? ` for ${c.hoursNoPower}h` : ''}` };
+    return { kind: 'smart', state: 'live', label: 'Sensor working', detail: `Sensor sends a reading every 15 min${c.lastSignal ? ` · last reading ${fmtAgo(c.lastSignal)}` : ''}` };
   }
   const verified = lastVerified(c);
   const stale = daysSince(verified) > VERY_STALE_VISIT_DAYS;
   return {
     kind: 'basic',
     state: stale ? 'stale' : 'checked',
-    label: `Basic · checked ${fmtDate(verified)}`,
-    detail: `Basic cooler, no sensor · last verified by a rep on ${fmtDate(verified)}${stale ? ' (over 30 days ago)' : ''}`,
+    label: `No sensor · rep checked ${fmtDate(verified)}`,
+    detail: `No sensor · rep last checked it on ${fmtDate(verified)}${stale ? ' (over 30 days ago)' : ''}`,
   };
 }
 

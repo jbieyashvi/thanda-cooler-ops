@@ -82,7 +82,7 @@ export function CoolerMap({ views, activeId, hoverId, onOpen, onArea }: Props) {
         alt: `${c.id}, ${c.shop}`,
         riseOnHover: true,
       });
-      marker.bindTooltip(`<b>${esc(c.shop)}</b><br><span>${esc(c.id)} · ${c.type}${v.tier === 'confirmed' ? ' · cooling issue' : v.tier === 'verify' ? ' · needs verification' : ''}</span>`, { direction: 'top', offset: [0, -10], className: 'mtip' });
+      marker.bindTooltip(`<b>${esc(c.shop)}</b><br><span>${esc(c.id)} · ${c.type}${v.tier === 'confirmed' ? ' · not cooling' : v.tier === 'verify' ? ' · need a check' : ''}</span>`, { direction: 'top', offset: [0, -10], className: 'mtip' });
       marker.on('click', () => cb.current.onOpen(c.id));
       marker.addTo(ls.pins);
       markers.current.set(c.id, marker);
@@ -103,7 +103,7 @@ export function CoolerMap({ views, activeId, hoverId, onOpen, onArea }: Props) {
           iconSize: [44, 44],
           iconAnchor: [22, 22],
         }),
-        title: `${area}: ${list.length} coolers${issues ? `, ${issues} with cooling issues` : ''}${verify ? `, ${verify} need verification` : ''}`,
+        title: `${area}: ${list.length} coolers${issues ? `, ${issues} not cooling` : ''}${verify ? `, ${verify} need a check` : ''}`,
         alt: `${area}, ${list.length} coolers`,
       });
       bubble.on('click', () => cb.current.onArea(area));

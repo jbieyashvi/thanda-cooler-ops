@@ -10,8 +10,8 @@ import { StageBadge, EmptyState, Pagination, usePaged } from '../components/ui';
 
 const TABS = [
   ['active', 'Active'],
-  ['overdue', 'Overdue'],
-  ['closed', 'Closed'],
+  ['overdue', 'Late'],
+  ['closed', 'Done'],
 ] as const;
 
 export function Requests() {
@@ -38,8 +38,8 @@ export function Requests() {
     <div className="page page--fill">
       <div className="page-head page-head--compact">
         <div>
-          <h1>Service requests</h1>
-          <p className="page-head__sub">Work assigned to technicians, reps and managers. A request is closed only after the cooler is verified working.</p>
+          <h1>Repair jobs</h1>
+          <p className="page-head__sub">Jobs given to technicians and reps. A job is closed only after someone checks the cooler is cold.</p>
         </div>
       </div>
       <div className="filters filters--tabs">
@@ -60,17 +60,17 @@ export function Requests() {
           {q && <div className="chips"><span className="chip">Search: “{q}”<button onClick={() => { setSearch(''); setQuery({ q: null, page: null }); }} aria-label={`Remove search ${q}`}><X size={12} /></button></span></div>}
         </div>
         {rows.length === 0 ? (
-          <EmptyState icon={<Wrench size={20} />} title={q ? `No requests match “${q}”` : 'No requests here'} body={q ? 'Try a cooler ID, shop name or area, or clear the search.' : 'Nothing matches this view in the selected zone.'} action={q ? <button className="btn" onClick={() => { setSearch(''); setQuery({ q: null, page: null }); }}>Clear search</button> : undefined} />
+          <EmptyState icon={<Wrench size={20} />} title={q ? `No jobs match “${q}”` : 'Nothing here'} body={q ? 'Try a cooler ID, shop name or area, or clear the search.' : 'Nothing matches this view in the selected zone.'} action={q ? <button className="btn" onClick={() => { setSearch(''); setQuery({ q: null, page: null }); }}>Clear search</button> : undefined} />
         ) : (
           <div className="table-wrap">
             <table className="table table--clean table--requests">
               <thead>
                 <tr>
-                  <th scope="col" className="col-id">Request</th>
+                  <th scope="col" className="col-id">Job</th>
                   <th scope="col" className="col-shop">Cooler &amp; shop</th>
-                  <th scope="col" className="col-stage">Stage</th>
-                  <th scope="col" className="col-visit">Visit</th>
-                  <th scope="col" className="col-due">Next update</th>
+                  <th scope="col" className="col-stage">Where it is</th>
+                  <th scope="col" className="col-visit">Visit time</th>
+                  <th scope="col" className="col-due">Next update due</th>
                   <th scope="col" className="col-team">Team</th>
                 </tr>
               </thead>
@@ -88,11 +88,11 @@ export function Requests() {
                         <div className="cell-strong">{cooler.shop}</div>
                         <div className="cell-sub"><CoolerTag c={cooler} /> · {cooler.id} · {cooler.area}</div>
                       </td>
-                      <td data-label="Stage">
+                      <td data-label="Where it is">
                         <StageBadge stage={r.stage} awaitingSchedule={!r.scheduleConfirmed} compact />
-                        <div className="cell-sub">{overdue ? <span className="text-critical">Overdue · past 48h</span> : `${r.priority} priority`}</div>
+                        <div className="cell-sub">{overdue ? <span className="text-critical">Late · over 2 days</span> : `${r.priority === 'High' ? 'Urgent' : r.priority === 'Low' ? 'Not urgent' : 'Normal'}`}</div>
                       </td>
-                      <td data-label="Visit">{r.scheduleConfirmed ? <>Confirmed<div className="cell-sub">{visitPlanText(r)}</div></> : <>Awaiting schedule<div className="cell-sub">Requested {windowText(r)}</div></>}</td>
+                      <td data-label="Visit">{r.scheduleConfirmed ? <>Visit time fixed<div className="cell-sub">{visitPlanText(r)}</div></> : <>No visit time yet<div className="cell-sub">Asked for {windowText(r)}</div></>}</td>
                       <td data-label="Next update">{due ? <>{fmtDateTime(due.at)}<div className="cell-sub">{due.label}</div></> : <span className="muted">—</span>}</td>
                       <td data-label="Team" title={r.team}>{r.team.replace(/ \(external partner\)$/, '')}<div className="cell-sub">{r.assignee}</div></td>
                     </tr>

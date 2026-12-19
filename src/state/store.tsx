@@ -329,7 +329,7 @@ function reducer(state: AppState, a: Action): AppState {
 
 const monthOf = (d: string) => new Intl.DateTimeFormat('en-IN', { month: 'short' }).format(new Date(`${d}T12:00:00`));
 const fmtT = (iso: string) => new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' }).format(new Date(iso));
-const labelFor = (t: ActionType) => ({ technician: 'Technician request', inspection: 'Rep inspection', conversation: 'Shopkeeper conversation', manager_review: 'Manager review' })[t];
+const labelFor = (t: ActionType) => ({ technician: 'Technician request', inspection: 'Rep inspection', conversation: 'Talk to shopkeeper', manager_review: 'Manager to decide' })[t];
 
 export function inspectionSummary(d: Inspection) {
   const c = { cold: 'Cooling OK', not_cold: 'Not cooling', not_running: 'Not running', not_checked: 'Cooling not checked' }[d.cooling];

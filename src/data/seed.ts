@@ -291,7 +291,7 @@ export function seedState(coolers: Cooler[]) {
     evidence: [
       { id: 'ev1', kind: 'complaint', label: 'Helpline complaint', value: '“Cooler is not cooling well since last week.”', source: 'Helpline · call logged by Service Desk', at: rajuReported },
       { id: 'ev2', kind: 'inspection', label: 'Last rep inspection', value: 'Cooling OK · Thanda share 30%', source: 'Kiran Rao · field app', at: daysAgo(16, 15, 40) },
-      { id: 'ev3', kind: 'system', label: 'Live monitoring', value: 'Basic cooler — no sensor. Current condition unknown.', source: 'Asset register', at: rajuReported },
+      { id: 'ev3', kind: 'system', label: 'Live monitoring', value: 'No sensor. We only know what the rep saw last time.', source: 'Asset register', at: rajuReported },
     ],
     events: [
       e(rajuReported, 'Issue reported', 'Helpline', 'Shop owner said the cooler is not cooling well since last week.'),
@@ -398,7 +398,7 @@ export function seedState(coolers: Cooler[]) {
   const mtReported = daysAgo(1, 9, 30);
   issues.push({
     ...mkIssue('TC-30113', 'Not visited for 55 days — condition unknown', 'condition_unknown', 'unverified', 'Visit gap', mtReported, 'actioned', [
-      { id: 'ev1', kind: 'system', label: 'Live monitoring', value: 'Basic cooler — no sensor. Current condition unknown.', source: 'Asset register', at: mtReported },
+      { id: 'ev1', kind: 'system', label: 'Live monitoring', value: 'No sensor. We only know what the rep saw last time.', source: 'Asset register', at: mtReported },
       { id: 'ev2', kind: 'inspection', label: 'Last rep inspection', value: 'Cooling OK · Thanda share 70%', source: `${mt.rep} · field app`, at: daysAgo(55, 13, 0) },
     ]),
     id: 'ISS-30113',
@@ -479,7 +479,7 @@ export function seedState(coolers: Cooler[]) {
     issues.push(
       mkIssue(b1.id, 'Complaint: cooler not cold', 'condition_unknown', 'unverified', 'Helpline complaint', daysAgo(2 + zi, 10, 30), 'under_review', [
         { id: 'x1', kind: 'complaint', label: 'Helpline complaint', value: '“Cooler is not cold enough.”', source: 'Helpline', at: daysAgo(2 + zi, 10, 30) },
-        { id: 'x2', kind: 'system', label: 'Live monitoring', value: 'Basic cooler — no sensor. Current condition unknown.', source: 'Asset register', at: daysAgo(2 + zi, 10, 30) },
+        { id: 'x2', kind: 'system', label: 'Live monitoring', value: 'No sensor. We only know what the rep saw last time.', source: 'Asset register', at: daysAgo(2 + zi, 10, 30) },
       ], 'Cooler is not cold enough.'),
     );
 

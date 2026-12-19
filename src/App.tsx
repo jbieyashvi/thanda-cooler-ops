@@ -27,9 +27,9 @@ import { Modal, useTruncationTitles } from './components/ui';
 const NAV = [
   { key: 'overview', label: 'Overview', icon: LayoutDashboard },
   { key: 'coolers', label: 'Coolers', icon: Refrigerator },
-  { key: 'issues', label: 'Issues', icon: AlertCircle },
-  { key: 'requests', label: 'Service requests', icon: Wrench },
-  { key: 'field', label: 'Field tasks', icon: ClipboardList },
+  { key: 'issues', label: 'Problems', icon: AlertCircle },
+  { key: 'requests', label: 'Repair jobs', icon: Wrench },
+  { key: 'field', label: 'Rep visits', icon: ClipboardList },
 ] as const;
 
 export default function App() {
@@ -113,9 +113,9 @@ function Shell() {
                 <Icon size={18} aria-hidden />
                 <span className="side-label">{n.label}</span>
                 {count > 0 && (
-                  <span className={`nav__count ${n.key === 'requests' ? 'nav__count--critical' : ''}`} title={n.key === 'requests' ? 'Overdue repairs' : undefined}>
+                  <span className={`nav__count ${n.key === 'requests' ? 'nav__count--critical' : ''}`} title={n.key === 'requests' ? 'Late repairs' : undefined}>
                     {count}
-                    <span className="sr-only">{n.key === 'requests' ? ' overdue' : ' open'}</span>
+                    <span className="sr-only">{n.key === 'requests' ? ' late' : ' open'}</span>
                   </span>
                 )}
               </a>
@@ -263,15 +263,15 @@ function breadcrumb(path: string[], q: URLSearchParams): { label: string; href?:
   const [p, id, sub] = path;
   switch (p) {
     case 'coolers':
-      return [{ label: 'Coolers', href: '#/coolers' }, { label: q.get('attention') === 'all' ? 'All coolers' : 'Attention queue' }];
+      return [{ label: 'Coolers', href: '#/coolers' }, { label: q.get('attention') === 'all' ? 'All coolers' : 'Needs attention' }];
     case 'issues':
-      if (id && sub === 'act') return [{ label: 'Issues', href: '#/issues' }, { label: id, href: `#/issues/${id}` }, { label: 'Choose next action' }];
-      if (id) return [{ label: 'Issues', href: '#/issues' }, { label: id }];
-      return [{ label: 'Issues' }];
+      if (id && sub === 'act') return [{ label: 'Problems', href: '#/issues' }, { label: id, href: `#/issues/${id}` }, { label: 'What to do next' }];
+      if (id) return [{ label: 'Problems', href: '#/issues' }, { label: id }];
+      return [{ label: 'Problems' }];
     case 'requests':
-      return id ? [{ label: 'Service requests', href: '#/requests' }, { label: id }] : [{ label: 'Service requests' }];
+      return id ? [{ label: 'Repair jobs', href: '#/requests' }, { label: id }] : [{ label: 'Repair jobs' }];
     case 'field':
-      return [{ label: 'Field tasks' }];
+      return [{ label: 'Rep visits' }];
     case 'brief':
       return [{ label: 'Submission' }, { label: 'Brief & flow map' }];
     case 'flows':

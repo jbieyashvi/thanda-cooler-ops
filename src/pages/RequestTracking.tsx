@@ -18,7 +18,7 @@ export function RequestTracking({ requestId }: { requestId: string }) {
     if (query.get('escalate') === '1' && req && req.stage !== 'closed') setEscOpen(true);
   }, [query, req]);
 
-  if (!req) return <div className="page"><EmptyState title="Request not found" body={`${requestId} is not in this demo.`} action={<a className="btn" href="#/requests">Back to service requests</a>} /></div>;
+  if (!req) return <div className="page"><EmptyState title="Job not found" body={`${requestId} is not in this demo.`} action={<a className="btn" href="#/requests">Back to service requests</a>} /></div>;
   const issue = state.issues.find((i) => i.id === req.issueId)!;
   const cooler = state.coolers.find((c) => c.id === req.coolerId)!;
   const age = issueAgeHours(issue);
@@ -57,18 +57,18 @@ export function RequestTracking({ requestId }: { requestId: string }) {
         </div>
         <div className="page-head__actions">
           {!closed && req.actionType === 'technician' && (
-            <button className={`btn ${overdue ? 'btn--danger' : ''}`} onClick={() => setEscOpen(true)}>Escalate</button>
+            <button className={`btn ${overdue ? 'btn--danger' : ''}`} onClick={() => setEscOpen(true)}>Tell a senior</button>
           )}
-          {req.stage === 'awaiting_verification' && <a className="btn btn--primary" href={`#/flows/w4?issue=${issue.id}`}>Verify and close</a>}
+          {req.stage === 'awaiting_verification' && <a className="btn btn--primary" href={`#/flows/w4?issue=${issue.id}`}>Check it is cold, then close</a>}
         </div>
       </div>
 
       {overdue && (
-        <Callout tone="critical" icon={<Clock size={16} />} title={`Overdue — ${fmtDuration(age)} since first report (target ${TARGET_HOURS}h, ${fmtDuration(age - TARGET_HOURS)} over)`}>
+        <Callout tone="critical" icon={<Clock size={16} />} title={`Late — ${fmtDuration(age)} since the shop first told us (should be 2 days, now ${fmtDuration(age - TARGET_HOURS)} over)`}>
           {req.scheduleConfirmed
-            ? `The confirmed visit (${windowText(req)}) has not resulted in a completed repair.`
-            : `${req.team} has not confirmed a slot. The requested window (${windowText(req)}) passed without a booking.`}
-          {req.escalations.length > 0 ? ` Escalated ${req.escalations.length}× — last to ${req.escalations[req.escalations.length - 1].to} ${fmtDateTime(req.escalations[req.escalations.length - 1].at)}.` : ' Not escalated yet.'}
+            ? `The visit (${windowText(req)}) happened but the cooler is still not fixed.`
+            : `${req.team} never gave a visit time. The day we asked for (${windowText(req)}) has passed.`}
+          {req.escalations.length > 0 ? ` Told a senior ${req.escalations.length}× — last to ${req.escalations[req.escalations.length - 1].to} ${fmtDateTime(req.escalations[req.escalations.length - 1].at)}.` : ' No senior told yet.'}
         </Callout>
       )}
 
@@ -76,18 +76,18 @@ export function RequestTracking({ requestId }: { requestId: string }) {
         <Stepper stage={req.stage} />
         <div className="track-grid">
           <div>
-            <div className="label-sm">Current stage</div>
+            <div className="label-sm">Where it is now</div>
             <div className="track-val"><StageBadge stage={req.stage} awaitingSchedule={!req.scheduleConfirmed} /></div>
           </div>
           <div>
-            <div className="label-sm">Responsible team</div>
+            <div className="label-sm">Team</div>
             <div className="track-val">{req.team}</div>
             <div className="small muted">{req.assignee}</div>
           </div>
           <div>
             <div className="label-sm">Visit</div>
             <div className="track-val">
-              {req.scheduleConfirmed ? visitPlanText(req) : <><Badge tone="warning">Awaiting schedule</Badge></>}
+              {req.scheduleConfirmed ? visitPlanText(req) : <><Badge tone="warning">No visit time yet</Badge></>}
             </div>
             {!req.scheduleConfirmed && <div className="small muted">Requested {windowText(req)} — not booked</div>}
           </div>
@@ -104,14 +104,14 @@ export function RequestTracking({ requestId }: { requestId: string }) {
       </Card>
 
       <div className="grid-main">
-        <Card title="Timeline" subtitle="Every status change with who made it and when.">
+        <Card title="What happened so far" subtitle="Every change, who did it and when.">
           <Timeline events={req.events} />
         </Card>
         <div className="stack">
-          <Card title="Request details">
+          <Card title="Job details">
             <KV
               items={[
-                ['Priority', req.priority + (req.escalations.length ? ' · escalated' : '')],
+                ['How urgent', (req.priority === 'High' ? 'Urgent' : req.priority === 'Low' ? 'Not urgent' : 'Normal') + (req.escalations.length ? ' · senior told' : '')],
                 ['Reason', req.reason || '—'],
                 ['Notes', req.notes || '—'],
                 ['Created', `${fmtDateTime(req.createdAt)} · ${req.createdBy}`],
@@ -153,7 +153,7 @@ export function RequestTracking({ requestId }: { requestId: string }) {
                 {req.actionType === 'inspection' && req.stage !== 'awaiting_verification' && (
                   <a className="btn btn--sm" href={`#/flows/w2?request=${req.id}`}><Smartphone size={14} aria-hidden /> Open field app (W2)</a>
                 )}
-                {req.stage === 'awaiting_verification' && <span className="small"><ShieldCheck size={14} aria-hidden /> Waiting for verification — not closed automatically.</span>}
+                {req.stage === 'awaiting_verification' && <span className="small"><ShieldCheck size={14} aria-hidden /> Waiting for someone to check it is cold — not closed on its own.</span>}
               </div>
             </div>
           )}
@@ -167,12 +167,12 @@ export function RequestTracking({ requestId }: { requestId: string }) {
 
 function EscalateModal({ open, onClose, requestId, stage, overdue, onDone, dispatch }: { open: boolean; onClose: () => void; requestId: string; stage: string; overdue: boolean; onDone: (to: string) => void; dispatch: ReturnType<typeof useStore>['dispatch'] }) {
   const [to, setTo] = useState('CoolServe zonal supervisor');
-  const [reason, setReason] = useState(overdue ? 'Past 48-hour target with no confirmed visit' : '');
+  const [reason, setReason] = useState(overdue ? 'Over 2 days and no visit time fixed' : '');
   const [note, setNote] = useState('');
   const [err, setErr] = useState('');
   useEffect(() => {
     if (open) {
-      setReason(overdue ? 'Past 48-hour target with no confirmed visit' : '');
+      setReason(overdue ? 'Over 2 days and no visit time fixed' : '');
       setErr('');
     }
   }, [open, overdue]);
@@ -188,17 +188,17 @@ function EscalateModal({ open, onClose, requestId, stage, overdue, onDone, dispa
     <Modal
       open={open}
       onClose={onClose}
-      title={`Escalate ${requestId}`}
+      title={`Tell a senior about ${requestId}`}
       footer={
         <>
           <button className="btn" onClick={onClose}>Cancel</button>
-          <button className="btn btn--danger" onClick={submit}><AlertTriangle size={16} aria-hidden /> Escalate</button>
+          <button className="btn btn--danger" onClick={submit}><AlertTriangle size={16} aria-hidden /> Tell a senior</button>
         </>
       }
     >
-      <p className="small muted">Current stage: {stage}. Escalating raises priority to High and keeps the same request — no new request is created.</p>
+      <p className="small muted">Current stage: {stage}. This makes the job urgent. It is the same job — no new job is made.</p>
       <div className="field">
-        <label htmlFor="esc-to">Escalate to</label>
+        <label htmlFor="esc-to">Tell who?</label>
         <select id="esc-to" value={to} onChange={(e) => setTo(e.target.value)}>
           <option>CoolServe zonal supervisor</option>
           <option>Thanda regional service manager</option>
@@ -209,10 +209,10 @@ function EscalateModal({ open, onClose, requestId, stage, overdue, onDone, dispa
         <label htmlFor="esc-reason">Reason <span className="req">*</span></label>
         <select id="esc-reason" value={reason} onChange={(e) => { setReason(e.target.value); setErr(''); }} aria-invalid={!!err} aria-describedby={err ? 'esc-err' : undefined}>
           <option value="">Select a reason</option>
-          <option>Past 48-hour target with no confirmed visit</option>
-          <option>Missed confirmed visit</option>
-          <option>Repeat fault after repair</option>
-          <option>High-value outlet losing sales</option>
+          <option>Over 2 days and no visit time fixed</option>
+          <option>Did not come at the fixed time</option>
+          <option>Broke again after repair</option>
+          <option>Big shop losing sales</option>
         </select>
         {err && <p className="field-error" id="esc-err">{err}</p>}
       </div>

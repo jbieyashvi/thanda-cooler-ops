@@ -7,36 +7,36 @@ export const VERY_STALE_VISIT_DAYS = 30;
 
 export const STAGES: { key: Stage; label: string }[] = [
   { key: 'reported', label: 'Reported' },
-  { key: 'under_review', label: 'Under review' },
-  { key: 'assigned', label: 'Assigned' },
-  { key: 'scheduled', label: 'Scheduled' },
-  { key: 'in_progress', label: 'In progress' },
-  { key: 'awaiting_verification', label: 'Awaiting verification' },
-  { key: 'closed', label: 'Closed' },
+  { key: 'under_review', label: 'Being looked at' },
+  { key: 'assigned', label: 'Given to someone' },
+  { key: 'scheduled', label: 'Visit booked' },
+  { key: 'in_progress', label: 'Work going on' },
+  { key: 'awaiting_verification', label: 'Check if fixed' },
+  { key: 'closed', label: 'Done' },
 ];
 export const stageLabel = (s: Stage) => STAGES.find((x) => x.key === s)!.label;
 
 export const ACTION_LABEL: Record<ActionType, string> = {
   technician: 'Send technician',
-  inspection: 'Request rep inspection',
-  conversation: 'Shopkeeper conversation',
-  manager_review: 'Manager review',
+  inspection: 'Ask rep to visit',
+  conversation: 'Talk to shopkeeper',
+  manager_review: 'Manager to decide',
 };
 
 export const CONDITION_LABEL: Record<Condition, string> = {
   cooling: 'Cooling',
   too_warm: 'Too warm',
-  switched_off: 'Switched off',
-  no_signal: 'No signal',
-  no_live_data: 'No live data',
+  switched_off: 'No power',
+  no_signal: 'Sensor not sending',
+  no_live_data: 'No sensor',
 };
 
 export const CATEGORY_LABEL: Record<IssueCategory, string> = {
-  cooling_fault: 'Cooling issue',
-  power: 'Power loss',
-  no_signal: 'No signal',
-  condition_unknown: 'Condition unknown',
-  stocking: 'Stocking concern',
+  cooling_fault: 'Not cooling',
+  power: 'No power',
+  no_signal: 'Sensor not sending',
+  condition_unknown: "Can't see",
+  stocking: 'Stock problem',
   low_sales: 'Low sales',
 };
 
@@ -44,20 +44,20 @@ export const CATEGORY_LABEL: Record<IssueCategory, string> = {
 export function symptomState(i: Issue): { tone: 'critical' | 'warning' | 'neutral'; label: string; help: string } {
   if (i.confirmation === 'confirmed') {
     if (i.category === 'cooling_fault')
-      return { tone: 'critical', label: 'Cooling issue detected', help: 'Sensor above 8°C for 2h+, or a rep found the cooler not cold. This shows a problem, not its cause.' };
+      return { tone: 'critical', label: 'Not cooling', help: 'Sensor above 8°C for 2+ hours, or the rep found it not cold. We know there is a problem, not why.' };
     return { tone: 'neutral', label: 'Seen by rep', help: 'Recorded by a rep at a visit.' };
   }
   if (i.confirmation === 'suspected') {
-    if (i.category === 'power') return { tone: 'warning', label: 'Power loss · cause unknown', help: 'Could be an area power cut or the cooler switched off. Not treated as misuse.' };
-    return { tone: 'warning', label: 'Suspected', help: 'Likely explanation, not verified.' };
+    if (i.category === 'power') return { tone: 'warning', label: 'No power · reason not known', help: 'Maybe a power cut, or the shop switched it off. Not treated as misuse.' };
+    return { tone: 'warning', label: 'Maybe', help: 'Likely reason, not checked yet.' };
   }
-  return { tone: 'neutral', label: 'Unverified report', help: 'Reported, not yet checked by anyone from Thanda.' };
+  return { tone: 'neutral', label: 'Reported, not checked', help: 'Someone reported it. Nobody from Thanda has checked yet.' };
 }
 
 export const DIAGNOSIS_LABEL: Record<DiagnosisStatus, string> = {
-  not_diagnosed: 'Cause not diagnosed',
-  suspected: 'Fault suspected',
-  confirmed: 'Technical fault confirmed',
+  not_diagnosed: 'Reason not found yet',
+  suspected: 'Maybe a fault',
+  confirmed: 'Fault found',
 };
 
 /** Diagnosis only applies to cooling issues. A sensor alert alone never confirms a fault. */
@@ -105,15 +105,15 @@ export function isRepairOverdue(r: ServiceRequest, issue?: Issue) {
 export type TargetState = { tone: 'critical' | 'warning' | 'neutral'; label: string };
 export function issueTargetState(issue: Issue, requests: ServiceRequest[]): TargetState {
   const age = issueAgeHours(issue);
-  if (issue.status === 'closed') return { tone: 'neutral', label: 'Closed' };
-  if (issue.category === 'stocking' || issue.category === 'low_sales') return { tone: 'neutral', label: 'No repair target' };
+  if (issue.status === 'closed') return { tone: 'neutral', label: 'Done' };
+  if (issue.category === 'stocking' || issue.category === 'low_sales') return { tone: 'neutral', label: 'No deadline' };
   const active = activeRequestsFor(issue.id, requests);
   const tech = active.find((r) => r.actionType === 'technician');
-  if (tech && isRepairOverdue(tech, issue)) return { tone: 'critical', label: 'Repair overdue' };
-  if (tech?.stage === 'awaiting_verification') return { tone: 'neutral', label: 'Repair done · verify' };
-  if (age > TARGET_HOURS && !tech) return { tone: 'warning', label: active.length ? '48h passed · checking' : '48h passed · no repair' };
-  if (age > TARGET_HOURS - 12) return { tone: 'warning', label: `${Math.max(0, Math.round(TARGET_HOURS - age))}h to target` };
-  return { tone: 'neutral', label: 'Within target' };
+  if (tech && isRepairOverdue(tech, issue)) return { tone: 'critical', label: 'Repair late' };
+  if (tech?.stage === 'awaiting_verification') return { tone: 'neutral', label: 'Fixed? Check it' };
+  if (age > TARGET_HOURS && !tech) return { tone: 'warning', label: active.length ? 'Over 2 days · being checked' : 'Over 2 days · no repair sent' };
+  if (age > TARGET_HOURS - 12) return { tone: 'warning', label: `${Math.max(0, Math.round(TARGET_HOURS - age))}h left` };
+  return { tone: 'neutral', label: 'On time' };
 }
 
 /** 'confirmed' = a cooling issue is detected (sensor or rep). It says nothing about the cause. */
@@ -177,23 +177,23 @@ export function viewCooler(c: Cooler, issues: Issue[], requests: ServiceRequest[
 
 function nextAction(c: Cooler, issue: Issue | undefined, r: ServiceRequest | undefined, overdue: boolean, visitDays: number) {
   if (r) {
-    if (r.stage === 'awaiting_verification') return 'Verify and close';
-    if (overdue) return 'Escalate overdue repair';
-    if (r.actionType === 'technician') return r.scheduleConfirmed ? 'Track repair' : 'Track — awaiting schedule';
-    if (r.actionType === 'inspection') return 'Track inspection';
-    if (r.actionType === 'manager_review') return 'Manager decision';
-    return 'Track shopkeeper visit';
+    if (r.stage === 'awaiting_verification') return 'Check it works, then close';
+    if (overdue) return 'Repair late · chase it';
+    if (r.actionType === 'technician') return r.scheduleConfirmed ? 'Follow repair' : 'Waiting for visit time';
+    if (r.actionType === 'inspection') return 'Follow rep visit';
+    if (r.actionType === 'manager_review') return 'Manager to decide';
+    return 'Follow shop visit';
   }
   if (issue) {
-    if (issue.category === 'cooling_fault' && issue.confirmation === 'confirmed') return 'Send technician to diagnose';
-    if (issue.category === 'power') return 'Check power cause';
-    if (issue.category === 'stocking') return 'Arrange conversation';
-    if (issue.category === 'low_sales') return 'Review relocation';
-    return 'Request inspection';
+    if (issue.category === 'cooling_fault' && issue.confirmation === 'confirmed') return 'Send technician';
+    if (issue.category === 'power') return 'Find why power is off';
+    if (issue.category === 'stocking') return 'Talk to shopkeeper';
+    if (issue.category === 'low_sales') return 'Think about moving it';
+    return 'Ask rep to visit';
   }
-  if (c.condition === 'too_warm') return 'Review alert';
-  if (c.condition === 'no_signal') return 'Check connectivity';
-  if (c.type === 'Basic' && visitDays > VERY_STALE_VISIT_DAYS) return 'Request inspection';
+  if (c.condition === 'too_warm') return 'Check the alert';
+  if (c.condition === 'no_signal') return 'Check the sensor';
+  if (c.type === 'Basic' && visitDays > VERY_STALE_VISIT_DAYS) return 'Ask rep to visit';
   return 'No action needed';
 }
 
@@ -246,13 +246,13 @@ export function tempHistory(c: Cooler): { t: number; v: number | null }[] {
 export function nextUpdateDue(r: ServiceRequest): { at: string; label: string } | null {
   switch (r.stage) {
     case 'assigned':
-      return { at: addHours(lastEventAt(r, 'Request created') ?? r.createdAt, 4), label: r.actionType === 'technician' ? 'Partner to confirm visit slot' : 'Owner to confirm visit' };
+      return { at: addHours(lastEventAt(r, 'Request created') ?? r.createdAt, 4), label: r.actionType === 'technician' ? 'Technician to give visit time' : 'Rep to give visit time' };
     case 'scheduled':
-      return { at: `${r.windowDate}T${r.windowSlot.split('–')[1] ?? '18:00'}:00+05:30`, label: 'Visit outcome' };
+      return { at: `${r.windowDate}T${r.windowSlot.split('–')[1] ?? '18:00'}:00+05:30`, label: 'Visit result' };
     case 'in_progress':
-      return { at: addHours(lastEventAt(r) ?? r.createdAt, 4), label: 'Work outcome' };
+      return { at: addHours(lastEventAt(r) ?? r.createdAt, 4), label: 'Work result' };
     case 'awaiting_verification':
-      return { at: addHours(lastEventAt(r) ?? r.createdAt, 24), label: 'Verification by manager' };
+      return { at: addHours(lastEventAt(r) ?? r.createdAt, 24), label: 'Manager checks it works' };
     default:
       return null;
   }

@@ -9,9 +9,9 @@ import { Card, Callout, KV, Badge, StageBadge, EmptyState } from '../components/
 import type { ActionType, Cooler, Draft, Issue, ServiceRequest, ContactPref } from '../data/types';
 
 const STEPS = [
-  { key: 'select', label: 'Choose action' },
-  { key: 'assign', label: 'Assign' },
-  { key: 'review', label: 'Review and confirm' },
+  { key: 'select', label: 'What to do' },
+  { key: 'assign', label: 'Who and when' },
+  { key: 'review', label: 'Check and send' },
 ] as const;
 
 const SLOTS = ['09:00–12:00', '10:00–13:00', '12:00–15:00', '14:00–17:00', '16:00–19:00'];
@@ -38,15 +38,15 @@ interface Option {
   when: string;
 }
 const OPTIONS: Option[] = [
-  { type: 'technician', icon: Wrench, title: 'Send technician', what: 'Book a repair visit with CoolServe Technicians.', when: 'Use when a cooling issue is detected by the sensor or a rep. The technician diagnoses the cause on site.' },
-  { type: 'inspection', icon: ClipboardCheck, title: 'Request rep inspection', what: 'Ask the route rep to check the cooler and record what they find.', when: 'Use when condition is unknown or the cause is not yet clear.' },
-  { type: 'conversation', icon: MessageCircle, title: 'Shopkeeper conversation', what: 'Rep discusses stocking or usage with the owner on the next visit.', when: 'Use for commercial concerns once the cooler is known to be working.' },
-  { type: 'manager_review', icon: UserCheck, title: 'Manager review', what: 'Zonal manager decides on relocation or a placement change.', when: 'Use for repeated low sales or a placement that is not working.' },
+  { type: 'technician', icon: Wrench, title: 'Send technician', what: 'Book a repair visit with the CoolServe technician team.', when: 'When the cooler is not cooling. The technician finds out why at the shop.' },
+  { type: 'inspection', icon: ClipboardCheck, title: 'Ask rep to visit', what: 'The rep for this shop goes and checks the cooler.', when: 'When we can’t see the cooler, or don’t know why it is not cooling.' },
+  { type: 'conversation', icon: MessageCircle, title: 'Talk to shopkeeper', what: 'The rep talks to the owner about stock or how the cooler is used, on the next visit.', when: 'For sales or stock problems, when the cooler is working.' },
+  { type: 'manager_review', icon: UserCheck, title: 'Manager to decide', what: 'The zonal manager decides if the cooler should move to another shop.', when: 'When sales stay low again and again.' },
 ];
 
 function recommend(issue: Issue, c: Cooler): { type: ActionType; because: string } {
   if (issue.category === 'cooling_fault' && issue.confirmation === 'confirmed')
-    return { type: 'technician', because: (c.type === 'Smart' && c.condition === 'too_warm' ? `Sensor shows ${c.tempC ?? '—'}°C, ${c.hoursAbove8}h above 8°C — a cooling issue is detected.` : 'A rep inspection found the cooler not cooling.') + (issue.diagnosis?.status === 'confirmed' ? ' Cause already diagnosed.' : ' The cause is not diagnosed yet — the technician confirms it on site.') };
+    return { type: 'technician', because: (c.type === 'Smart' && c.condition === 'too_warm' ? `Sensor shows ${c.tempC ?? '—'}°C, ${c.hoursAbove8}h above 8°C — a cooling issue is detected.` : 'A rep inspection found the cooler not cooling.') + (issue.diagnosis?.status === 'confirmed' ? ' We already know why.' : ' We don’t know why yet — the technician will find out.') };
   if (issue.category === 'power')
     return { type: 'inspection', because: `No power for ${c.hoursNoPower}h. This could be a local power cut or the cooler being switched off — a rep should check before anything else. It is not treated as misuse.` };
   if (issue.category === 'stocking')
@@ -55,7 +55,7 @@ function recommend(issue: Issue, c: Cooler): { type: ActionType; because: string
     return { type: 'manager_review', because: `${c.casesMonthly} cases a month and ${c.share}% share${issue.reopenCount ? `; this concern has come up ${issue.reopenCount + 1} times` : ''}. Relocation needs a manager decision.` };
   if (c.type === 'Basic')
     return { type: 'inspection', because: `Basic cooler with no sensor; last visit was ${fmtDate(c.lastVisit)} (${fmtDaysAgo(c.lastVisit)}). The complaint is unverified, so the condition must be checked first.` };
-  return { type: 'inspection', because: 'No recent sensor data — condition needs to be checked on site.' };
+  return { type: 'inspection', because: "Sensor has not sent anything lately. Someone must check at the shop." };
 }
 
 export function ActionWizard({ issueId }: { issueId: string }) {
@@ -63,7 +63,7 @@ export function ActionWizard({ issueId }: { issueId: string }) {
   const { query } = useRoute();
   const step = (query.get('step') ?? 'select') as (typeof STEPS)[number]['key'];
   const issue = state.issues.find((i) => i.id === issueId);
-  if (!issue) return <div className="page"><EmptyState title="Issue not found" body={`${issueId} is not in this demo.`} action={<a className="btn" href="#/issues">Back to issues</a>} /></div>;
+  if (!issue) return <div className="page"><EmptyState title="Problem not found" body={`${issueId} is not in this demo.`} action={<a className="btn" href="#/issues">Back to issues</a>} /></div>;
   const cooler = state.coolers.find((c) => c.id === issue.coolerId)!;
   const idx = STEPS.findIndex((s) => s.key === step);
 
@@ -75,7 +75,7 @@ export function ActionWizard({ issueId }: { issueId: string }) {
       <div className="page-head">
         <div>
           <div className="eyebrow"><span className="mono">{issue.id}</span> · {cooler.shop} · <span className="mono">{cooler.id}</span></div>
-          <h1>{step === 'select' ? 'Choose next action' : step === 'assign' ? 'Assign work' : 'Review and confirm'}</h1>
+          <h1>{step === 'select' ? 'What to do next' : step === 'assign' ? 'Who does it and when' : 'Check and send'}</h1>
         </div>
       </div>
       <ol className="wizard-steps" aria-label="Progress">
@@ -86,7 +86,7 @@ export function ActionWizard({ issueId }: { issueId: string }) {
         ))}
       </ol>
       {issue.status === 'closed' ? (
-        <Callout tone="success" title="This issue is closed">Reopen it from the close-and-check view before assigning new work.</Callout>
+        <Callout tone="success" title="This problem is done">Reopen it from the close-and-check view before assigning new work.</Callout>
       ) : step === 'select' ? (
         <SelectStep issue={issue} cooler={cooler} />
       ) : step === 'assign' ? (
@@ -178,15 +178,15 @@ function ExistingRepair({ req, issue }: { req: ServiceRequest; issue: Issue }) {
         <Wrench size={16} aria-hidden />
         <strong>A repair is already open: <span className="mono">{req.id}</span></strong>
         <StageBadge stage={req.stage} awaitingSchedule={!req.scheduleConfirmed} />
-        {overdue && <Badge tone="critical">Overdue</Badge>}
+        {overdue && <Badge tone="critical">Late</Badge>}
       </div>
       <p>
         {req.team} · {req.scheduleConfirmed ? visitPlanText(req).replace(/^./, (ch) => ch.toLowerCase()) : `requested ${windowText(req)}, no slot confirmed`} · issue open {fmtDuration(issueAgeHours(issue))} against a {TARGET_HOURS}h target.
         {' '}Creating a second repair would split ownership — track or escalate this one instead.
       </p>
       <div className="existing__actions">
-        <a className="btn" href={`#/requests/${req.id}`}>Track repair</a>
-        <a className={`btn ${overdue ? 'btn--danger' : ''}`} href={`#/requests/${req.id}?escalate=1`}>Escalate repair</a>
+        <a className="btn" href={`#/requests/${req.id}`}>Follow repair</a>
+        <a className={`btn ${overdue ? 'btn--danger' : ''}`} href={`#/requests/${req.id}?escalate=1`}>Repair late · tell a senior</a>
       </div>
     </div>
   );
@@ -242,7 +242,7 @@ function AssignStep({ issue, cooler }: { issue: Issue; cooler: Cooler }) {
     else if (f.windowDate < today) e.windowDate = 'Visit date can’t be in the past.';
     if (!f.windowSlot) e.windowSlot = 'Choose a time window.';
     if (!f.priority) e.priority = 'Choose a priority.';
-    if (!f.reason || f.reason.trim().length < 10) e.reason = 'Add a short reason (at least 10 characters) so the assignee knows what to check.';
+    if (!f.reason || f.reason.trim().length < 10) e.reason = 'Write a short reason (at least 10 letters) so they know what to check.';
     if ((f.shopkeeperPref === 'whatsapp' || f.shopkeeperPref === 'sms') && !f.consent) e.consent = 'Confirm the shopkeeper agreed to receive updates, or choose “No updates”.';
     if (dup) e.actionType = `${dup.id} is already open for this action.`;
     return e;
@@ -271,62 +271,62 @@ function AssignStep({ issue, cooler }: { issue: Issue; cooler: Cooler }) {
           <ul>{errList.map(([k, v]) => <li key={k}><a href={`#f-${k}`} onClick={(ev) => { ev.preventDefault(); document.getElementById(`f-${k}`)?.focus(); }}>{v}</a></li>)}</ul>
         </div>
       )}
-      <Card title="Request details">
+      <Card title="Job details">
         <div className="form-grid">
           <div className="field">
             <label htmlFor="f-cooler">Cooler</label>
             <input id="f-cooler" value={`${cooler.id} · ${cooler.shop}`} readOnly />
           </div>
           <div className="field">
-            <label htmlFor="f-issue">Issue ID</label>
+            <label htmlFor="f-issue">Problem ID</label>
             <input id="f-issue" value={`${issue.id} · ${issue.title}`} readOnly />
           </div>
           <div className="field">
-            <label htmlFor="f-actionType">Action type</label>
+            <label htmlFor="f-actionType">Work</label>
             <select id="f-actionType" value={f.actionType} onChange={(e) => set({ actionType: e.target.value as ActionType })} {...errProps('actionType')}>
               {OPTIONS.map((o) => <option key={o.type} value={o.type}>{o.title}</option>)}
             </select>
             {errors.actionType && <p className="field-error" id="err-actionType">{errors.actionType} <a href={`#/requests/${dup?.id}`}>Open {dup?.id}</a></p>}
           </div>
           <div className="field">
-            <label htmlFor="f-team">Assigned team</label>
+            <label htmlFor="f-team">Team</label>
             <input id="f-team" value={`${routeFor(f.actionType!, cooler).team} → ${routeFor(f.actionType!, cooler).assignee}`} readOnly aria-describedby="hint-team" />
             <p className="field-hint" id="hint-team"><Info size={12} aria-hidden /> Routed automatically. {routeFor(f.actionType!, cooler).why}</p>
           </div>
         </div>
       </Card>
 
-      <Card title="Visit window" subtitle={f.actionType === 'technician' ? 'This is the window you request. The partner confirms the actual slot.' : 'The assignee confirms the slot when they plan their route.'}>
+      <Card title="When to visit" subtitle={f.actionType === 'technician' ? 'You ask for a day and time. The technician team tells us the real time.' : 'The rep tells us the real time when they plan their day.'}>
         <div className="form-grid">
           <div className="field">
-            <label htmlFor="f-windowDate">Preferred date <span className="req">*</span></label>
+            <label htmlFor="f-windowDate">Day <span className="req">*</span></label>
             <input id="f-windowDate" type="date" min={today} value={f.windowDate} onChange={(e) => set({ windowDate: e.target.value })} {...errProps('windowDate')} />
             {errors.windowDate && <p className="field-error" id="err-windowDate">{errors.windowDate}</p>}
           </div>
           <div className="field">
-            <label htmlFor="f-windowSlot">Time window <span className="req">*</span></label>
+            <label htmlFor="f-windowSlot">Time <span className="req">*</span></label>
             <select id="f-windowSlot" value={f.windowSlot} onChange={(e) => set({ windowSlot: e.target.value })} {...errProps('windowSlot')}>
-              <option value="">Select a window</option>
+              <option value="">Pick a time</option>
               {SLOTS.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
             {errors.windowSlot && <p className="field-error" id="err-windowSlot">{errors.windowSlot}</p>}
           </div>
         </div>
         <div className="schedule-state">
-          <Badge tone="warning">Awaiting schedule</Badge>
+          <Badge tone="warning">No visit time yet</Badge>
           <span className="small muted">Shown as “awaiting schedule” until {route.assignee} confirms. The shopkeeper is only told a visit time once it is confirmed.</span>
         </div>
       </Card>
 
-      <Card title="Priority and notes">
+      <Card title="How urgent, and notes">
         <div className="form-grid">
           <fieldset className="field" id="f-priority" tabIndex={-1} {...errProps('priority')}>
-            <legend>Priority <span className="req">*</span></legend>
+            <legend>How urgent? <span className="req">*</span></legend>
             <div className="radio-row">
               {(['High', 'Medium', 'Low'] as const).map((p) => (
                 <label key={p} className={`pill-radio ${f.priority === p ? 'is-on' : ''}`}>
                   <input type="radio" name="priority" value={p} checked={f.priority === p} onChange={() => set({ priority: p })} />
-                  {p}{p === suggestedPriority ? ' · suggested' : ''}
+                  {p === 'High' ? 'Urgent' : p === 'Low' ? 'Not urgent' : 'Normal'}{p === suggestedPriority ? ' · we suggest' : ''}
                 </label>
               ))}
             </div>
@@ -352,12 +352,12 @@ function AssignStep({ issue, cooler }: { issue: Issue; cooler: Cooler }) {
             </div>
           )}
           <div className="field field--full">
-            <label htmlFor="f-reason">Reason for this action <span className="req">*</span></label>
+            <label htmlFor="f-reason">Why are you asking? <span className="req">*</span></label>
             <textarea id="f-reason" rows={3} value={f.reason} onChange={(e) => set({ reason: e.target.value })} {...errProps('reason')} />
             {errors.reason && <p className="field-error" id="err-reason">{errors.reason}</p>}
           </div>
           <div className="field field--full">
-            <label htmlFor="f-notes">Notes for the assignee <span className="muted">(optional)</span></label>
+            <label htmlFor="f-notes">Notes for the person <span className="muted">(optional)</span></label>
             <textarea id="f-notes" rows={2} value={f.notes} placeholder="e.g. Shop closes 13:00–16:00. Ask for Raju at the counter." onChange={(e) => set({ notes: e.target.value })} />
           </div>
         </div>
@@ -446,25 +446,25 @@ function ReviewStep({ issue, cooler }: { issue: Issue; cooler: Cooler }) {
   return (
     <>
       {dup && !existing && (
-        <Callout tone="critical" title="Duplicate prevented">
+        <Callout tone="critical" title="Already given — not sent twice">
           {dup.id} is already active for this cooler and action. <a href={`#/requests/${dup.id}`}>Open {dup.id}</a>
         </Callout>
       )}
       {status === 'failed' && (
-        <Callout tone="critical" icon={<AlertTriangle size={16} />} title="Request not sent — connection problem">
+        <Callout tone="critical" icon={<AlertTriangle size={16} />} title="Not sent — internet problem">
           Nothing was created. Your details are kept below. Retrying uses the same reference <span className="mono">{key}</span>, so a second request can’t be created by accident.
         </Callout>
       )}
-      <Card title="Summary" subtitle="Check before sending. You can go back and edit anything.">
+      <Card title="Check before sending" subtitle="You can go back and change anything.">
         <KV
           items={[
             ['Request reference', <span className="mono">{key ?? 'Generating…'}</span>],
             ['Cooler', `${cooler.id} · ${cooler.shop} · ${cooler.area}`],
             ['Issue', `${issue.id} · ${issue.title}`],
-            ['Action', ACTION_LABEL[draft.actionType]],
+            ['Work', ACTION_LABEL[draft.actionType]],
             ['Assigned to', `${r.assignee} (${r.team})`],
-            ['Visit window', <span>{new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', weekday: 'short' }).format(new Date(`${draft.windowDate}T12:00:00`))}, {draft.windowSlot} <Badge tone="warning">Awaiting schedule</Badge></span>],
-            ['Priority', draft.priority],
+            ['When', <span>{new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', weekday: 'short' }).format(new Date(`${draft.windowDate}T12:00:00`))}, {draft.windowSlot} <Badge tone="warning">No visit time yet</Badge></span>],
+            ['How urgent', draft.priority === 'High' ? 'Urgent' : draft.priority === 'Low' ? 'Not urgent' : draft.priority === 'Medium' ? 'Normal' : draft.priority],
             ['Reason', draft.reason],
             ['Notes', draft.notes || <span className="muted">None</span>],
             ['Shopkeeper updates', draft.shopkeeperPref === 'whatsapp' || draft.shopkeeperPref === 'sms' ? `${draft.shopkeeperPref === 'sms' ? 'SMS' : 'WhatsApp'} — acknowledgement now, visit time once confirmed` : draft.shopkeeperPref === 'call' ? 'Rep calls the shopkeeper' : 'No messages'],

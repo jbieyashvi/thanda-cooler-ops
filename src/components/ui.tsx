@@ -108,9 +108,9 @@ export function ConditionBadge({ c, withSub }: { c: Cooler; withSub?: boolean })
   const sub =
     c.condition === 'too_warm' ? `${c.tempC}°C · ${c.hoursAbove8}h above 8°C`
     : c.condition === 'cooling' ? `${c.tempC}°C`
-    : c.condition === 'switched_off' ? `No power ${c.hoursNoPower}h · cause unknown`
-    : c.condition === 'no_signal' ? 'No recent reporting'
-    : 'Condition unknown';
+    : c.condition === 'switched_off' ? `No power for ${c.hoursNoPower} hours · reason not known`
+    : c.condition === 'no_signal' ? 'Sensor not sending'
+    : "Can't see right now";
   return (
     <div className="cond">
       <Badge tone={condTone[c.condition]} icon={condIcon[c.condition]}>
@@ -125,11 +125,11 @@ export function TierBadge({ tier, overdue }: { tier: Tier; overdue?: boolean }) 
   if (tier === 'confirmed')
     return (
       <Badge tone="critical" icon={<AlertTriangle size={12} aria-hidden />}>
-        {overdue ? 'Cooling issue · overdue' : 'Cooling issue'}
+        {overdue ? 'Not cooling · repair late' : 'Not cooling'}
       </Badge>
     );
-  if (tier === 'verify') return <Badge tone="warning" icon={<HelpCircle size={12} aria-hidden />}>Needs verification</Badge>;
-  return <Badge tone="neutral">No flag</Badge>;
+  if (tier === 'verify') return <Badge tone="warning" icon={<HelpCircle size={12} aria-hidden />}>Need a check</Badge>;
+  return <Badge tone="neutral">All fine</Badge>;
 }
 
 const stageTone: Record<Stage, Tone> = {
@@ -145,7 +145,7 @@ export function StageBadge({ stage, awaitingSchedule, compact }: { stage: Stage;
   return (
     <Badge tone={stageTone[stage]}>
       {stageLabel(stage)}
-      {awaitingSchedule && stage === 'assigned' && !compact ? ' · awaiting schedule' : ''}
+      {awaitingSchedule && stage === 'assigned' && !compact ? ' · no visit time yet' : ''}
     </Badge>
   );
 }
@@ -172,11 +172,11 @@ export function SlaBar({ hours, closed }: { hours: number; closed?: boolean }) {
     <div className={`sla ${over ? 'sla--over' : near ? 'sla--near' : ''}`}>
       <div className="sla__head">
         <span>
-          <Clock size={13} aria-hidden /> {fmtDuration(hours)} {closed ? 'to close' : 'elapsed'}
+          <Clock size={13} aria-hidden /> {fmtDuration(hours)} {closed ? 'to close' : 'used'}
         </span>
-        <span className="sla__target">{over ? `${fmtDuration(hours - TARGET_HOURS)} over 48h target` : `48h target · ${fmtDuration(TARGET_HOURS - hours)} left`}</span>
+        <span className="sla__target">{over ? `${fmtDuration(hours - TARGET_HOURS)} late` : `${fmtDuration(TARGET_HOURS - hours)} left of 2 days`}</span>
       </div>
-      <div className="sla__track" role="progressbar" aria-valuemin={0} aria-valuemax={TARGET_HOURS} aria-valuenow={Math.round(hours)} aria-label="Time against 48 hour target">
+      <div className="sla__track" role="progressbar" aria-valuemin={0} aria-valuemax={TARGET_HOURS} aria-valuenow={Math.round(hours)} aria-label="Time used out of 2 days">
         <span className="sla__fill" style={{ width: `${pct}%` }} />
       </div>
     </div>
@@ -186,7 +186,7 @@ export function SlaBar({ hours, closed }: { hours: number; closed?: boolean }) {
 export function Stepper({ stage }: { stage: Stage }) {
   const idx = STAGES.findIndex((s) => s.key === stage);
   return (
-    <ol className="stepper" aria-label="Request stage">
+    <ol className="stepper" aria-label="Where the job is">
       {STAGES.map((s, i) => {
         const state = i < idx || stage === 'closed' ? 'done' : i === idx ? 'current' : 'todo';
         return (

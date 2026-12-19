@@ -14,18 +14,18 @@ import type { Condition, ZoneFilter } from '../data/types';
 
 const ATTENTION: Record<string, string> = {
   needs: 'Needs attention',
-  confirmed: 'Cooling issues',
-  overdue: 'Repairs overdue',
-  verify: 'Needs verification',
-  unknown: 'No live data',
+  confirmed: 'Not cooling',
+  overdue: 'Repair late',
+  verify: 'Need a check',
+  unknown: "Can't see right now",
   all: 'All coolers',
 };
 
 const PRESETS = [
-  { label: 'Cooling issues', q: { attention: 'confirmed' } },
-  { label: 'Repairs overdue', q: { attention: 'overdue' } },
-  { label: 'Basic · last visit 14+ days', q: { attention: 'all', type: 'Basic', visit: '14' } },
-  { label: 'No signal', q: { attention: 'all', cond: 'no_signal' } },
+  { label: 'Not cooling', q: { attention: 'confirmed' } },
+  { label: 'Repair late', q: { attention: 'overdue' } },
+  { label: 'No sensor · not visited 14+ days', q: { attention: 'all', type: 'Basic', visit: '14' } },
+  { label: 'Sensor not sending', q: { attention: 'all', cond: 'no_signal' } },
 ];
 
 export function Coolers() {
@@ -80,9 +80,9 @@ export function Coolers() {
   if (q) chips.push({ key: 'q', label: `Search: “${q}”`, clear: { q: null } });
   if (area) chips.push({ key: 'area', label: `Area: ${area}`, clear: { area: null } });
   if (type) chips.push({ key: 'type', label: `Type: ${type}`, clear: { type: null } });
-  if (cond) chips.push({ key: 'cond', label: `Condition: ${CONDITION_LABEL[cond]}`, clear: { cond: null } });
+  if (cond) chips.push({ key: 'cond', label: `Status: ${CONDITION_LABEL[cond]}`, clear: { cond: null } });
   if (visit) chips.push({ key: 'visit', label: visit === 'within30' ? 'Checked in last 30 days' : `Last visit ${visit}+ days ago`, clear: { visit: null } });
-  if (signal) chips.push({ key: 'signal', label: 'Sensor: reporting live', clear: { signal: null } });
+  if (signal) chips.push({ key: 'signal', label: 'Sensor working', clear: { signal: null } });
 
   const clearAll = () => { setSearch(''); setQuery({ q: null, area: null, type: null, cond: null, attention: null, visit: null, signal: null, page: null }, false); };
   const basicOnly = type === 'Basic';
@@ -92,8 +92,8 @@ export function Coolers() {
     <div className="page page--fill">
       <div className="page-head page-head--compact">
         <div>
-          <h1>{attention === 'all' ? 'All coolers' : 'Attention queue'}</h1>
-          <p className="page-head__sub">Detected cooling issues first, then coolers that need a check. Condition and Thanda share are kept separate.</p>
+          <h1>{attention === 'all' ? 'All coolers' : 'Needs attention'}</h1>
+          <p className="page-head__sub">Coolers not cooling are at the top. Then coolers someone needs to check.</p>
         </div>
         <div className="view-toggle" role="radiogroup" aria-label="Show coolers as">
           <button role="radio" aria-checked={!isMap} className={!isMap ? 'is-on' : ''} onClick={() => setQuery({ view: null })}><List size={15} aria-hidden /> List</button>
@@ -132,15 +132,15 @@ export function Coolers() {
         <Select label="Cooler type" value={type} onChange={(v) => setQuery({ type: v || null, page: null })} options={[['', 'All types'], ['Smart', 'Smart'], ['Basic', 'Basic']]} />
         <MoreFilters count={moreActive} onReset={() => setQuery({ cond: null, visit: null, signal: null, page: null })}>
           <Select label="Zone" visibleLabel value={state.zone} onChange={(v) => { dispatch({ type: 'SET_ZONE', zone: v as ZoneFilter }); setQuery({ page: null }); }} options={[['All', 'All zones'], ...ZONES.map((z) => [z, `${z} zone`] as [string, string])]} />
-          <Select label="Sensor" visibleLabel value={signal} onChange={(v) => setQuery({ signal: v || null, page: null })} options={[['', 'Any sensor state'], ['live', 'Smart · reporting live']]} />
-          <Select label="Condition" visibleLabel value={cond} onChange={(v) => setQuery({ cond: v || null, page: null })} options={[['', 'Any condition'], ...Object.entries(CONDITION_LABEL)]} />
+          <Select label="Sensor" visibleLabel value={signal} onChange={(v) => setQuery({ signal: v || null, page: null })} options={[['', 'Any'], ['live', 'Sensor working']]} />
+          <Select label="Is it cooling?" visibleLabel value={cond} onChange={(v) => setQuery({ cond: v || null, page: null })} options={[['', 'Any'], ...Object.entries(CONDITION_LABEL)]} />
           <Select label="Last visit" visibleLabel value={visit} onChange={(v) => setQuery({ visit: v || null, page: null })} options={[['', 'Any last visit'], ['within30', 'Checked in last 30 days'], ['14', 'Visited 14+ days ago'], ['30', 'Visited 30+ days ago']]} />
         </MoreFilters>
       </div>
 
       {basicOnly && filtered.length > 0 && (
-        <Callout tone="neutral" icon={<Info size={16} />} title="Basic coolers have no live monitoring">
-          Current condition is <strong>unknown</strong>. What you see is the last rep visit and the shelf share recorded then. Request an inspection to verify.
+        <Callout tone="neutral" icon={<Info size={16} />} title="These coolers have no sensor">
+          We <strong>can't see</strong> them right now. You see what the rep found on the last visit. Ask the rep to visit to check again.
         </Callout>
       )}
 
@@ -154,8 +154,8 @@ export function Coolers() {
             </div>
             <p className="mapview__note">
               Bubble numbers count coolers matching the current filters. Badges:{' '}
-              <span className="mapview__key"><i className="mbub__b mbub__b--red" aria-hidden /> cooling issue</span>{' '}
-              <span className="mapview__key"><i className="mbub__b mbub__b--amber" aria-hidden /> needs verification</span>
+              <span className="mapview__key"><i className="mbub__b mbub__b--red" aria-hidden /> not cooling</span>{' '}
+              <span className="mapview__key"><i className="mbub__b mbub__b--amber" aria-hidden /> need a check</span>
             </p>
             {filtered.length === 0 ? (
               <EmptyState icon={<SearchX size={20} />} title="No coolers match these filters" body="Try removing a filter or switching zone." action={<button className="btn" onClick={clearAll}>Clear filters</button>} />
@@ -168,11 +168,11 @@ export function Coolers() {
           <div className="mapview__map">
             <CoolerMap views={filtered} activeId={openId} hoverId={hoverId} onOpen={(id) => setQuery({ cooler: id }, false)} onArea={(a) => setQuery({ area: a, page: null })} />
             <div className="map-legend" aria-label="Map legend">
-              <span><i className="mpin mpin--critical mpin--smart" />Cooling issue</span>
-              <span><i className="mpin mpin--warning mpin--smart" />Needs verification</span>
-              <span><i className="mpin mpin--smart mpin--smart" />Smart · no action</span>
-              <span><i className="mpin mpin--basic mpin--basic" />Basic · no action</span>
-              <span className="map-legend__note">Solid = Smart · hollow = Basic · locations approximate</span>
+              <span><i className="mpin mpin--critical mpin--smart" />Not cooling</span>
+              <span><i className="mpin mpin--warning mpin--smart" />Need a check</span>
+              <span><i className="mpin mpin--smart mpin--smart" />Sensor · all fine</span>
+              <span><i className="mpin mpin--basic mpin--basic" />No sensor · all fine</span>
+              <span className="map-legend__note">Filled = has sensor · empty = no sensor · places are approximate</span>
             </div>
           </div>
         </div>
@@ -216,9 +216,9 @@ export function Coolers() {
                 <tr>
                   <th scope="col" className="col-id">Cooler</th>
                   <th scope="col" className="col-shop">Shop</th>
-                  <th scope="col" className="col-cond">Condition</th>
-                  <th scope="col" className="col-ev">Evidence freshness</th>
-                  <th scope="col" className="col-issue">Open issue</th>
+                  <th scope="col" className="col-cond">Is it cooling?</th>
+                  <th scope="col" className="col-ev">Last checked</th>
+                  <th scope="col" className="col-issue">Problem</th>
                 </tr>
               </thead>
               <tbody>
@@ -256,7 +256,7 @@ function MapItem({ v, active, onHover }: { v: CoolerView; active: boolean; onHov
           <span className="mapitem__sub">{c.area}, {c.city}</span>
           <span className="mapitem__meta">
             <ConditionBadge c={c} />
-            {v.tier !== 'none' && <span className={`tier-text tier-text--${v.tier}`}><span className={`prio-dot prio-dot--${v.tier}`} aria-hidden />{v.tier === 'confirmed' ? (v.overdue ? 'Cooling issue · overdue' : 'Cooling issue') : 'Needs verification'}</span>}
+            {v.tier !== 'none' && <span className={`tier-text tier-text--${v.tier}`}><span className={`prio-dot prio-dot--${v.tier}`} aria-hidden />{v.tier === 'confirmed' ? (v.overdue ? 'Not cooling · repair late' : 'Not cooling') : 'Need a check'}</span>}
           </span>
         </span>
       </button>
@@ -276,7 +276,7 @@ function Row({ v }: { v: CoolerView }) {
           <CoolerGlyph kind={sig.kind} state={sig.state} size={26} title={sig.detail} />
           <div>
             <button className="cell-link mono" onClick={(e) => { e.stopPropagation(); open(); }} aria-label={`Open ${c.id}, ${c.shop}`}>{c.id}</button>
-            <div className={`cell-sub ctag-text ctag-text--${sig.state}`}>{sig.kind === 'smart' ? sig.label : 'Basic · no sensor'}</div>
+            <div className={`cell-sub ctag-text ctag-text--${sig.state}`}>{sig.kind === 'smart' ? sig.label : 'No sensor'}</div>
           </div>
         </div>
       </td>
@@ -284,22 +284,22 @@ function Row({ v }: { v: CoolerView }) {
         <div className="cell-strong">{c.shop}</div>
         <div className="cell-sub">{c.area}, {c.city}{c.simulated ? <> <SimTag /></> : ''}</div>
       </td>
-      <td data-label="Condition">
+      <td data-label="Is it cooling?">
         <ConditionBadge c={c} />
-        {v.tier !== 'none' && <div className={`cell-sub tier-text tier-text--${v.tier}`}><span className={`prio-dot prio-dot--${v.tier}`} aria-hidden />{v.tier === 'confirmed' ? (v.overdue ? 'Cooling issue · overdue' : 'Cooling issue') : 'Needs verification'}</div>}
+        {v.tier !== 'none' && <div className={`cell-sub tier-text tier-text--${v.tier}`}><span className={`prio-dot prio-dot--${v.tier}`} aria-hidden />{v.tier === 'confirmed' ? (v.overdue ? 'Not cooling · repair late' : 'Not cooling') : 'Need a check'}</div>}
       </td>
-      <td data-label="Evidence">
+      <td data-label="Last checked">
         <span className={v.freshness.stale ? 'stale' : ''}>{v.freshness.text}</span>
         <div className="cell-sub">{c.type === 'Basic' ? `Last rep visit ${fmtDate(c.lastVisit)}` : c.lastSignal ? `Last reading ${fmtDateTime(c.lastSignal)}` : ''}</div>
       </td>
-      <td data-label="Open issue" className="next-cell">
+      <td data-label="Problem" className="next-cell">
         {v.issue ? (
           <div className="issue-line">
             {(() => { const t = issueTargetState(v.issue, requests); return <span className={`strong ${t.tone === 'critical' ? 'text-critical' : t.tone === 'warning' ? 'text-warning' : ''}`} title={t.label}>{fmtDuration(issueAgeHours(v.issue))}</span>; })()}
             <span className="issue-line__diag">{(() => { const d = diagnosisOf(v.issue); return d ? DIAGNOSIS_LABEL[d.status] : symptomState(v.issue).label; })()}</span>
           </div>
         ) : (
-          <span className="muted">No open issue</span>
+          <span className="muted">No problem</span>
         )}
         <div className="cell-sub next-line">Next: {v.nextAction}{v.visitDays >= STALE_VISIT_DAYS && c.type === 'Basic' && !v.issue ? ` · not visited ${v.visitDays} days` : ''}</div>
       </td>

@@ -11,9 +11,9 @@ import type { Issue } from '../data/types';
 
 const TABS = [
   ['open', 'Open'],
-  ['unassigned', 'No work assigned'],
-  ['verify', 'Awaiting verification'],
-  ['closed', 'Closed'],
+  ['unassigned', 'Not given to anyone'],
+  ['verify', 'Check if fixed'],
+  ['closed', 'Done'],
   ['all', 'All'],
 ] as const;
 
@@ -50,16 +50,39 @@ export function Issues() {
 
   const pg = usePaged(rows, query);
 
+  // Desk "today" strip: the four things the service desk must chase, in plain words.
+  const today = useMemo(() => {
+    const inZone = state.issues.filter((i) => i.status !== 'closed' && (state.zone === 'All' || state.coolers.find((c) => c.id === i.coolerId)?.zone === state.zone));
+    let late = 0, noTime = 0, check = 0, nobody = 0;
+    for (const i of inZone) {
+      const r = activeRequestsFor(i.id, state.requests)[0];
+      if (!r) { nobody++; continue; }
+      if (isRepairOverdue(r, i)) late++;
+      if (r.stage === 'awaiting_verification') check++;
+      else if (!r.scheduleConfirmed && r.stage === 'assigned') noTime++;
+    }
+    return { late, noTime, check, nobody };
+  }, [state]);
+
   return (
     <div className="page page--fill">
       <div className="page-head page-head--compact">
         <div>
-          <h1>Issues</h1>
-          <p className="page-head__sub">Complaints, sensor alerts and rep reports. Each issue has at most one active request per action type.</p>
+          <h1>Problems</h1>
+          <p className="page-head__sub">Every problem: shop complaints, sensor alerts and rep reports. Late ones are at the top.</p>
         </div>
       </div>
+      <section className="desk-today" aria-label="What to chase today">
+        <h2 className="desk-today__h">What to chase today</h2>
+        <div className="desk-today__grid">
+          <a href="#/requests?tab=overdue" className={`dt dt--red ${today.late ? '' : 'is-zero'}`}><b>{today.late}</b><span>{today.late === 1 ? 'repair is' : 'repairs are'} late</span><small>Call the technician now</small></a>
+          <button type="button" onClick={() => setQuery({ tab: 'unassigned', page: null })} className={`dt dt--amber ${today.nobody ? '' : 'is-zero'}`}><b>{today.nobody}</b><span>not given to anyone</span><small>Give each one to a technician or rep</small></button>
+          <a href="#/requests" className={`dt dt--amber ${today.noTime ? '' : 'is-zero'}`}><b>{today.noTime}</b><span>no visit time yet</span><small>Ask them for a visit time</small></a>
+          <button type="button" onClick={() => setQuery({ tab: 'verify', page: null })} className={`dt dt--green ${today.check ? '' : 'is-zero'}`}><b>{today.check}</b><span>fixed? check them</span><small>Check it is cold, then close</small></button>
+        </div>
+      </section>
       <div className="filters filters--tabs">
-        <div className="tabs" role="tablist" aria-label="Issue status">
+        <div className="tabs" role="tablist" aria-label="Problem status">
           {TABS.map(([k, l]) => (
             <button key={k} role="tab" aria-selected={tab === k} className={`tab ${tab === k ? 'is-on' : ''}`} onClick={() => setQuery({ page: null, tab: k === 'open' ? null : k })}>
               {l}
@@ -68,28 +91,28 @@ export function Issues() {
         </div>
         <label className="search">
           <Search size={16} aria-hidden />
-          <span className="sr-only">Search issues</span>
-          <input type="search" placeholder="Search issue, cooler or shop" value={search} onChange={(e) => { setSearch(e.target.value); setQuery({ q: e.target.value || null, page: null }); }} />
+          <span className="sr-only">Search problems</span>
+          <input type="search" placeholder="Search problem, cooler or shop" value={search} onChange={(e) => { setSearch(e.target.value); setQuery({ q: e.target.value || null, page: null }); }} />
         </label>
       </div>
       <div className="table-card">
         <div className="table-toolbar">
-          <span className="table-toolbar__count" aria-live="polite"><strong>{rows.length}</strong> {rows.length === 1 ? 'issue' : 'issues'}<span className="muted"> · {state.zone === 'All' ? 'all zones' : `${state.zone} zone`}</span></span>
+          <span className="table-toolbar__count" aria-live="polite"><strong>{rows.length}</strong> {rows.length === 1 ? 'problem' : 'problems'}<span className="muted"> · {state.zone === 'All' ? 'all zones' : `${state.zone} zone`}</span></span>
           {q && <div className="chips"><span className="chip">Search: “{q}”<button onClick={() => { setSearch(''); setQuery({ q: null, page: null }); }} aria-label={`Remove search ${q}`}><X size={12} /></button></span></div>}
         </div>
         {rows.length === 0 ? (
-          <EmptyState icon={<Inbox size={20} />} title={q ? `No issues match “${q}”` : 'No issues here'} body={q ? 'Try a cooler ID, shop name or area, or clear the search.' : 'Nothing matches this view in the selected zone.'} action={q ? <button className="btn" onClick={() => { setSearch(''); setQuery({ q: null, page: null }); }}>Clear search</button> : undefined} />
+          <EmptyState icon={<Inbox size={20} />} title={q ? `No problems match “${q}”` : 'Nothing here'} body={q ? 'Try a cooler ID, shop name or area, or clear the search.' : 'Nothing matches this view in the selected zone.'} action={q ? <button className="btn" onClick={() => { setSearch(''); setQuery({ q: null, page: null }); }}>Clear search</button> : undefined} />
         ) : (
           <div className="table-wrap">
             <table className="table table--clean table--issues">
               <thead>
                 <tr>
-                  <th scope="col" className="col-id">Issue</th>
+                  <th scope="col" className="col-id">Problem</th>
                   <th scope="col" className="col-shop">Cooler &amp; shop</th>
-                  <th scope="col" className="col-sym">Symptom &amp; cause</th>
+                  <th scope="col" className="col-sym">Problem &amp; reason</th>
                   <th scope="col" className="col-age">Age</th>
-                  <th scope="col" className="col-work">Current work</th>
-                  <th scope="col" className="col-owner">Owner</th>
+                  <th scope="col" className="col-work">Who is on it</th>
+                  <th scope="col" className="col-owner">Person</th>
                 </tr>
               </thead>
               <tbody>
@@ -105,7 +128,7 @@ export function Issues() {
                         <div className="cell-strong">{cooler.shop}</div>
                         <div className="cell-sub"><CoolerTag c={cooler} /> · {cooler.id} · {cooler.area} {cooler.simulated && <SimTag />}</div>
                       </td>
-                      <td data-label="Symptom & cause">
+                      <td data-label="Problem & reason">
                         <Conf i={i} withCategory={false} />
                         {(() => { const d = diagnosisOf(i); return d
                           ? <div className={`cell-sub diag-text diag-text--${d.status}`}><Stethoscope size={12} aria-hidden />{DIAGNOSIS_LABEL[d.status]}</div>
@@ -114,19 +137,19 @@ export function Issues() {
                       <td data-label="Age">
                         {i.status === 'closed' ? <span className="muted">Closed in {fmtDuration(age)}</span> : (() => { const t = issueTargetState(i, state.requests); return <><span className={t.tone === 'critical' ? 'text-critical strong' : t.tone === 'warning' ? 'text-warning strong' : 'strong'}>{fmtDuration(age)}</span><div className={`cell-sub ${t.tone === 'critical' ? 'text-critical' : t.tone === 'warning' ? 'text-warning' : ''}`}>{t.label}</div></>; })()}
                       </td>
-                      <td data-label="Current work">
+                      <td data-label="Who is on it">
                         {req ? (
                           <>
                             <StageBadge stage={req.stage} awaitingSchedule={!req.scheduleConfirmed} compact />
-                            <div className="cell-sub">{req.stage === 'assigned' && !req.scheduleConfirmed ? <span className="text-warning">Awaiting schedule</span> : ACTION_LABEL[req.actionType]} · <span className="mono">{req.id}</span></div>
+                            <div className="cell-sub">{req.stage === 'assigned' && !req.scheduleConfirmed ? <span className="text-warning">No visit time yet</span> : ACTION_LABEL[req.actionType]} · <span className="mono">{req.id}</span></div>
                           </>
                         ) : i.status === 'closed' ? (
-                          <Badge tone="success">Closed</Badge>
+                          <Badge tone="success">Done</Badge>
                         ) : (
-                          <Badge tone="warning">No work assigned</Badge>
+                          <Badge tone="warning">Not given to anyone</Badge>
                         )}
                       </td>
-                      <td data-label="Owner">{req ? req.assignee : i.status === 'closed' ? '—' : 'Service Desk queue'}{req && <div className="cell-sub" title={req.team}>{req.team.replace(/ \(external partner\)$/, '')}</div>}</td>
+                      <td data-label="Person">{req ? req.assignee : i.status === 'closed' ? '—' : 'Not given yet'}{req && <div className="cell-sub" title={req.team}>{req.team.replace(/ \(external partner\)$/, '')}</div>}</td>
                     </tr>
                   );
                 })}
@@ -134,7 +157,7 @@ export function Issues() {
             </table>
           </div>
         )}
-        <Pagination {...pg} noun="Issues" onPage={(p) => setQuery({ page: p === 1 ? null : String(p) })} onSize={(n) => setQuery({ size: n === 10 ? null : String(n), page: null })} />
+        <Pagination {...pg} noun="Problems" onPage={(p) => setQuery({ page: p === 1 ? null : String(p) })} onSize={(n) => setQuery({ size: n === 10 ? null : String(n), page: null })} />
       </div>
     </div>
   );

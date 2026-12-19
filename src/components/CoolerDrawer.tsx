@@ -37,7 +37,7 @@ export function CoolerDrawer() {
         issue: {
           id: issueId,
           coolerId: c.id,
-          title: c.condition === 'no_signal' ? 'No signal — condition needs verification' : 'Condition unknown — verification needed',
+          title: c.condition === 'no_signal' ? 'Sensor not sending. Someone needs to check.' : "Can't see this cooler. Someone needs to check.",
           category: c.condition === 'no_signal' ? 'no_signal' : 'condition_unknown',
           confirmation: 'unverified',
           source: 'Manager request',
@@ -54,8 +54,8 @@ export function CoolerDrawer() {
   };
 
   const tabs: [DTab, string, number?][] = [
-    ['condition', 'Condition'],
-    ['work', 'Issue & work', issue ? 1 : 0],
+    ['condition', 'Is it cooling?'],
+    ['work', 'Problem & repair', issue ? 1 : 0],
     ['visits', 'Visits & sales'],
     ['shop', 'Shop'],
   ];
@@ -67,19 +67,19 @@ export function CoolerDrawer() {
     known.push(`Thanda shelf share ${c.share}% at that visit`);
     if (c.lastInspection) known.push(`Rep found: ${c.lastInspection.finding}`);
     if (issue?.complaint) known.push(`Complaint ${fmtDate(issue.reportedAt)}: “${issue.complaint}”`);
-    toVerify.push('Is the cooler cooling now (below 8°C)?');
+    toVerify.push('Is it cold now (below 8°C)?');
     toVerify.push('Current Thanda shelf share and other products in the cooler');
-    if (issue) toVerify.push('Cause of the complaint — technical fault, power or usage');
+    if (issue) toVerify.push('Why: broken, no power, or how the shop uses it?');
   } else if (c.condition === 'no_signal') {
     known.push(`Last sensor report ${c.lastSignal ? fmtDateTime(c.lastSignal) : '—'}`);
     known.push(`Last rep visit ${fmtDate(c.lastVisit)} · share ${c.share}%`);
-    toVerify.push('Whether the cooler is running and cooling');
-    toVerify.push('Whether the sensor/modem is unplugged or damaged');
+    toVerify.push('Is the cooler on and cold?');
+    toVerify.push('Is the sensor unplugged or broken?');
   } else if (c.condition === 'switched_off') {
     known.push(`No power for ${c.hoursNoPower}h (since ${c.lastSignal ? fmtDateTime(c.lastSignal) : '—'})`);
-    known.push('Battery-backed sensor heartbeat still reaching us');
+    known.push('The sensor still sends us a signal on battery');
     toVerify.push('Power cut in the area, or cooler switched off at the shop?');
-    toVerify.push('Do not treat as misuse until the cause is known');
+    toVerify.push('Do not blame the shop until we know why');
   }
 
   return (
@@ -108,18 +108,18 @@ export function CoolerDrawer() {
         <DrawerActions
           primary={
             req
-              ? { label: req.actionType === 'technician' ? 'Review existing repair' : 'Review existing request', onClick: () => navigate(`issues/${issue!.id}`) }
+              ? { label: req.actionType === 'technician' ? 'See the repair' : 'See the job', onClick: () => navigate(`issues/${issue!.id}`) }
               : unknown
-                ? { label: 'Request inspection', onClick: requestInspection }
+                ? { label: 'Ask rep to visit', onClick: requestInspection }
                 : issue
-                  ? { label: 'Review issue', onClick: () => navigate(`issues/${issue.id}`) }
+                  ? { label: 'See the problem', onClick: () => navigate(`issues/${issue.id}`) }
                   : null
           }
           secondary={
             issue && !req && unknown
-              ? { label: 'View existing issue', onClick: () => navigate(`issues/${issue.id}`) }
+              ? { label: 'See the problem', onClick: () => navigate(`issues/${issue.id}`) }
               : req
-                ? { label: 'Track request', onClick: () => navigate(`requests/${req.id}`) }
+                ? { label: 'See the job', onClick: () => navigate(`requests/${req.id}`) }
                 : null
           }
         />
@@ -133,11 +133,11 @@ export function CoolerDrawer() {
             <span className="small muted">{issue.source} · <time dateTime={issue.reportedAt}>{fmtDateTime(issue.reportedAt)}</time></span>
           </div>
         )}
-        <div className="label-sm">Next action</div>
+        <div className="label-sm">What to do next</div>
         <div className="next-action">
           <ArrowRight size={16} aria-hidden /> <strong>{v.nextAction}</strong>
         </div>
-        <div className="small muted"><Phone size={12} aria-hidden /> Owner: {req ? `${req.assignee} · ${req.team} · ${stageLabel(req.stage)}` : issue ? 'Service Desk queue — not yet assigned' : `${c.rep} (route owner)`}</div>
+        <div className="small muted"><Phone size={12} aria-hidden /> Who is on it: {req ? `${req.assignee} · ${req.team} · ${stageLabel(req.stage)}` : issue ? 'Not given to anyone yet' : `${c.rep} (rep for this shop)`}</div>
       </section>
 
       <div className="dtabs" role="tablist" aria-label="Cooler details">
@@ -171,12 +171,12 @@ export function CoolerDrawer() {
           <>
       {smart && c.condition !== 'no_signal' && (
         <section className="dsec">
-          <h3 className="dsec__title"><Radio size={15} aria-hidden /> Current sensor reading</h3>
+          <h3 className="dsec__title"><Radio size={15} aria-hidden /> Sensor reading now</h3>
           <div className={`reading reading--${c.condition}`}>
             <div className="reading__value">{c.tempC != null ? `${c.tempC}°C` : 'No reading'}</div>
             <div className="reading__meta">
               {c.condition === 'too_warm' && <strong className="text-critical">{c.hoursAbove8}h above 8°C · marked Too warm</strong>}
-              {c.condition === 'cooling' && <strong className="text-success">Within 8°C target</strong>}
+              {c.condition === 'cooling' && <strong className="text-success">Cold enough (below 8°C)</strong>}
               {c.condition === 'switched_off' && <strong className="text-warning">No power {c.hoursNoPower}h — power cut or switched off (unknown)</strong>}
               <span>Source: smart sensor · {c.lastSignal ? `${fmtDateTime(c.lastSignal)} (${fmtAgo(c.lastSignal)})` : '—'}</span>
             </div>
@@ -187,21 +187,21 @@ export function CoolerDrawer() {
 
       {unknown && (
         <section className="dsec">
-          <h3 className="dsec__title"><HelpCircle size={15} aria-hidden /> {smart ? 'No live reading' : 'No live sensor data'}</h3>
-          <Callout tone="neutral" title={smart ? 'Current condition unknown' : 'Basic cooler — current condition unknown'}>
+          <h3 className="dsec__title"><HelpCircle size={15} aria-hidden /> {smart ? 'No reading right now' : 'No sensor'}</h3>
+          <Callout tone="neutral" title={smart ? "We can't see it right now" : "No sensor — we can't see it right now"}>
             {smart
               ? c.condition === 'no_signal'
-                ? `This smart cooler has not reported since ${c.lastSignal ? fmtDateTime(c.lastSignal) : '—'}. No signal means no recent data — not that the cooler is broken.`
-                : 'Power loss can be caused by a power cut or by the cooler being switched off. Cause is not known yet.'
-              : 'Basic coolers have no sensor. We only know what the rep recorded at the last visit.'}
+                ? `This smart cooler has not reported since ${c.lastSignal ? fmtDateTime(c.lastSignal) : '—'}. This does not mean the cooler is broken.`
+                : 'Maybe a power cut, or the shop switched it off. We do not know yet.'
+              : 'This cooler has no sensor. We only know what the rep saw last time.'}
           </Callout>
           <div className="known-grid">
             <div>
-              <div className="known-grid__h">What is known</div>
+              <div className="known-grid__h">What we know</div>
               <ul className="ticks">{known.map((k) => <li key={k}><CheckCircle2 size={14} aria-hidden /> {k}</li>)}</ul>
             </div>
             <div>
-              <div className="known-grid__h">What needs verification</div>
+              <div className="known-grid__h">What someone must check</div>
               <ul className="ticks ticks--q">{toVerify.map((k) => <li key={k}><HelpCircle size={14} aria-hidden /> {k}</li>)}</ul>
             </div>
           </div>
@@ -213,9 +213,9 @@ export function CoolerDrawer() {
         {tab === 'work' && (
           <>
       <section className="dsec">
-        <h3 className="dsec__title"><Wrench size={15} aria-hidden /> Open issue and work</h3>
+        <h3 className="dsec__title"><Wrench size={15} aria-hidden /> Problem and repair</h3>
         {!issue ? (
-          <p className="muted">No open issue for this cooler.</p>
+          <p className="muted">No problem with this cooler.</p>
         ) : (
           <div className="issue-mini">
             <div className="issue-mini__head">
@@ -229,15 +229,15 @@ export function CoolerDrawer() {
             {req ? (
               <KV
                 items={[
-                  ['Request', <a href={`#/requests/${req.id}`} className="cell-link mono">{req.id}</a>],
-                  ['Action', ACTION_LABEL[req.actionType]],
-                  ['Stage', <StageBadge stage={req.stage} awaitingSchedule={!req.scheduleConfirmed} />],
-                  ['Visit', req.scheduleConfirmed ? visitPlanText(req) : `Requested ${windowText(req)} · Awaiting schedule`],
-                  ['Responsible team', req.team],
+                  ['Job', <a href={`#/requests/${req.id}`} className="cell-link mono">{req.id}</a>],
+                  ['Work', ACTION_LABEL[req.actionType]],
+                  ['Where it is', <StageBadge stage={req.stage} awaitingSchedule={!req.scheduleConfirmed} />],
+                  ['Visit', req.scheduleConfirmed ? visitPlanText(req) : `Asked for ${windowText(req)} · no visit time yet`],
+                  ['Team', req.team],
                 ]}
               />
             ) : (
-              <Callout tone="warning">No work has been assigned yet. Current owner: Service Desk queue.</Callout>
+              <Callout tone="warning">Not given to anyone yet. The service desk must give it to a technician or rep.</Callout>
             )}
             {req && req.actionType === 'technician' && (
               <p className="small muted dup-note">
@@ -253,7 +253,7 @@ export function CoolerDrawer() {
         {tab === 'visits' && (
           <>
       <section className="dsec">
-        <h3 className="dsec__title"><ClipboardCheck size={15} aria-hidden /> Last rep inspection</h3>
+        <h3 className="dsec__title"><ClipboardCheck size={15} aria-hidden /> Last rep visit</h3>
         <div className="split">
           <KV
             items={[
@@ -265,7 +265,7 @@ export function CoolerDrawer() {
           />
           <div className="split__aside">
             <div className="label-sm">Thanda shelf share</div>
-            <ShareBar value={c.share} caption={`Estimated at visit ${fmtDate(c.lastVisit)} — commercial, not cooling condition`} />
+            <ShareBar value={c.share} caption={`Estimated at visit ${fmtDate(c.lastVisit)} — sales, not about cooling`} />
           </div>
         </div>
       </section>
@@ -301,7 +301,7 @@ function DrawerActions({ primary, secondary }: { primary: { label: string; onCli
           {primary.label} <ArrowRight size={16} aria-hidden />
         </button>
       )}
-      {!primary && !secondary && <span className="muted small">No action needed — cooler reporting normally.</span>}
+      {!primary && !secondary && <span className="muted small">Nothing to do. The cooler is fine.</span>}
     </>
   );
 }

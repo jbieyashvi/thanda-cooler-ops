@@ -111,7 +111,7 @@ function W1() {
           </div>
           <div className="form-actions">
             <button className="btn" disabled={!a.v || needReason} onClick={() => setAssess((x) => ({ ...x, [issue.id]: { ...a, saved: true } }))}>Save assessment</button>
-            <button className="btn btn--primary" onClick={() => navigate(`issues/${issue.id}/act`)}>Choose next action</button>
+            <button className="btn btn--primary" onClick={() => navigate(`issues/${issue.id}/act`)}>What to do next</button>
           </div>
           {a.saved && <p className="small text-success" role="status">Assessment recorded as {a.v === 'misuse' ? '“suspected misuse” (not confirmed)' : a.v === 'fault' ? '“technical fault” (pending on-site confirmation unless a rep or technician has seen it)' : '“unknown”'} (prototype — local only).</p>}
           <Note n={2}>Misuse is always “suspected” until verified on site; it is never assigned automatically.</Note>
