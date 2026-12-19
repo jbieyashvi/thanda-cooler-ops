@@ -10,8 +10,7 @@ import { fmtDuration } from '../data/time';
 import { issueAgeHours, issueTargetState, diagnosisOf, DIAGNOSIS_LABEL, symptomState } from '../data/derive';
 import { CoolerGlyph, coolerSignal } from '../components/CoolerGlyph';
 import { ConditionBadge, EmptyState, Callout, Pagination, usePaged } from '../components/ui';
-import { useSendRep } from '../state/sendRep';
-import { visitPlanText } from '../data/derive';
+import { visitPlanText, UNASSIGNED_LATE_HOURS } from '../data/derive';
 import type { Condition, ZoneFilter } from '../data/types';
 
 const ATTENTION: Record<string, string> = {
@@ -296,7 +295,6 @@ function Row({ v }: { v: CoolerView }) {
 
 /** Manager column: who is dealing with this cooler, or a button to send the rep. */
 function WhoCell({ v }: { v: CoolerView }) {
-  const sendRep = useSendRep();
   const c = v.cooler;
   const req = v.request;
   if (req) {
@@ -313,12 +311,11 @@ function WhoCell({ v }: { v: CoolerView }) {
   if (v.tier === 'confirmed') return (<><div className="text-warning strong">Nobody yet</div><div className="cell-sub">Service desk will send a technician</div></>);
   const needsEyes = v.tier !== 'none' || (c.type === 'Basic' && v.visitDays >= STALE_VISIT_DAYS);
   if (!needsEyes) return <span className="muted">All fine</span>;
-  return (
-    <div className="who-send">
-      <span className="text-warning strong">Nobody yet</span>
-      <button className="btn btn--sm" onClick={(e) => { e.stopPropagation(); sendRep(c, v.issue ?? undefined); }} title={`Send ${c.rep} to check`}>Send rep</button>
-    </div>
-  );
+  // Assigning is the service desk's job. The manager only sees if it waited too long.
+  const waited = v.issue ? issueAgeHours(v.issue) : 0;
+  return (<><div className="text-warning strong">Nobody yet</div>{waited >= UNASSIGNED_LATE_HOURS
+    ? <div className="cell-sub"><span className="text-critical">Waiting {fmtDuration(waited)} for service desk</span></div>
+    : <div className="cell-sub">Service desk will assign</div>}</>);
 }
 
 function Select({ label, value, onChange, options, visibleLabel }: { label: string; value: string; onChange: (v: string) => void; options: [string, string][]; visibleLabel?: boolean }) {

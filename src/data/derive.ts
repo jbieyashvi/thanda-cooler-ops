@@ -2,6 +2,8 @@ import type { Cooler, Issue, ServiceRequest, ActionType, Stage, Condition, Issue
 import { hoursSince, daysSince, fmtAgo, fmtDaysAgo, nowMs, addHours, fmtDate, fmtDateTime, todayIso } from './time';
 
 export const TARGET_HOURS = 48;
+/** A problem nobody has been given for this long shows up red for the manager. */
+export const UNASSIGNED_LATE_HOURS = 6;
 export const STALE_VISIT_DAYS = 14;
 export const VERY_STALE_VISIT_DAYS = 30;
 

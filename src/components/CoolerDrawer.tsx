@@ -5,7 +5,6 @@ import { useRoute, setQuery, navigate } from '../state/router';
 import { fmtDateTime, daysSince } from '../data/time';
 import { visitPlanText, coolerNow } from '../data/derive';
 import { Drawer, SimTag } from './ui';
-import { useSendRep } from '../state/sendRep';
 import { CoolerGlyph, coolerSignal } from './CoolerGlyph';
 
 /** S4 (smart) / S5 (unknown condition) cooler detail drawer. Opened from any page via ?cooler=ID. */
@@ -14,7 +13,6 @@ export function CoolerDrawer() {
   const id = query.get('cooler');
   const v = useCooler(id);
   const { state, dispatch, toast } = useStore();
-  const sendRep = useSendRep();
   const close = () => setQuery({ cooler: null });
   if (!v) return null;
   const c = v.cooler;
@@ -55,21 +53,22 @@ export function CoolerDrawer() {
   const whoOn = req
     ? `${req.assignee} · ${req.scheduleConfirmed ? visitPlanText(req) : 'no visit time yet'}`
     : issue
-      ? 'Nobody yet'
+      ? state.role === 'manager' ? 'Nobody yet · Service desk will assign' : 'Nobody yet'
       : null;
 
   const primary =
     req
       ? { label: req.actionType === 'technician' ? 'See the repair' : 'See the job', onClick: () => navigate(`issues/${issue!.id}`) }
       : unknown && state.role === 'manager'
-        ? { label: 'Send rep', onClick: () => sendRep(c, issue ?? undefined) }
+        ? (issue ? { label: 'See the problem', onClick: () => navigate(`issues/${issue.id}`) } : null)
       : unknown
         ? { label: 'Ask rep to visit', onClick: requestInspection }
         : issue
           ? { label: 'See the problem', onClick: () => navigate(`issues/${issue.id}`) }
           : null;
   // The button already says it — don't repeat the same words above it.
-  const showNext = v.nextAction !== primary?.label;
+  // Unassigned work is the desk's next step, not the manager's.
+  const showNext = v.nextAction !== primary?.label && !(state.role === 'manager' && !req);
 
   return (
     <Drawer
@@ -87,7 +86,7 @@ export function CoolerDrawer() {
           </div>
         </div>
       }
-      footer={<DrawerActions primary={primary} secondary={issue && !req && unknown ? { label: 'See the problem', onClick: () => navigate(`issues/${issue.id}`) } : null} />}
+      footer={<DrawerActions primary={primary} secondary={issue && !req && unknown && state.role !== 'manager' ? { label: 'See the problem', onClick: () => navigate(`issues/${issue.id}`) } : null} />}
     >
       <section className={`dsimple dsimple--${happening.tone}`} aria-label="What is happening">
         <div className="label-sm">What is happening</div>

@@ -1,10 +1,9 @@
 import { ArrowLeft, Radio, MessageSquare, ClipboardCheck, Server, Check } from 'lucide-react';
 import { useStore } from '../state/store';
 import { navigate } from '../state/router';
-import { activeRequestsFor, issueAgeHours, isRepairOverdue, visitPlanText, windowText, coolerNow, lastAsk, needsDecision, canReplace } from '../data/derive';
+import { activeRequestsFor, issueAgeHours, isRepairOverdue, visitPlanText, windowText, coolerNow, lastAsk, needsDecision, canReplace, UNASSIGNED_LATE_HOURS } from '../data/derive';
 import { fmtDateTime, fmtDuration, fmtAgo, todayIso } from '../data/time';
 import { Timeline, Disclosure } from '../components/ui';
-import { useSendRep } from '../state/sendRep';
 import type { Evidence, Issue } from '../data/types';
 
 const EV_ICON: Record<Evidence['kind'], typeof Radio> = { sensor: Radio, complaint: MessageSquare, inspection: ClipboardCheck, system: Server };
@@ -12,7 +11,6 @@ const EV_ICON: Record<Evidence['kind'], typeof Radio> = { sensor: Radio, complai
 /** The zonal manager's view of one problem: what is wrong, who is fixing it, what you can do. */
 export function ManagerIssue({ issue }: { issue: Issue }) {
   const { state, dispatch, toast } = useStore();
-  const sendRep = useSendRep();
   const cooler = state.coolers.find((c) => c.id === issue.coolerId)!;
   const req = activeRequestsFor(issue.id, state.requests)[0];
   const age = issueAgeHours(issue);
@@ -46,6 +44,7 @@ export function ManagerIssue({ issue }: { issue: Issue }) {
         : { text: now.text, sub: now.sub };
 
   const team = req?.team.replace(/\s*\(.*\)$/, '');
+  const unassignedLate = !req && age >= UNASSIGNED_LATE_HOURS;
   const askedDayPassed = !!req && !req.scheduleConfirmed && req.windowDate < todayIso();
   const who = closed
     ? null
@@ -53,9 +52,7 @@ export function ManagerIssue({ issue }: { issue: Issue }) {
       ? { text: `${team} says it is fixed.`, sub: 'The service desk is checking it is cold before closing.' }
       : req
         ? { text: `${req.actionType === 'technician' ? team : req.assignee} · ${req.scheduleConfirmed ? visitPlanText(req) : 'no visit time yet'}`, sub: askedDayPassed ? `They were asked for ${windowText(req)}. That day has passed.` : undefined }
-        : issue.category === 'cooling_fault'
-          ? { text: 'Nobody yet.', sub: 'The service desk will send a technician.' }
-          : { text: 'Nobody yet.', sub: `You can send ${cooler.rep} (rep) to check.` };
+        : { text: 'Nobody yet.', sub: unassignedLate ? `Waiting ${fmtDuration(age)} for the service desk to send someone.` : `The service desk will send ${issue.category === 'cooling_fault' ? 'a technician' : `${cooler.rep} (rep) to check`}.` };
 
   const ask = (kind: 'remind' | 'replace' | 'move' | 'keep', msg: string) => {
     dispatch({ type: 'MANAGER_ASK', issueId: issue.id, kind });
@@ -93,7 +90,7 @@ export function ManagerIssue({ issue }: { issue: Issue }) {
           <div className="dsimple">
             <div className="label-sm">Who is fixing it</div>
             <p className={`dsimple__line ${req ? '' : 'text-warning'}`}>{who.text}</p>
-            {who.sub && <p className={`dsimple__sub ${askedDayPassed ? 'text-critical' : ''}`}>{who.sub}</p>}
+            {who.sub && <p className="dsimple__sub"><span className={askedDayPassed || unassignedLate ? 'text-critical' : ''}>{who.sub}</span></p>}
           </div>
         )}
         {!closed && (
@@ -107,8 +104,7 @@ export function ManagerIssue({ issue }: { issue: Issue }) {
                   <button className="btn" onClick={() => ask('keep', 'Cooler stays at this shop')}>Keep it here</button>
                 </>
               )}
-              {!req && !decide && issue.category !== 'cooling_fault' && <button className="btn btn--primary" onClick={() => sendRep(cooler, issue)}>Send rep</button>}
-              {!reminded && !checking && (req || issue.category === 'cooling_fault') && <button className={`btn ${overdue ? '' : 'btn--primary'}`} onClick={() => ask('remind', 'Service desk will see your reminder at the top')}>Remind service desk</button>}
+              {!reminded && !checking && !decide && <button className={`btn ${overdue ? '' : 'btn--primary'}`} onClick={() => ask('remind', 'Service desk will see your reminder at the top')}>Remind service desk</button>}
               {replace && <button className="btn" onClick={() => ask('replace', 'Service desk will send a new cooler')}>Replace cooler</button>}
               {checking && !done.length && <span className="muted small">Nothing for you. The service desk closes it once it is cold.</span>}
             </div>
