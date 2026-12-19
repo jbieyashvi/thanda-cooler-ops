@@ -140,6 +140,21 @@ export type Stage =
   | 'awaiting_verification'
   | 'closed';
 
+/**
+ * A late job raised to someone senior. A manager escalation waits for the desk to follow up;
+ * the follow-up is recorded on the same entry, so the history stays after it.
+ */
+export interface Escalation {
+  at: string;
+  to: string;
+  reason: string;
+  /** Who escalated, by name ("Anita Desai"). */
+  by?: string;
+  role?: 'manager' | 'desk';
+  note?: string;
+  followUp?: { at: string; by: string; note?: string };
+}
+
 export interface ServiceRequest {
   id: string;
   issueId: string;
@@ -157,7 +172,7 @@ export interface ServiceRequest {
   stage: Stage;
   createdAt: string;
   createdBy: string;
-  escalations: { at: string; to: string; reason: string }[];
+  escalations: Escalation[];
   outcome?: string;
   inspection?: Inspection;
   events: TimelineEvent[];

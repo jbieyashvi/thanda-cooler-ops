@@ -8,9 +8,10 @@ import { boardStage } from '../data/board';
 import { ProblemBoard } from '../components/ProblemBoard';
 import { useStore } from '../state/store';
 import { useRoute, setQuery } from '../state/router';
-import { activeRequestsFor, lastAsk, needsDecision, issueAgeHours, isRepairOverdue, issueTargetState, symptomState, CATEGORY_LABEL, viewCooler, PRIORITY_RANK, problemCondition } from '../data/derive';
+import { activeRequestsFor, lastAsk, needsDecision, issueAgeHours, isRepairOverdue, issueTargetState, symptomState, CATEGORY_LABEL, viewCooler, PRIORITY_RANK, problemCondition, resolvedThisWeek } from '../data/derive';
 import { fmtDateTime, fmtDuration, fmtAgo } from '../data/time';
-import { NextChip, nextStep } from '../components/NextChip';
+import { RowActionHost, RowActions, problemPrimary } from '../components/RowActions';
+import { EscalationTag } from '../components/StatusTags';
 import { Badge, EmptyState, Pagination, usePaged, PriorityBadge } from '../components/ui';
 import type { Issue, ServiceRequest } from '../data/types';
 
@@ -26,7 +27,7 @@ const CARD_LABEL: Record<string, string> = { overdue: 'Overdue', unassigned: 'Un
 const doerOf = (r: ServiceRequest) => (r.actionType === 'technician' ? r.team.replace(/\s*\(.*\)$/, '') : r.assignee);
 const NOBODY = '_nobody', MANAGER = '_manager';
 /** Every filter this table reads from the URL. Clear all removes exactly these (the tab stays). */
-const FILTER_KEYS = ['q', 'priority', 'type', 'cat', 'work', 'who', 'age', 'area'] as const;
+const FILTER_KEYS = ['q', 'priority', 'type', 'cat', 'work', 'who', 'age', 'area', 'resolved'] as const;
 const ADVANCED = ['cat', 'work', 'who', 'age', 'area'] as const;
 const SORT_FIRST = { id: 'asc', priority: 'asc', shop: 'asc', cond: 'asc', age: 'desc', work: 'asc' } as const;
 /** The six columns. Problem always shows; the rest can be hidden from "Columns". */
@@ -97,6 +98,7 @@ export function Issues() {
       if (f.who && who !== f.who) return false;
       if (f.age && !ageMatches(age, late, f.age)) return false;
       if (f.area && cooler.area !== f.area) return false;
+      if (f.resolved === 'week' && !resolvedThisWeek(i)) return false;
       return true;
     });
     type R = (typeof list)[number];
@@ -137,6 +139,7 @@ export function Issues() {
   if (f.who) chips.push({ key: 'who', label: `Assigned to: ${whoLabel(f.who)}`, clear: { who: null } });
   if (f.age) chips.push({ key: 'age', label: `Age: ${AGE_FILTER[f.age]}`, clear: { age: null } });
   if (f.area) chips.push({ key: 'area', label: `Area: ${f.area}`, clear: { area: null } });
+  if (f.resolved === 'week') chips.push({ key: 'resolved', label: 'Resolved this week', clear: { resolved: null } });
   const clearAll = () => { setSearch(''); setQuery({ ...Object.fromEntries(FILTER_KEYS.map((k) => [k, null])), tab: CARD_TABS.includes(tab) ? null : (query.get('tab')), page: null }, false); };
   const removeChip = (c: Chip) => { if (c.key === 'q') setSearch(''); setQuery({ ...c.clear, page: null }); };
   const advancedCount = ADVANCED.filter((k) => f[k]).length;
@@ -230,6 +233,7 @@ export function Issues() {
         ) : rows.length === 0 ? (
           <EmptyState icon={<Inbox size={20} />} title={filtersOn ? 'No problems match these filters' : 'Nothing here'} body={filtersOn ? 'Try removing a filter, or search by cooler ID, shop or area.' : 'Nothing matches this view in the selected zone.'} action={filtersOn ? <button className="btn" onClick={clearAll}>Clear all</button> : undefined} />
         ) : (
+          <RowActionHost>
           <div className="table-wrap">
             <table className={`table table--clean table--issues table--issues-v2 cols-${cols.shown.length}`}>
               <thead>
@@ -240,12 +244,13 @@ export function Issues() {
                   {cols.has('prio') && <SortTh k="priority" sort={sort} className="col-prio">Priority</SortTh>}
                   {cols.has('work') && <SortTh k="work" sort={sort} className="col-work">Owner / Status</SortTh>}
                   {cols.has('age') && <SortTh k="age" sort={sort} className="col-age">Age</SortTh>}
+                  <th scope="col" className="col-act">Action</th>
                 </tr>
               </thead>
               <tbody>
                 {pg.rows.map(({ i, cooler, req, prio, work, cond }) => {
                   const age = issueAgeHours(i);
-                  const step = nextStep(i, cooler, state.requests, state.role);
+                  const act = problemPrimary(i, cooler, state.requests, state.issues, state.role);
                   const ask = i.status !== 'closed' ? lastAsk(i) : undefined;
                   const owner = req ? doerOf(req) : i.status === 'closed' ? '—' : needsDecision(i, state.requests) ? 'Zonal manager' : 'Service desk';
                   const workTone = work === 'overdue' ? 'critical' : work === 'unassigned' || work === 'no_time' ? 'warning' : work === 'verify' ? 'success' : 'neutral';
@@ -275,7 +280,8 @@ export function Issues() {
                       {cols.has('work') && (
                         <td data-label="Owner / Status">
                           <div className="cell-strong owner-line" title={req?.team}>{owner}{ask && <span className="ask-chip" title={`${ask.by} · ${fmtAgo(ask.at)}`}>Manager: {ask.kind === 'remind' ? 'hurry' : ask.kind === 'replace' ? 'new cooler' : ask.kind === 'move' ? 'move cooler' : 'keep cooler'}</span>}</div>
-                          {step?.mine ? <NextChip step={step} /> : <div className={`cell-sub wtext wtext--${workTone}`}>{WORK_FILTER[work]}</div>}
+                          <div className={`cell-sub wtext wtext--${workTone}`}>{WORK_FILTER[work]}</div>
+                          {i.status !== 'closed' && <EscalationTag req={req} />}
                         </td>
                       )}
                       {cols.has('age') && (
@@ -283,12 +289,16 @@ export function Issues() {
                           {i.status === 'closed' ? <span className="muted">Closed in {fmtDuration(age)}</span> : (() => { const t = issueTargetState(i, state.requests); return <><span className={t.tone === 'critical' ? 'text-critical strong' : t.tone === 'warning' ? 'text-warning strong' : 'strong'}>{fmtDuration(age)}</span><div className={`cell-sub ${t.tone === 'critical' ? 'text-critical' : t.tone === 'warning' ? 'text-warning' : ''}`}>{t.label}</div></>; })()}
                         </td>
                       )}
+                      <td data-label="Action" className="act-cell">
+                        <RowActions a={act} coolerId={cooler.id} issueId={i.id} name={`${i.id}, ${cooler.shop}`} />
+                      </td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
           </div>
+          </RowActionHost>
         )}
         {!board && <Pagination {...pg} noun="Problems" onPage={(p) => setQuery({ page: p === 1 ? null : String(p) })} onSize={(n) => setQuery({ size: n === 10 ? null : String(n), page: null })} />}
       </div>

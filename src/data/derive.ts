@@ -538,3 +538,54 @@ export function recentlyClosed(coolerId: string, issues: Issue[], days = 14): Is
     .filter((i) => i.coolerId === coolerId && i.status === 'closed' && i.closedAt && hoursSince(i.closedAt) <= days * 24)
     .sort((a, b) => (b.closedAt ?? '').localeCompare(a.closedAt ?? ''))[0];
 }
+
+/** The latest escalation a zonal manager raised on this job, if any. */
+export function managerEscalation(req: ServiceRequest | undefined) {
+  return req ? [...req.escalations].reverse().find((e) => e.role === 'manager') : undefined;
+}
+
+/**
+ * What the desk and the manager both see about an escalation, said the same everywhere:
+ * "Escalated by Manager", then "Awaiting follow-up" until the desk records one.
+ */
+export function escalationState(req: ServiceRequest | undefined) {
+  const esc = managerEscalation(req);
+  if (!esc) return null;
+  return { esc, awaiting: !esc.followUp, label: 'Escalated by Manager', status: esc.followUp ? `Followed up · ${fmtAgo(esc.followUp.at)}` : 'Awaiting follow-up' };
+}
+
+/** Resolved within the last 7 days: what the manager's "Resolved this week" counts. */
+export const RESOLVED_WEEK_HOURS = 7 * 24;
+export const resolvedThisWeek = (i: Issue) => i.status === 'closed' && !!i.closedAt && hoursSince(i.closedAt) <= RESOLVED_WEEK_HOURS;
+
+/**
+ * How a problem was resolved, read the same in the drawer, the resolution dialog and the tables.
+ * Smart coolers are proven by the sensor when it reports; basic ones by a field inspection.
+ */
+export function resolutionOf(issue: Issue, cooler: Cooler, requests: ServiceRequest[]) {
+  const reqs = requests.filter((r) => r.issueId === issue.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const req = reqs.find((r) => r.stage !== 'closed') ?? reqs[0];
+  const who = req ? (req.actionType === 'technician' ? req.team.replace(/\s*\(.*\)$/, '') : req.assignee) : undefined;
+  const v = issue.verification;
+  const closedEv = [...issue.events].reverse().find((e) => e.title.startsWith('Closed'));
+  const doneEv = [...issue.events, ...(req?.events ?? [])].filter((e) => /reports repair done|Inspection synced/.test(e.title)).sort((a, b) => b.at.localeCompare(a.at))[0];
+  const verifiedBy = !v ? undefined
+    : v.source === 'Sensor reading' ? 'Smart sensor (automatic)'
+    : v.source === 'Rep inspection' ? `${v.detail.split(':')[0]} · field inspection`
+    : who ?? 'Technician';
+  const sensorOk = cooler.type === 'Smart' && cooler.condition !== 'no_signal' && cooler.condition !== 'no_live_data';
+  return {
+    req,
+    closed: issue.status === 'closed',
+    reportedDone: req?.stage === 'awaiting_verification' || issue.status === 'closed',
+    completedAt: doneEv?.at,
+    repair: req?.outcome ?? (req ? `${who} · ${req.actionType === 'technician' ? 'repair' : 'visit'} done` : undefined),
+    repairedBy: who,
+    evidence: v ? { kind: v.source === 'Sensor reading' ? 'Sensor reading' : 'Field inspection', detail: v.detail, at: v.at } : undefined,
+    /** What will prove it, while it waits: the sensor if it reports, otherwise a rep on site. */
+    needs: sensorOk ? 'Sensor reading below 8°C' : 'Field inspection by the rep',
+    verifiedBy,
+    closedAt: issue.closedAt,
+    closedBy: closedEv?.actor.replace(/^Service Desk · /, '').replace(/^Zonal Manager · /, ''),
+  };
+}

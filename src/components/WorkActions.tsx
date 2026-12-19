@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, ChevronDown } from 'lucide-react';
 import { useStore, actorFor } from '../state/store';
-import { activeRequestsFor, activeRequestForCooler, openIssueFor, issueAgeHours, canReplace, lastAsk, viewCooler, urgencyOf, deskOwnerOf, deskAgentsFor } from '../data/derive';
-import { fmtDuration, fmtDate, fmtDateTime, fmtAgo, todayIso, nowIso, isoDateOnly, addHours, daysSince } from '../data/time';
+import { activeRequestsFor, activeRequestForCooler, openIssueFor, issueAgeHours, canReplace, lastAsk, viewCooler, urgencyOf, deskOwnerOf, deskAgentsFor, managerEscalation, escalationState } from '../data/derive';
+import { fmtDuration, fmtDate, fmtDateTime, fmtAgo, todayIso, nowIso, isoDateOnly, addHours, daysSince, hoursSince } from '../data/time';
 import { TECH_PARTNER } from '../data/seed';
 import { workOf, stepFor, type Work, type Step, type ActKey } from '../data/workflow';
 import { Modal } from './ui';
@@ -51,7 +51,7 @@ export function useWorkActions(coolerId: string | undefined, issueId?: string) {
   const [verifyOpen, setVerifyOpen] = useState(false);
   const [decision, setDecision] = useState<Decision | null>(null);
   const [business, setBusiness] = useState(false);
-  const [dialog, setDialog] = useState<'reassign' | 'status' | null>(null);
+  const [dialog, setDialog] = useState<'reassign' | 'status' | 'reschedule' | null>(null);
   const [assign, setAssign] = useState<{ type: ActionType; reason: string } | null>(null);
   const [statusWant, setStatusWant] = useState<'onsite' | 'fixed' | undefined>(undefined);
   const [ownerOpen, setOwnerOpen] = useState(false);
@@ -125,30 +125,54 @@ export function useWorkActions(coolerId: string | undefined, issueId?: string) {
     };
   };
 
+  const lateWhy = `Repair late — open ${fmtDuration(age)}`;
+  const visitNow = !req ? '' : req.stage === 'in_progress' ? 'technician at the shop, not fixed yet'
+    : req.scheduleConfirmed ? `visit booked ${fmtDate(req.windowDate)}, ${req.windowSlot}` : 'visit time still not confirmed';
+  // Manager: tells someone senior the job is late. Priority, status and owner stay as they are.
   const escalate = () => {
     if (!req || !issue) return;
-    const already = req.escalations.find((e) => e.to === seniorFor);
-    if (already) { toast(`Already escalated to ${seniorFor} · ${fmtAgo(already.at)}`, 'warning'); return; }
-    const lateWhy = `Repair late — open ${fmtDuration(age)}`;
+    const already = managerEscalation(req);
+    if (already) { toast(`Already escalated to ${already.to} · ${fmtAgo(already.at)}`, 'warning'); return; }
     const desker = deskOwnerOf(issue, cooler, state.requests);
-    const visitNow = req.stage === 'in_progress' ? 'technician at the shop, not fixed yet'
-      : req.scheduleConfirmed ? `visit booked ${fmtDate(req.windowDate)}, ${req.windowSlot}` : 'visit time still not confirmed';
     setConfirm({
-      title: desk ? 'Follow up on this repair?' : 'Escalate this repair?',
-      intro: desk
-        ? `We tell ${seniorFor} the job is late${canMsg ? ' and send the shop a sorry message' : ''}. The job stays with ${who}.`
-        : `${seniorFor} is told the job is late. The service desk still owns it and keeps tracking it.`,
+      title: 'Escalate this repair?',
+      intro: `${seniorFor} is told the job is late. The service desk still owns it and follows up. Priority and repair status do not change.`,
       facts: [
         ['Cooler', <><span className="mono">{cooler.id}</span> · {cooler.shop}</>],
         ['Problem', <span className="mono">{issue.id}</span>],
         ['Current owner', <>{who} · job <span className="mono">{req.id}</span><div className="muted small">Desk: {desker.agent} · {desker.team}</div></>],
         ['Overdue', <span className="text-critical">Open {fmtDuration(age)}, past the 48h target · {visitNow}</span>],
-        [desk ? 'Tell' : 'Escalate to', seniorFor],
+        ['Escalate to', seniorFor],
       ],
-      note: { label: 'Note for them', placeholder: 'e.g. Shop has called twice today' },
-      ok: desk ? 'Follow up' : 'Escalate',
+      note: { label: 'Note for the service desk', placeholder: 'e.g. Shop has called twice today' },
+      ok: 'Escalate',
       tone: 'danger',
-      run: (note) => withUndo(`Escalated to ${seniorFor} · job stays with ${who}`, 'warning', () => dispatch({ type: 'ESCALATE', requestId: req.id, to: seniorFor, reason: lateWhy, note })),
+      run: (note) => withUndo(`Escalated to ${seniorFor} · service desk to follow up`, 'warning', () => dispatch({ type: 'ESCALATE', requestId: req.id, to: seniorFor, reason: lateWhy, note })),
+    });
+  };
+  // Desk: chases the job. Answers a manager escalation when there is one; it stays in the history.
+  const followUp = () => {
+    if (!req || !issue) return;
+    const es = escalationState(req);
+    const lastAt = req.escalations.map((e) => e.followUp?.at ?? '').sort().pop();
+    if (!es?.awaiting && lastAt && hoursSince(lastAt) < 4) { toast(`Already followed up · ${fmtAgo(lastAt)}`, 'warning'); return; }
+    const desker = deskOwnerOf(issue, cooler, state.requests);
+    const e = es?.awaiting ? es.esc : undefined;
+    setConfirm({
+      title: 'Follow up on this repair?',
+      intro: `We chase ${who} and tell ${e?.to ?? seniorFor} the job is late${canMsg ? '. The shop gets a sorry message' : ''}. The job stays with ${who}${e ? ', and the manager sees it as followed up' : ''}.`,
+      facts: [
+        ['Cooler', <><span className="mono">{cooler.id}</span> · {cooler.shop}</>],
+        ['Problem', <span className="mono">{issue.id}</span>],
+        ...(e ? [['Escalated by', <span className="text-warning">{e.by ?? 'Zonal manager'} · {fmtDateTime(e.at)}{e.note ? <div className="muted small">“{e.note}”</div> : null}</span>] as [string, ReactNode]] : []),
+        ['Current owner', <>{who} · job <span className="mono">{req.id}</span><div className="muted small">Desk: {desker.agent} · {desker.team}</div></>],
+        ['Overdue', <span className="text-critical">Open {fmtDuration(age)}, past the 48h target · {visitNow}</span>],
+        ['Tell', e?.to ?? seniorFor],
+      ],
+      note: { label: 'What you did', placeholder: 'e.g. Called CoolServe, technician goes today 4 pm' },
+      ok: 'Record follow-up',
+      tone: 'danger',
+      run: (note) => withUndo(e ? `Followed up · ${e.by ?? 'manager'} sees it` : `Followed up · ${seniorFor} told`, 'success', () => dispatch({ type: 'FOLLOW_UP', requestId: req.id, to: e?.to ?? seniorFor, reason: lateWhy, note })),
     });
   };
   const confirmTime = () => {
@@ -262,7 +286,7 @@ export function useWorkActions(coolerId: string | undefined, issueId?: string) {
     contact_shop: () => send('conversation', w.why),
     act_decision: actOnDecision,
     confirm_time: confirmTime,
-    follow_up: escalate,
+    follow_up: followUp,
     update_status: () => setDialog('status'),
     verify: () => setVerifyOpen(true),
     close: closeIt,
@@ -293,13 +317,15 @@ export function useWorkActions(coolerId: string | undefined, issueId?: string) {
     if (req && ['schedule', 'overdue', 'in_field'].includes(w.stage)) {
       // Late, but the job still moves: its own next step sits in the menu under the follow-up.
       if (w.stage === 'overdue') more.push(!req.scheduleConfirmed ? { label: 'Confirm visit time', onClick: confirmTime } : req.actionType === 'technician' ? { label: 'Update repair status', onClick: () => setDialog('status') } : null);
+      // A booked visit can move to another day; an unconfirmed one is confirmed (or moved) instead.
+      if (req.scheduleConfirmed && req.stage === 'scheduled') more.push({ label: 'Reschedule visit…', onClick: () => setDialog('reschedule') });
       more.push(reassign);
     }
     if (w.stage === 'close') more.push({ label: 'Check again', onClick: () => setVerifyOpen(true) });
     if (issue && issue.status !== 'closed') more.push({ label: 'Change desk owner…', onClick: () => setOwnerOpen(true) });
   } else if (issue) {
     if (w.owner !== 'manager' && w.stage !== 'verify' && w.stage !== 'close' && w.stage !== 'reopen' && !lastAsk(issue, ['remind']) && step?.act !== 'request_follow_up' && step?.act !== 'ask_inspection') more.push({ label: 'Request follow-up', onClick: remind });
-    if (w.stage === 'overdue' && !req?.escalations.length && step?.act !== 'escalate') more.push({ label: 'Escalate', onClick: escalate, tone: 'danger' });
+    if (w.stage === 'overdue' && !managerEscalation(req) && step?.act !== 'escalate') more.push({ label: 'Escalate', onClick: escalate, tone: 'danger' });
     if (canReplace(issue, req) && w.stage !== 'decided') more.push({ label: 'Review replacement…', onClick: () => setDecision('replace') });
   }
   const menu = more.filter((x): x is FootAction => !!x);
@@ -310,6 +336,7 @@ export function useWorkActions(coolerId: string | undefined, issueId?: string) {
       {issue && <DecisionDialog kind={decision} issue={issue} cooler={cooler} onClose={() => setDecision(null)} />}
       {issue && business && <BusinessReviewDialog issue={issue} cooler={cooler} onClose={() => setBusiness(false)} />}
       {req && dialog === 'reassign' && <ReassignDialog req={req} cooler={cooler} onClose={() => setDialog(null)} />}
+      {req && dialog === 'reschedule' && <RescheduleDialog req={req} who={who} onClose={() => setDialog(null)} onSave={(date) => { setDialog(null); withUndo(`Visit moved to ${fmtDate(date)}, ${req.windowSlot}`, 'success', () => dispatch({ type: 'CONFIRM_SCHEDULE', requestId: req.id, by: `${who} (rescheduled on call)`, date })); }} />}
       {req && dialog === 'status' && <StatusDialog req={req} want={statusWant} onClose={() => { setDialog(null); setStatusWant(undefined); }} />}
       <ConfirmDialog spec={confirm} onClose={() => setConfirm(null)} />
       {desk && issue && ownerOpen && (
@@ -395,6 +422,29 @@ export function DrawerFoot({ primary, more = [], link, idle }: { primary: FootAc
         </button>
       )}
     </>
+  );
+}
+
+/** Move a booked visit to another day, after the person doing it agreed on the call. */
+function RescheduleDialog({ req, who, onClose, onSave }: { req: ServiceRequest; who: string; onClose: () => void; onSave: (date: string) => void }) {
+  const today = todayIso();
+  const days = [0, 1, 2, 3].map((n) => isoDateOnly(addHours(`${today}T12:00:00+05:30`, n * 24)));
+  const choices = days.filter((d) => d !== req.windowDate);
+  const [pick, setPick] = useState(choices[0]);
+  const label = (d: string) => (d === today ? 'Today' : d === days[1] ? 'Tomorrow' : fmtDate(d));
+  return (
+    <Modal open onClose={onClose} title="Reschedule this visit" footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn--primary" onClick={() => onSave(pick)}>Reschedule visit</button></>}>
+      <p className="small muted">Only after {who} agreed the new day on the call. The shop and the manager see the new time.</p>
+      <dl className="pv-facts confirm-facts"><dt>Now</dt><dd>{fmtDate(req.windowDate)}, {req.windowSlot}</dd><dt>Job</dt><dd className="mono">{req.id}</dd></dl>
+      <fieldset className="status-pick">
+        <legend className="label-sm">New day · same slot ({req.windowSlot})</legend>
+        {choices.map((d) => (
+          <label key={d} className="check-row">
+            <input type="radio" name="reschedule-day" checked={pick === d} onChange={() => setPick(d)} /> {label(d)}{d !== today && d !== days[1] ? '' : <span className="muted"> · {fmtDate(d)}</span>}
+          </label>
+        ))}
+      </fieldset>
+    </Modal>
   );
 }
 

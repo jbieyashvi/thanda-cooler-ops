@@ -1,17 +1,15 @@
-import { useMemo, useState, useEffect, useRef, createContext, useContext } from 'react';
+import { useMemo, useState, useEffect, useRef } from 'react';
 import { Search, SearchX, Info, List, Map as MapIcon } from 'lucide-react';
 import { CoolerMap } from '../components/CoolerMap';
 import { useStore } from '../state/store';
 import { useViews } from '../state/selectors';
 import { useRoute, setQuery } from '../state/router';
 import { AREAS, ZONES } from '../data/seed';
-import { byPriority, typeLabel, PRIORITY_RANK, type CoolerView } from '../data/derive';
-import { fmtAgo } from '../data/time';
-import { useWorkActions } from '../components/WorkActions';
-import { RepairModal } from '../components/RepairModal';
-import type { Issue, ServiceRequest } from '../data/types';
-import { lastAsk, recentlyClosed } from '../data/derive';
-import { workOf, stepFor } from '../data/workflow';
+import { byPriority, typeLabel, PRIORITY_RANK, activeRequestsFor, recentlyClosed, type CoolerView } from '../data/derive';
+import { fmtAgo, fmtDateTime } from '../data/time';
+import { EscalationTag } from '../components/StatusTags';
+import { RowActionHost, RowActions, coolerPrimary } from '../components/RowActions';
+import { workOf } from '../data/workflow';
 import { CoolerGlyph, coolerSignal } from '../components/CoolerGlyph';
 import { ConditionBadge, EmptyState, Callout, Pagination, usePaged, PriorityBadge } from '../components/ui';
 import { Select, FiltersButton, FilterChips, SortTh, useSort, type Chip, type SortState } from '../components/TableFilters';
@@ -137,28 +135,17 @@ export function Coolers() {
               <span className="muted"> · {f.area || scope}</span>
               {chips.length > 0 && <button className="link-btn" onClick={clearAll}>Clear all</button>}
             </div>
-            <p className="mapview__note">
-              Bubble numbers count coolers matching the current filters. Badges:{' '}
-              <span className="mapview__key"><i className="mbub__b mbub__b--red" aria-hidden /> high priority</span>{' '}
-              <span className="mapview__key"><i className="mbub__b mbub__b--amber" aria-hidden /> medium priority</span>
-            </p>
+
             {filtered.length === 0 ? (
               <EmptyState icon={<SearchX size={20} />} title="No coolers match these filters" body="Try removing a filter or switching zone." action={<button className="btn" onClick={clearAll}>Clear all</button>} />
             ) : (
               <ul className="mapview__items">
-                {filtered.map((v) => <MapItem key={v.cooler.id} v={v} active={v.cooler.id === openId} onHover={setHoverId} />)}
+                {filtered.map((v) => <MapItem key={v.cooler.id} v={v} active={v.cooler.id === openId} hover={v.cooler.id === hoverId} onHover={setHoverId} />)}
               </ul>
             )}
           </div>
           <div className="mapview__map">
-            <CoolerMap views={filtered} activeId={openId} hoverId={hoverId} onOpen={(id) => setQuery({ cooler: id }, false)} onArea={(a) => set('area', a)} />
-            <div className="map-legend" aria-label="Map legend">
-              <span><i className="mpin mpin--critical mpin--smart" />High priority</span>
-              <span><i className="mpin mpin--warning mpin--smart" />Medium priority</span>
-              <span><i className="mpin mpin--low mpin--smart" />Low priority</span>
-              <span><i className="mpin mpin--ok mpin--smart" />No action needed</span>
-              <span className="map-legend__note">Filled = has sensor · empty = no sensor · places are approximate</span>
-            </div>
+            <CoolerMap views={filtered} activeId={openId} hoverId={hoverId} onOpen={(id) => setQuery({ cooler: id, panel: null }, false)} onHover={setHoverId} />
           </div>
         </div>
       ) : (
@@ -189,10 +176,9 @@ export function Coolers() {
 
 /** The cooler table. Coolers and the Overview priority queue share it, so rows look and behave the same. */
 export function CoolerTable({ rows, label, sort }: { rows: CoolerView[]; label?: string; sort?: SortState }) {
-  const [inline, setInline] = useState<InlinePick | null>(null);
   return (
     <div className="table-wrap">
-      <InlineCtx.Provider value={setInline}>
+      <RowActionHost>
         <table className="table table--queue table--clean table--coolers" aria-label={label}>
           <thead>
             <tr>
@@ -208,120 +194,12 @@ export function CoolerTable({ rows, label, sort }: { rows: CoolerView[]; label?:
             {rows.map((v) => <Row key={v.cooler.id} v={v} />)}
           </tbody>
         </table>
-      </InlineCtx.Provider>
-      {inline && <InlineRunner key={`${inline.kind}-${inline.coolerId}`} p={inline} onDone={() => setInline(null)} />}
+      </RowActionHost>
     </div>
   );
 }
 
-/* ---------- Manager inline actions: one button under "Who is on it", straight to a centred dialog ---------- */
-
-type InlineKind = 'escalate' | 'inspect' | 'repair' | 'resolution' | 'review' | 'desk';
-interface InlinePick { kind: InlineKind; coolerId: string; issueId?: string }
-const InlineCtx = createContext<(p: InlinePick) => void>(() => {});
-
-/**
- * The one thing a zonal manager can do from the row. Managers request or escalate; the service desk
- * assigns. Once a request or escalation is in, the row says so instead of offering it again.
- */
-export function inlineFor(v: CoolerView, requests: ServiceRequest[], issues: Issue[]):
-  | { kind: InlineKind; label: string; issueId?: string }
-  | { done: string; tone: 'critical' | 'muted' }
-  | null {
-  const c = v.cooler;
-  const issue = v.issue;
-  if (!issue) {
-    const closed = recentlyClosed(c.id, issues);
-    if (closed) return { kind: 'resolution', label: 'View resolution', issueId: closed.id };
-    const w = workOf(c, undefined, requests);
-    return w.stage === 'healthy' ? null : { kind: 'inspect', label: 'Request inspection' };
-  }
-  const w = workOf(c, issue, requests);
-  if (w.owner === 'manager') return { kind: 'review', label: 'Review', issueId: issue.id };
-  if (w.stage === 'decided') return null;
-  const req = w.req;
-  if (req) {
-    if (v.overdue) {
-      const esc = req.escalations[req.escalations.length - 1];
-      return esc ? { done: `Escalated · ${fmtAgo(esc.at)}`, tone: 'critical' } : { kind: 'escalate', label: 'Escalate', issueId: issue.id };
-    }
-    return { kind: 'repair', label: req.actionType === 'technician' ? 'View repair' : 'View visit', issueId: issue.id };
-  }
-  if (issue.source === 'Manager request') return { done: `Inspection requested · ${fmtAgo(issue.reportedAt)}`, tone: 'muted' };
-  const asked = lastAsk(issue, ['remind']);
-  if (asked) return { done: `Inspection requested · ${fmtAgo(asked.at)}`, tone: 'muted' };
-  return { kind: 'inspect', label: 'Request inspection', issueId: issue.id };
-}
-
-/**
- * Service desk: its own next step from the shared workflow (assign, confirm time, verify…), opened as a dialog.
- * When the next move is someone else's, the job summary instead.
- */
-export function deskInlineFor(v: CoolerView, requests: ServiceRequest[], issues: Issue[]):
-  | { kind: InlineKind; label: string; issueId?: string; tone?: 'danger' }
-  | null {
-  const w = workOf(v.cooler, v.issue, requests);
-  const step = stepFor(w, v.issue, 'desk');
-  if (step?.mine && step.act) {
-    const danger = step.act === 'follow_up' || step.act === 'reopen';
-    return { kind: 'desk', label: step.text[0].toUpperCase() + step.text.slice(1), issueId: v.issue?.id, tone: danger ? 'danger' : undefined };
-  }
-  if (v.issue && w.req) return { kind: 'repair', label: w.req.actionType === 'technician' ? 'View repair' : 'View visit', issueId: v.issue.id };
-  if (!v.issue) {
-    const closed = recentlyClosed(v.cooler.id, issues);
-    if (closed) return { kind: 'resolution', label: 'View resolution', issueId: closed.id };
-  }
-  return null;
-}
-
-function InlineAction({ v }: { v: CoolerView }) {
-  const { state } = useStore();
-  const pick = useContext(InlineCtx);
-  const a = state.role === 'manager' ? inlineFor(v, state.requests, state.issues) : deskInlineFor(v, state.requests, state.issues);
-  if (!a) return <span className="muted">—</span>;
-  if ('done' in a) return <span className={`inline-act__done text-${a.tone}`}>{a.done}</span>;
-  return (
-    <button
-      type="button"
-      className={`inline-act inline-act--${a.kind}${'tone' in a && a.tone === 'danger' ? ' inline-act--escalate' : ''}`}
-      onClick={(e) => { e.stopPropagation(); pick({ kind: a.kind, coolerId: v.cooler.id, issueId: a.issueId }); }}
-      aria-label={`${a.label}, ${v.cooler.id} ${v.cooler.shop}`}
-      aria-haspopup="dialog"
-    >{a.label}</button>
-  );
-}
-
-/** Opens the chosen dialog without the drawer, and goes away when it closes. */
-function InlineRunner({ p, onDone }: { p: InlinePick; onDone: () => void }) {
-  if (p.kind === 'repair' || p.kind === 'resolution') {
-    return p.issueId ? <RepairModal kind={p.kind} coolerId={p.coolerId} issueId={p.issueId} onClose={onDone} /> : null;
-  }
-  return <ActionRunner p={p} onDone={onDone} />;
-}
-
-function ActionRunner({ p, onDone }: { p: InlinePick; onDone: () => void }) {
-  const wa = useWorkActions(p.coolerId, p.issueId);
-  const started = useRef(false);
-  const seen = useRef(false);
-  useEffect(() => {
-    if (!wa || started.current) return;
-    started.current = true;
-    if (p.kind === 'desk') wa.primary?.onClick();
-    else if (p.kind === 'escalate') wa.open.escalate();
-    else if (p.kind === 'review') wa.open.business();
-    else wa.open.askInspection();
-    const t = setTimeout(() => { if (!seen.current) onDone(); }, 150);
-    return () => clearTimeout(t);
-  }, []);
-  useEffect(() => {
-    if (!wa) { onDone(); return; }
-    if (wa.busy) { seen.current = true; return; }
-    if (seen.current) onDone();
-  });
-  return wa?.node ?? null;
-}
-
-function MapItem({ v, active, onHover }: { v: CoolerView; active: boolean; onHover: (id: string | null) => void }) {
+function MapItem({ v, active, hover, onHover }: { v: CoolerView; active: boolean; hover: boolean; onHover: (id: string | null) => void }) {
   const c = v.cooler;
   const sig = coolerSignal(c);
   const ref = useRef<HTMLButtonElement>(null);
@@ -330,8 +208,9 @@ function MapItem({ v, active, onHover }: { v: CoolerView; active: boolean; onHov
     <li>
       <button
         ref={ref}
-        className={`mapitem mapitem--${v.priority.level ?? 'none'} ${active ? 'is-active' : ''}`}
-        onClick={() => setQuery({ cooler: c.id }, false)}
+        className={`mapitem mapitem--${v.priority.level ?? 'none'} ${active ? 'is-active' : ''} ${hover && !active ? 'is-hover' : ''}`}
+        aria-current={active ? 'true' : undefined}
+        onClick={() => setQuery({ cooler: c.id, panel: null }, false)}
         onMouseEnter={() => onHover(c.id)}
         onMouseLeave={() => onHover(null)}
         onFocus={() => onHover(c.id)}
@@ -351,8 +230,32 @@ function MapItem({ v, active, onHover }: { v: CoolerView; active: boolean; onHov
   );
 }
 
+/**
+ * Under the condition: an open escalation, a repair waiting for proof, or the latest verified fix.
+ * The same facts the drawer and the Problems table show.
+ */
+function CoolerStatusSub({ v }: { v: CoolerView }) {
+  const { state } = useStore();
+  const c = v.cooler;
+  if (v.issue) {
+    const req = activeRequestsFor(v.issue.id, state.requests)[0];
+    const awaiting = req?.stage === 'awaiting_verification';
+    return (
+      <>
+        {awaiting && <div className="cell-sub text-warning" data-resolution-state>Repair reported · awaiting verification</div>}
+        <EscalationTag req={req} />
+      </>
+    );
+  }
+  const closed = recentlyClosed(c.id, state.issues);
+  if (!closed?.verification) return null;
+  const ver = closed.verification;
+  return <div className="cell-sub text-success" data-resolution-state title={`${ver.detail} · ${fmtDateTime(ver.at)}`}>Verified cold · {ver.source === 'Sensor reading' ? 'sensor' : 'field check'} · {fmtAgo(ver.at)}</div>;
+}
+
 function Row({ v }: { v: CoolerView }) {
   const { query } = useRoute();
+  const { state } = useStore();
   const c = v.cooler;
   // Only the query changes: filters, page and scroll stay as they are.
   const open = () => setQuery({ cooler: c.id, panel: null }, false);
@@ -378,11 +281,12 @@ function Row({ v }: { v: CoolerView }) {
       </td>
       <td data-label="Is it cooling?">
         <ConditionBadge c={c} />
+        <CoolerStatusSub v={v} />
       </td>
       <td data-label="Last checked">
         <span className={v.freshness.stale ? 'stale' : ''}>{v.freshness.text}</span>
       </td>
-      <td data-label="Action" className="act-cell"><InlineAction v={v} /></td>
+      <td data-label="Action" className="act-cell"><RowActions a={coolerPrimary(v, state.requests, state.issues, state.role)} coolerId={c.id} issueId={v.issue?.id} name={`${c.id} ${c.shop}`} menu={false} /></td>
     </tr>
   );
 }

@@ -45,7 +45,7 @@ export const WORK_FILTER: Record<string, string> = {
   no_time: 'Assigned · no visit time',
   booked: 'Visit booked',
   in_field: 'Visit in progress',
-  verify: 'Waiting for verification',
+  verify: 'Awaiting verification',
   manager: 'Waiting for manager',
   none: 'No open problem',
   closed: 'Closed',

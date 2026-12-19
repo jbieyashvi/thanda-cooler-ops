@@ -306,12 +306,13 @@ function useFocusTrap(open: boolean, onClose: () => void) {
  * Right-side panel. `view` switches content inside the same panel (no nested drawers);
  * `back` shows a back button in the header. Header and footer stay put while the body slides.
  */
-export function Drawer({ open, onClose, title, children, footer, label, back, view = 'main', dir = 'fwd', wide = false }: { wide?: boolean; open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode; label: string; back?: { label: string; onClick: () => void }; view?: string; dir?: 'fwd' | 'back' }) {
+export function Drawer({ open, onClose, title, children, footer, label, back, view = 'main', dir = 'fwd', wide = false, modeless = false }: { wide?: boolean; modeless?: boolean; open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode; label: string; back?: { label: string; onClick: () => void }; view?: string; dir?: 'fwd' | 'back' }) {
   const ref = useFocusTrap(open, onClose);
   if (!open) return null;
   return (
-    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`drawer${wide ? ' drawer--wide' : ''}`} role="dialog" aria-modal="true" aria-label={label} ref={ref}>
+    // Modeless (map view): no dimming, and the map and list behind stay usable, so picking another cooler just swaps the drawer.
+    <div className={`overlay${modeless ? ' overlay--modeless' : ''}`} onMouseDown={(e) => !modeless && e.target === e.currentTarget && onClose()}>
+      <div className={`drawer${wide ? ' drawer--wide' : ''}`} role="dialog" aria-modal={modeless ? undefined : true} aria-label={label} ref={ref}>
         <header className="drawer__head">
           <div className="drawer__title">
             {back && <button className="drawer__back" onClick={back.onClick} data-view-focus><ArrowLeft size={14} aria-hidden /> {back.label}</button>}

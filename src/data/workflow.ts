@@ -154,7 +154,7 @@ export function stepFor(w: Work, issue: Issue | undefined, role: 'manager' | 'de
   if (w.owner === 'manager') return { mine: true, who: 'You', text: 'business review', tone: 'primary', act: 'business_review' };
   if (w.stage === 'overdue') {
     if (!lastAsk(issue, ['remind'])) return { mine: true, who: 'You', text: 'request follow-up', tone: 'critical', act: 'request_follow_up' };
-    if (!w.req?.escalations.length) return { mine: true, who: 'You', text: 'escalate', tone: 'critical', act: 'escalate' };
+    if (!w.req?.escalations.some((e) => e.role === 'manager')) return { mine: true, who: 'You', text: 'escalate', tone: 'critical', act: 'escalate' };
   }
   // A basic cooler nobody has looked at: the manager's ask is an inspection, said in those words.
   if (w.stage === 'inspect' && !w.req && issue.source === 'Visit gap' && !lastAsk(issue, ['remind'])) return { mine: true, who: 'You', text: 'ask desk for inspection', tone: 'primary', act: 'ask_inspection' };

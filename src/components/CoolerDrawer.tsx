@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../state/store';
 import { useRoute, setQuery, navigate } from '../state/router';
 import { Drawer } from './ui';
-import { useCoolerPanel, PanelHeader, DrawerFoot } from './ProblemView';
+import { useCoolerPanel, PanelHeader, DrawerFoot, type FootAction } from './ProblemView';
+import { RepairModal } from './RepairModal';
+import { viewCooler } from '../data/derive';
+import { inlineFor } from '../data/inline';
 
 /**
  * Cooler drawer, opened from any page via ?cooler=ID. Compact (460px) shows the essentials.
@@ -10,12 +13,14 @@ import { useCoolerPanel, PanelHeader, DrawerFoot } from './ProblemView';
  * "Back to cooler" returns. One drawer, never stacked, no page change.
  */
 export function CoolerDrawer() {
-  const { query } = useRoute();
+  const { query, path } = useRoute();
+  const [peek, setPeek] = useState<{ kind: 'repair' | 'resolution' | 'request'; issueId: string } | null>(null);
   const id = query.get('cooler');
   const { state, dispatch, toast } = useStore();
   const [complaint, setComplaint] = useState<string | null>(null);
   const [complaintErr, setComplaintErr] = useState('');
   const wantRepair = query.get('panel') === 'repair';
+  useEffect(() => setPeek(null), [id]);
   const desk = state.role === 'desk';
   const panel = useCoolerPanel(id, {
     expanded: wantRepair,
@@ -40,9 +45,26 @@ export function CoolerDrawer() {
   const { cooler: c, issue } = panel;
   const close = () => setQuery({ cooler: null, panel: null });
   const openRepair = () => setQuery({ panel: 'repair' });
-  // Manager, active repair, nothing to chase: the useful next step is to look at the repair.
-  const viewRepair = !desk && !repair && !panel.primary && !!panel.req && !!issue;
-  const primary = viewRepair ? { label: 'View repair', onClick: openRepair } : panel.primary;
+  // Manager footer: the same one action as the Coolers row, so the table and the drawer agree.
+  // View repair / inspection request / resolution open a centred dialog over the drawer.
+  const managerAction = (): FootAction | null => {
+    const a = inlineFor(viewCooler(c, state.issues, state.requests), state.requests, state.issues);
+    if (!a) return panel.primary;
+    if ('done' in a) {
+      if (!issue) return null;
+      return a.tone === 'critical'
+        ? { label: 'View repair', onClick: () => setPeek({ kind: 'repair', issueId: issue.id }) }
+        : { label: 'View inspection request', onClick: () => setPeek({ kind: 'request', issueId: issue.id }) };
+    }
+    switch (a.kind) {
+      case 'escalate': return { label: 'Escalate', onClick: panel.open.escalate, tone: 'danger' };
+      case 'inspect': return { label: 'Ask desk for inspection', onClick: panel.open.askInspection };
+      case 'repair': case 'resolution': return a.issueId ? { label: a.label, onClick: () => setPeek({ kind: a.kind as 'repair' | 'resolution', issueId: a.issueId! }) } : null;
+      default: return panel.primary;
+    }
+  };
+  const primary = desk ? panel.primary : managerAction();
+  const modeless = path[0] === 'coolers' && query.get('view') === 'map';
 
   // The helpline is the service desk. A shop calls; the desk writes one line and it becomes a problem.
   const logComplaint = () => {
@@ -75,6 +97,7 @@ export function CoolerDrawer() {
       onClose={close}
       view={view}
       wide={repair}
+      modeless={modeless}
       dir={dir}
       label={repair ? `Repair details for cooler ${c.id}` : `Cooler ${c.id} details`}
       back={repair ? { label: 'Back to cooler', onClick: () => setQuery({ panel: null }) } : undefined}
@@ -83,11 +106,12 @@ export function CoolerDrawer() {
         primary={primary}
         more={panel.more}
         idle="Nothing to do now."
-        link={issue && !repair && !viewRepair ? { label: 'Repair details', onClick: openRepair, repair: true } : undefined}
+        link={desk && panel.req && !repair ? { label: 'Repair details', onClick: openRepair, repair: true } : undefined}
       />}
     >
       {complaintForm}
       {panel.body}
+      {peek && <RepairModal kind={peek.kind} coolerId={c.id} issueId={peek.issueId} onClose={() => setPeek(null)} />}
     </Drawer>
   );
 }

@@ -4,7 +4,7 @@ import { ArrowRight, ChevronRight, MapPin, Wrench, Eye, X } from 'lucide-react';
 import { useStore } from '../state/store';
 import { useViews } from '../state/selectors';
 import { NETWORK, ZONES, AREAS } from '../data/seed';
-import { VERY_STALE_VISIT_DAYS, isRepairOverdue, isActive, needsDecision, byPriority, PRIORITY_LABEL, PRIORITY_HINT, type PriorityLevel } from '../data/derive';
+import { VERY_STALE_VISIT_DAYS, isRepairOverdue, isActive, needsDecision, byPriority, PRIORITY_LABEL, PRIORITY_HINT, resolvedThisWeek, type PriorityLevel } from '../data/derive';
 import { navigate, setQuery, useRoute } from '../state/router';
 import { Card, SimTag, InfoTip } from '../components/ui';
 import { CoolerGlyph, coolerSignal } from '../components/CoolerGlyph';
@@ -38,6 +38,16 @@ export function Overview() {
   const queue = showAll ? inQueue : inQueue.slice(0, QUEUE_ROWS);
   // Clicking the selected card again clears the filter. Only the query changes: no scroll jump.
   const pickPrio = (l: PriorityLevel) => { setShowAll(false); setQuery({ prio: prio === l ? null : l }, false); };
+
+  // Closed and verified in the last 7 days, in this zone: opens the filtered Problems list.
+  const resolvedWeek = useMemo(() => {
+    const ids = new Set(views.map((v) => v.cooler.id));
+    return state.issues.filter((i) => ids.has(i.coolerId) && resolvedThisWeek(i)).length;
+  }, [views, state.issues]);
+  const awaitingVer = useMemo(() => {
+    const ids = new Set(views.map((v) => v.cooler.id));
+    return state.requests.filter((r) => ids.has(r.coolerId) && r.stage === 'awaiting_verification').length;
+  }, [views, state.requests]);
 
   // Problems only the manager can settle: move the cooler or keep it.
   const decisions = useMemo(() => {
@@ -125,6 +135,11 @@ export function Overview() {
             <span className="prio-card__hint">{PRIORITY_HINT[l]}</span>
           </button>
         ))}
+        <button className="prio-card prio-card--resolved" onClick={() => navigate('issues?tab=closed&resolved=week')} aria-label={`Resolved this week: ${resolvedWeek}. Open the list`} data-resolved-week>
+          <span className="prio-card__top"><i aria-hidden />Resolved this week</span>
+          <span className="prio-card__n">{resolvedWeek}</span>
+          <span className="prio-card__hint">Verified fixed, last 7 days{awaitingVer > 0 ? ` · ${awaitingVer} awaiting verification` : ''}</span>
+        </button>
       </div>
 
       {decisions.length > 0 && (

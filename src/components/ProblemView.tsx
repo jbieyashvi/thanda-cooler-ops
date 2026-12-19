@@ -1,19 +1,20 @@
 import { useState } from 'react';
 import { Check, Phone } from 'lucide-react';
 import { useStore } from '../state/store';
-import { nextUpdate, issueAgeHours, windowText, diagnosisOf, viewCooler, conditionOf, evidenceOf, typeLabel, lastAsk, problemCondition, deskOwnerOf } from '../data/derive';
+import { nextUpdate, issueAgeHours, windowText, diagnosisOf, viewCooler, conditionOf, evidenceOf, typeLabel, lastAsk, problemCondition, deskOwnerOf, managerEscalation, resolutionOf, recentlyClosed } from '../data/derive';
+import { MANAGERS } from '../data/seed';
 import { fmtDuration, fmtDateTime, fmtAgo, todayIso, hoursSince } from '../data/time';
 import { Timeline, PriorityBadge, SimTag } from './ui';
-import { NextChip } from './NextChip';
 import { CoolerGlyph, coolerSignal } from './CoolerGlyph';
 import { useWorkActions, type FootAction } from './WorkActions';
+import { inlineFor } from '../data/inline';
 import type { Cooler, Issue, ServiceRequest } from '../data/types';
 import type { Work } from '../data/workflow';
 
 export { DrawerFoot, type FootAction } from './WorkActions';
 
-/** Drawer header: shop name, then problem ID, cooler ID and type on one quiet line. Same in every drawer. */
-export function PanelHeader({ c, issueId }: { c: Cooler; issueId?: string }) {
+/** Drawer header: shop name, then cooler ID, type and place on one quiet line. Same in every drawer. */
+export function PanelHeader({ c }: { c: Cooler; issueId?: string }) {
   const sig = coolerSignal(c);
   return (
     <div className="drawer__ident">
@@ -21,13 +22,9 @@ export function PanelHeader({ c, issueId }: { c: Cooler; issueId?: string }) {
       <div className="drawer__ident-text">
         <h2 className="drawer__h">{c.shop}</h2>
         <div className="drawer__eyebrow">
-          <span className="mono">{c.id}</span>
-          {issueId && <><span aria-hidden>·</span><span className="mono">{issueId}</span></>}
-          <span aria-hidden>·</span><span>{c.area}</span>
-        </div>
-        <div className="drawer__type">
+          <span className="mono">{c.id}</span><span aria-hidden>·</span>
           <span>{typeLabel(c)}</span><span aria-hidden>·</span>
-          <span>{c.type === 'Smart' ? 'live sensor' : 'no sensor, checked on visits'}</span>
+          <span>{c.area}, {c.city}</span>
           {c.simulated && <SimTag />}
         </div>
       </div>
@@ -51,7 +48,7 @@ function workStatus(w: Work, issue: Issue | undefined, req: ServiceRequest | und
   switch (w.stage) {
     case 'close': return { tone: 'success', text: 'Cold again · ready to close' };
     case 'reopen': return { tone: 'critical', text: 'Verification failed' };
-    case 'verify': return { tone: 'warning', text: 'Repair reported done · verification pending' };
+    case 'verify': return { tone: 'warning', text: 'Awaiting verification · repair reported done' };
     case 'overdue': return { tone: 'critical', text: 'Repair overdue' };
     case 'business': return { tone: desk ? 'neutral' : 'warning', text: desk ? 'Waiting for the manager' : 'Waiting for your decision' };
     case 'decided': return { tone: 'warning', text: 'Decided · waiting for the service desk' };
@@ -93,19 +90,23 @@ export function useCoolerPanel(coolerId: string | null | undefined, opts: { issu
     : w.owner === 'desk' ? 'Service desk'
     : w.ownerName;
   const visit = !req || w.stage === 'decided' ? null
-    : req.stage === 'awaiting_verification' ? `Done · ${req.actionType === 'technician' ? 'technician says it is fixed' : 'report in'}`
-    : req.stage === 'in_progress' ? 'At the shop now'
-    : `${windowText(req)} · ${req.scheduleConfirmed ? 'confirmed' : dayPassed ? 'not confirmed · day has passed' : 'not confirmed'}`;
+    : req.stage === 'awaiting_verification' || req.stage === 'in_progress' ? null
+    : `${windowText(req)}${dayPassed ? ' · day has passed' : ''}`;
   const problem = !issue ? null
     : issue.category === 'low_sales' ? `Low sales · ${c.casesMonthly} cases a month, Thanda ${c.share}% of the cooler`
     : issue.category === 'stocking' ? `Full of other drinks · Thanda ${c.share}% of the cooler`
     : null;
   const activity = issue ? [...issue.events, ...(req?.events ?? [])].sort((x, y) => y.at.localeCompare(x.at)) : [];
   const shown = allActivity ? activity : activity.slice(0, 3);
-  const seniorTold = req?.escalations[req.escalations.length - 1];
+  const esc = managerEscalation(req);
+  const lastEsc = req?.escalations[req.escalations.length - 1];
   const reminded = issue ? lastAsk(issue, ['remind']) : undefined;
   const done: string[] = [];
-  if (seniorTold) done.push(`Senior told: ${seniorTold.to} · ${fmtAgo(seniorTold.at)}`);
+  // A follow-up the desk made on its own (no manager escalation) is noted here; a manager's escalation has its own block.
+  if (lastEsc && lastEsc.role !== 'manager' && lastEsc.followUp && !esc) done.push(`Followed up · ${lastEsc.to} told · ${fmtAgo(lastEsc.followUp.at)}`);
+  // Resolution: this problem once a fix is reported or it is closed; or, with nothing open, the cooler's latest fix.
+  const resIssue = issue ? (closed || req?.stage === 'awaiting_verification' || w.stage === 'verify' || w.stage === 'close' || w.stage === 'reopen' ? issue : undefined) : recentlyClosed(c.id, state.issues);
+  const res = resIssue ? resolutionOf(resIssue, c, state.requests) : null;
   if (!desk && reminded && !w.pending) done.push(`You requested a follow-up · ${fmtAgo(reminded.at)}`);
   const demo = expanded && desk && req && !closed && req.stage !== 'awaiting_verification' && req.actionType !== 'technician'
     ? <a className="btn btn--sm" href={`#/flows/w2?request=${req.id}`}>Open {req.assignee.split(' ')[0]}'s phone app</a> : null;
@@ -120,6 +121,11 @@ export function useCoolerPanel(coolerId: string | null | undefined, opts: { issu
       : `Not given to anyone for ${fmtDuration(issue ? issueAgeHours(issue) : 0)}. Desk should ${w.action.toLowerCase()}.`
     : w.why;
   const latest = activity[0];
+  // Manager: the next-action line names the same action as the footer button and the Coolers row.
+  const mAct = !desk && !closed ? inlineFor(viewCooler(c, state.issues, state.requests), state.requests, state.issues) : null;
+  const nextLine = mAct && 'kind' in mAct && mAct.kind === 'escalate' ? 'Escalate the late repair'
+    : mAct && 'kind' in mAct && mAct.kind === 'inspect' ? 'Ask desk for inspection'
+    : null;
   // Headline = the table's Condition column, so a problem reads the same everywhere.
   // The line under it only adds what the headline and evidence do not already say.
   const pc = issue ? problemCondition(issue, c) : null;
@@ -140,9 +146,9 @@ export function useCoolerPanel(coolerId: string | null | undefined, opts: { issu
   const body = (
     <>
       {/* 1. Issue summary: priority, what the cooler is doing, the latest evidence. */}
-      <section className={`psec psec--${cond.tone}`} aria-label={desk ? 'Issue summary' : 'Priority and condition'}>
+      <section className={`psec psec--${cond.tone}`} aria-label={desk ? 'Issue summary' : 'Condition and priority'}>
         <div className="psec__head">
-          <span className="label-sm">{desk ? 'Issue summary' : 'Priority & condition'}</span>
+          <span className="label-sm">{desk ? 'Issue summary' : 'Condition & priority'}</span>
           <PriorityBadge level={prio?.level ?? null} />
         </div>
         <p className="psec__main">{headline}</p>
@@ -160,21 +166,69 @@ export function useCoolerPanel(coolerId: string | null | undefined, opts: { issu
       {!closed && (
         <section className="psec" aria-label={desk ? 'Recommended next action' : 'Next action'}>
           <div className="label-sm">{desk ? 'Recommended next action' : 'Next action'}</div>
-          {step ? <p className="psec__line"><NextChip step={step} /></p> : <p className="psec__line">Nothing to do now</p>}
+          <p className="psec__line">{nextLine ? nextLine : !step ? 'Nothing to do now' : step.mine ? step.text[0].toUpperCase() + step.text.slice(1) : <><span className="muted">{step.who}:</span> {step.text}</>}</p>
           {w.stage !== 'healthy' && <p className="psec__sub">{why}</p>}
           {done.length > 0 && <ul className="mi-done">{done.map((d) => <li key={d}><Check size={14} aria-hidden /> {d}</li>)}</ul>}
         </section>
       )}
 
-      {/* 3. Repair progress: who has it, where it stands, when the visit is. */}
+      {/* Escalation: who raised it, when, why, to whom, and whether the desk has followed up. Kept after the follow-up. */}
+      {esc && (
+        <section className="psec" aria-label="Escalation" data-escalation-block>
+          <div className="esc-block">
+            <div className="esc-block__head">
+              <span className="esc-tag__badge">Escalated by Manager</span>
+              <span className={esc.followUp ? 'small muted' : 'small text-warning'} style={{ fontWeight: 500 }}>{esc.followUp ? `Followed up · ${fmtAgo(esc.followUp.at)}` : 'Awaiting follow-up'}</span>
+            </div>
+            <dl className="psec__facts">
+              <dt>By</dt><dd>{esc.by ?? MANAGERS[c.zone]} · Zonal manager</dd>
+              <dt>When</dt><dd>{fmtDateTime(esc.at)} · {fmtAgo(esc.at)}</dd>
+              <dt>Sent to</dt><dd>{esc.to}</dd>
+              <dt>Reason</dt><dd>{esc.reason}</dd>
+              {esc.note && <><dt>Note</dt><dd>“{esc.note}”</dd></>}
+              {esc.followUp && <><dt>Follow-up</dt><dd>{esc.followUp.by} · {fmtDateTime(esc.followUp.at)}{esc.followUp.note && <> · “{esc.followUp.note}”</>}</dd></>}
+            </dl>
+          </div>
+        </section>
+      )}
+
+      {/* Resolution: what was fixed, the proof, who verified and who closed. Pending until verified. */}
+      {res && resIssue && (
+        <section className="psec" aria-label="Resolution" data-resolution>
+          <div className={`resolution ${res.closed ? 'is-done' : 'is-pending'}`}>
+            <div className="resolution__head">
+              <span className="label-sm">Resolution{resIssue !== issue && <> · <span className="mono">{resIssue.id}</span></>}</span>
+              <span className={`wstatus wstatus--${res.closed ? 'success' : 'warning'}`}>{res.closed ? 'Verified & closed' : 'Awaiting verification'}</span>
+            </div>
+            <dl className="psec__facts">
+              <dt>Completed</dt><dd>{res.completedAt ? fmtDateTime(res.completedAt) : '—'}</dd>
+              <dt>Repair</dt><dd>{res.repair ?? '—'}{res.repairedBy && <span className="muted"> · {res.repairedBy}</span>}</dd>
+              {res.closed ? (
+                <>
+                  <dt>Evidence</dt><dd className={res.evidence ? 'text-success' : 'muted'}>{res.evidence ? <>{res.evidence.kind} · {res.evidence.detail} · {fmtAgo(res.evidence.at)}</> : 'Closed without a recorded check'}</dd>
+                  <dt>Verified by</dt><dd>{res.verifiedBy ?? '—'}</dd>
+                  <dt>Closed</dt><dd>{res.closedAt ? fmtDateTime(res.closedAt) : '—'}{res.closedBy && <> · by {res.closedBy}</>}</dd>
+                </>
+              ) : (
+                <>
+                  <dt>Evidence</dt><dd className="text-warning">Needed: {res.needs.toLowerCase()}</dd>
+                  <dt>Closes when</dt><dd>{desk ? 'You verify it and close the problem' : 'The service desk verifies it · read-only for you'}</dd>
+                </>
+              )}
+            </dl>
+          </div>
+        </section>
+      )}
+
+      {/* 3. Work status: where it stands, who has it, when the visit is. Only when there is a problem. */}
       {issue && (
-        <section className="psec" aria-label="Repair progress">
-          <div className="label-sm">Repair progress</div>
+        <section className="psec" aria-label="Work status">
+          <div className="label-sm">Work status</div>
           <dl className="psec__facts">
-            <dt>Owner</dt><dd>{owner}</dd>
-            {!closed && (() => { const d = deskOwnerOf(issue, c, state.requests); return <><dt>Desk owner</dt><dd data-desk-owner>{d.agent} <span className="muted">· {d.team}</span></dd></>; })()}
             <dt>Status</dt><dd><span className={`wstatus wstatus--${status.tone}`}>{status.text}</span></dd>
-            {visit && <><dt>Visit</dt><dd className={dayPassed ? 'text-critical' : !req?.scheduleConfirmed && req?.stage === 'assigned' ? 'text-warning' : ''}>{visit}</dd></>}
+            {!closed && <><dt>Owner</dt><dd>{owner}</dd></>}
+            {visit && <><dt>Visit</dt><dd className={dayPassed ? 'text-critical' : !req?.scheduleConfirmed ? 'text-warning' : ''}>{visit}</dd></>}
+            {!closed && (() => { const d = deskOwnerOf(issue, c, state.requests); return <><dt>Desk owner</dt><dd data-desk-owner>{d.agent} <span className="muted">· {d.team}</span></dd></>; })()}
             {expanded && req && w.stage !== 'decided' && <><dt>Next update</dt><dd>{nextUpdate(req)}</dd></>}
           </dl>
           {pendingNote && <p className="psec__sub pv-pending">{pendingNote}</p>}
@@ -213,13 +267,13 @@ export function useCoolerPanel(coolerId: string | null | undefined, opts: { issu
   const viewResolution: FootAction = {
     label: 'View resolution',
     onClick: () => {
-      const d = document.querySelector<HTMLDetailsElement>('.drawer details[data-activity]');
-      if (!d) return;
-      d.open = true;
-      setAllActivity(true);
-      d.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      d.querySelector<HTMLElement>('summary')?.focus({ preventScroll: true });
+      // The Resolution section, not the activity: the history stays folded until asked for.
+      const r = document.querySelector<HTMLElement>('.drawer [data-resolution]');
+      if (!r) return;
+      r.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      r.setAttribute('tabindex', '-1');
+      r.focus({ preventScroll: true });
     },
   };
-  return { cooler: c, issue, req, work: w, body, primary: closed ? viewResolution : wa.primary, more };
+  return { cooler: c, issue, req, work: w, body, primary: closed ? viewResolution : wa.primary, more, open: wa.open };
 }

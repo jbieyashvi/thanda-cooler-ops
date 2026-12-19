@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { GripVertical, MoveRight } from 'lucide-react';
 import { useStore } from '../state/store';
 import { setQuery } from '../state/router';
 import { issueAgeHours, issueTargetState, type PriorityLevel } from '../data/derive';
@@ -9,6 +8,8 @@ import type { Work } from '../data/workflow';
 import type { Cooler, Issue, ServiceRequest } from '../data/types';
 import { PriorityBadge } from './ui';
 import { useWorkActions } from './WorkActions';
+import { RowActionHost, RowActions, problemPrimary, type MenuItem } from './RowActions';
+import { EscalationTag } from './StatusTags';
 
 export interface BoardRow {
   i: Issue; cooler: Cooler; req?: ServiceRequest; w: Work; stage: BoardStage; owner: string;
@@ -21,14 +22,13 @@ const RESOLVED_SHOWN = 8;
 
 /**
  * Desk board: one column per stage, read from the shared workflow.
- * Dragging (or "Move to…") only asks: the drawer's own dialog commits the move, Cancel leaves it where it was.
+ * Dragging (or ⋯ → Move to) only asks: the drawer's own dialog commits the move, Cancel leaves it where it was.
  */
 export function ProblemBoard({ rows }: { rows: BoardRow[] }) {
   const { toast } = useStore();
   const [drag, setDrag] = useState<{ id: string; from: BoardStage } | null>(null);
   const [over, setOver] = useState<BoardStage | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
-  const [menuFor, setMenuFor] = useState<string | null>(null);
   const [live, setLive] = useState('');
 
   const tryMove = (r: BoardRow, to: BoardStage) => {
@@ -49,6 +49,7 @@ export function ProblemBoard({ rows }: { rows: BoardRow[] }) {
   const byStage = (s: BoardStage) => rows.filter((r) => shownStage(r) === s);
 
   return (
+    <RowActionHost>
     <div className="kboard" aria-label="Problems board">
       <p className="sr-only" aria-live="polite">{live}</p>
       {BOARD_STAGES.map((s) => {
@@ -78,11 +79,9 @@ export function ProblemBoard({ rows }: { rows: BoardRow[] }) {
                   r={r}
                   pending={pending?.issueId === r.i.id ? pending.label : undefined}
                   dragging={drag?.id === r.i.id}
-                  menuOpen={menuFor === r.i.id}
-                  onMenu={(o) => setMenuFor(o ? r.i.id : null)}
                   onDragStart={() => setDrag({ id: r.i.id, from: r.stage })}
                   onDragEnd={() => { setDrag(null); setOver(null); }}
-                  onMove={(to) => { setMenuFor(null); tryMove(r, to); }}
+                  onMove={(to) => tryMove(r, to)}
                   locked={!!pending}
                 />
               ))}
@@ -96,28 +95,25 @@ export function ProblemBoard({ rows }: { rows: BoardRow[] }) {
       })}
       {pending && <MoveRunner key={pending.issueId + pending.to} p={pending} onDone={done} />}
     </div>
+    </RowActionHost>
   );
 }
 
-function Card({ r, pending, dragging, menuOpen, locked, onMenu, onDragStart, onDragEnd, onMove }: {
-  r: BoardRow; pending?: string; dragging: boolean; menuOpen: boolean; locked: boolean;
-  onMenu: (open: boolean) => void; onDragStart: () => void; onDragEnd: () => void; onMove: (to: BoardStage) => void;
+function Card({ r, pending, dragging, locked, onDragStart, onDragEnd, onMove }: {
+  r: BoardRow; pending?: string; dragging: boolean; locked: boolean;
+  onDragStart: () => void; onDragEnd: () => void; onMove: (to: BoardStage) => void;
 }) {
   const { i, cooler, prio, cond } = r;
   const closed = i.status === 'closed';
   const { state } = useStore();
   const target = closed ? null : issueTargetState(i, state.requests);
-  const menuRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!menuOpen) return;
-    const off = (e: MouseEvent) => { if (!menuRef.current?.contains(e.target as Node)) onMenu(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onMenu(false); menuRef.current?.querySelector<HTMLElement>('.kcard__move')?.focus(); } };
-    document.addEventListener('mousedown', off);
-    document.addEventListener('keydown', esc, true);
-    setTimeout(() => menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"])')?.focus(), 0);
-    return () => { document.removeEventListener('mousedown', off); document.removeEventListener('keydown', esc, true); };
-  }, [menuOpen]);
   const open = () => setQuery({ problem: i.id }, false);
+  const act = problemPrimary(i, cooler, state.requests, state.issues, state.role);
+  // The stages this card can move to go in its ⋯ menu; a stage it cannot reach says why.
+  const moves: MenuItem[] = closed || locked ? [] : BOARD_STAGES.filter((s) => s !== r.stage).map((s) => {
+    const c = checkMove(r.stage, s, i, r.w, r.req);
+    return { group: 'Move to', label: BOARD_LABEL[s], disabled: !c.ok, hint: c.ok ? c.label : c.why, onClick: () => onMove(s) };
+  });
   return (
     <article
       className={`kcard kcard--${prio?.level ?? 'none'} ${pending ? 'is-pending' : ''} ${dragging ? 'is-dragging' : ''}`}
@@ -129,47 +125,17 @@ function Card({ r, pending, dragging, menuOpen, locked, onMenu, onDragStart, onD
       <div className="kcard__top">
         <button className="kcard__id mono" data-card={i.id} onClick={(e) => { e.stopPropagation(); open(); }} aria-label={`${i.id}, ${cooler.shop}. Open details`}>{i.id}</button>
         {prio ? <PriorityBadge level={prio.level} reason={prio.reason} /> : <span className="muted small">Closed</span>}
-        {!closed && <GripVertical size={14} className="kcard__grip" aria-hidden />}
+        {!pending && <RowActions a={act} coolerId={cooler.id} issueId={i.id} name={`${i.id}, ${cooler.shop}`} extra={moves} compact menuOnly />}
       </div>
-      <div className="kcard__shop" title={`${cooler.shop} · ${cooler.area}`}>{cooler.shop}</div>
+      <div className="kcard__shop">{cooler.shop}</div>
       <div className="kcard__sub"><span className="mono">{cooler.id}</span> · {cooler.type}</div>
       <div className={`kcard__cond cond-text--${cond.tone}`}>{cond.text}</div>
+      {!closed && <EscalationTag req={r.req} />}
       <div className="kcard__foot">
         <span className="kcard__owner" title="Assigned to">{r.owner}</span>
         <span className={target?.tone === 'critical' ? 'text-critical' : target?.tone === 'warning' ? 'text-warning' : 'muted'} title={target?.label}>{closed ? `Closed in ${fmtDuration(issueAgeHours(i))}` : fmtDuration(issueAgeHours(i))}</span>
       </div>
-      {pending ? (
-        <p className="kcard__pending" role="status">{pending} · confirm to move</p>
-      ) : !closed && (
-        <div className="kcard__actions" ref={menuRef} onClick={(e) => e.stopPropagation()}>
-          <button className="kcard__move" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => onMenu(!menuOpen)} disabled={locked}>
-            <MoveRight size={14} aria-hidden /> Move to…
-          </button>
-          {menuOpen && (
-            <ul className="more-menu__list kcard__menu" role="menu" aria-label={`Move ${i.id} to`}
-              onKeyDown={(e) => {
-                if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-                e.preventDefault();
-                const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]')];
-                const at = items.indexOf(document.activeElement as HTMLElement);
-                items[(at + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
-              }}>
-              {BOARD_STAGES.filter((s) => s !== r.stage).map((s) => {
-                const c = checkMove(r.stage, s, i, r.w, r.req);
-                return (
-                  <li key={s} role="none">
-                    <button role="menuitem" aria-disabled={!c.ok} className={c.ok ? '' : 'is-off'} title={c.ok ? undefined : c.why}
-                      onClick={() => (c.ok ? onMove(s) : undefined)}>
-                      <span>{BOARD_LABEL[s]}</span>
-                      <span className="kcard__menu-sub">{c.ok ? c.label : c.why}</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-      )}
+      {pending && <p className="kcard__pending" role="status">{pending} · confirm to move</p>}
     </article>
   );
 }

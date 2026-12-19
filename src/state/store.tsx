@@ -3,7 +3,7 @@ import type {
   ActionType, Cooler, Evidence, ManagerAskKind, DeskOwner, Draft, Inspection, Issue, PendingInspection, Role, ServiceRequest, ShopMessage, TimelineEvent, ZoneFilter, Confirmation, IssueCategory, IssueSource,
 } from '../data/types';
 import { sampleCoolers, simulatedCoolers, seedState, MANAGERS } from '../data/seed';
-import { nowIso, setClockOffset } from '../data/time';
+import { nowIso, setClockOffset, hoursSince } from '../data/time';
 import { activeRequestForCooler, activeRequestsFor, diagnosisFromInspection, proofOf } from '../data/derive';
 
 const POWER_FINDINGS = ['Power cut in area', 'Cooler switched off by shop'];
@@ -25,7 +25,7 @@ export interface AppState {
   walkthrough: { id: 1 | 2; step: number } | null;
 }
 
-const VERSION = 4;
+const VERSION = 5;
 const KEY = 'thanda-cooler-ops-demo-v3';
 
 export function freshState(): AppState {
@@ -88,6 +88,7 @@ export type Action =
   | { type: 'CREATE_ISSUE'; issue: { id: string; coolerId: string; title: string; category: IssueCategory; confirmation: Confirmation; source: IssueSource; detail: string } }
   | { type: 'CREATE_REQUEST'; request: ServiceRequest }
   | { type: 'ESCALATE'; requestId: string; to: string; reason: string; note: string }
+  | { type: 'FOLLOW_UP'; requestId: string; to: string; reason: string; note: string }
   | { type: 'CONFIRM_SCHEDULE'; requestId: string; by: string; date?: string }
   | { type: 'REASSIGN'; requestId: string; assignee: string; reason: string }
   | { type: 'START_WORK'; requestId: string }
@@ -240,21 +241,45 @@ function reducer(state: AppState, a: Action): AppState {
     }
     case 'ESCALATE': {
       const open = state.requests.find((r) => r.id === a.requestId);
-      // One escalation per recipient per job: a second click, tab or view changes nothing.
-      if (!open || open.escalations.some((e) => e.to === a.to)) return state;
+      // One manager escalation per job, and one per recipient: a second click, tab or view changes nothing.
+      if (!open || open.escalations.some((e) => e.to === a.to && (state.role !== 'manager' || e.role === 'manager')) || (state.role === 'manager' && open.escalations.some((e) => e.role === 'manager'))) return state;
       let s = tick(state);
       const req = s.requests.find((r) => r.id === a.requestId)!;
-      s = mapReq(s, a.requestId, (r) => ({
-        ...r,
-        priority: 'High',
-        escalations: [...r.escalations, { at: nowIso(), to: a.to, reason: a.reason }],
-        events: [...r.events, ev(`Escalated to ${a.to}`, actorFor(s.role, s.zone), [a.reason, a.note].filter(Boolean).join(' — '), 'critical')],
-      }));
-      if (notifies(req)) {
-        s = mapReq(s, a.requestId, (r) => ({ ...r, events: [...r.events, ev('Delay update sent to shopkeeper', 'WhatsApp (simulated)', 'Apology and promise of a confirmed visit window.')] }));
+      const zone = s.coolers.find((c) => c.id === req.coolerId)?.zone;
+      const role = s.role === 'manager' ? 'manager' : 'desk';
+      const by = role === 'manager' ? MANAGERS[zone ?? (s.zone === 'All' ? 'North' : s.zone)] : 'Rahul Menon';
+      // Priority, repair status and ownership stay as they were: escalating only tells someone senior.
+      s = mapReq(s, a.requestId, (r) => ({ ...r, escalations: [...r.escalations, { at: nowIso(), to: a.to, reason: a.reason, by, role, ...(a.note ? { note: a.note } : {}) }] }));
+      if (notifies(req) && !s.messages.some((m) => m.requestId === req.id && m.kind === 'delay')) {
         s = { ...s, messages: [...s.messages, msg(req, 'delay')] };
       }
-      s = mapIssue(s, req.issueId, (i) => ({ ...i, events: [...i.events, ev(`Repair ${req.id} escalated to ${a.to}`, actorFor(s.role, s.zone), a.reason, 'critical')] }));
+      // One activity entry: the drawer shows problem and job events together, so it is logged once.
+      s = mapIssue(s, req.issueId, (i) => ({ ...i, events: [...i.events, ev(role === 'manager' ? `Escalated by manager to ${a.to}` : `Escalated to ${a.to}`, actorFor(s.role, s.zone), [a.reason, a.note].filter(Boolean).join(' — '), 'warning')] }));
+      return s;
+    }
+    case 'FOLLOW_UP': {
+      const r0 = state.requests.find((r) => r.id === a.requestId);
+      if (!r0) return state;
+      const waiting = r0.escalations.findIndex((e) => e.role === 'manager' && !e.followUp);
+      const lastAt = r0.escalations.map((e) => e.followUp?.at ?? '').sort().pop();
+      // Nothing waiting and followed up within the last 4 hours: a repeat click changes nothing.
+      if (waiting < 0 && lastAt && hoursSince(lastAt) < 4) return state;
+      let s = tick(state);
+      const at = nowIso();
+      const by = 'Rahul Menon';
+      const fu = { at, by, ...(a.note ? { note: a.note } : {}) };
+      const esc = waiting >= 0 ? r0.escalations[waiting] : undefined;
+      s = mapReq(s, a.requestId, (r) => ({
+        ...r,
+        escalations: esc
+          ? r.escalations.map((e, k) => (k === waiting ? { ...e, followUp: fu } : e))
+          : [...r.escalations, { at, to: a.to, reason: a.reason, by, role: 'desk', ...(a.note ? { note: a.note } : {}), followUp: fu }],
+      }));
+      if (notifies(r0) && !s.messages.some((m) => m.requestId === r0.id && m.kind === 'delay')) s = { ...s, messages: [...s.messages, msg(r0, 'delay')] };
+      s = mapIssue(s, r0.issueId, (i) => ({
+        ...i,
+        events: [...i.events, ev(esc ? `Followed up on ${esc.by ?? 'manager'}’s escalation` : `Followed up on repair · ${a.to} told`, actorFor(s.role, s.zone), [`${r0.id} chased with ${r0.actionType === 'technician' ? r0.team.replace(/\s*\(.*\)$/, '') : r0.assignee}`, a.note].filter(Boolean).join(' — '), 'info')],
+      }));
       return s;
     }
     case 'CONFIRM_SCHEDULE': {

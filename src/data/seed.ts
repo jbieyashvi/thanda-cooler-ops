@@ -574,6 +574,61 @@ export function seedState(coolers: Cooler[]) {
     }
   }
 
+  // --- Recently resolved: fixed, verified and closed. Smart coolers proven by the sensor, basic ones by a rep on site. ---
+  const free = (c: Cooler) => !issues.some((i) => i.coolerId === c.id);
+  const picks: { c: Cooler; days: number }[] = [];
+  const closedDays = [1, 2, 4, 6, 11];
+  for (const z of ZONES) {
+    const smart = coolers.find((c) => c.zone === z && c.type === 'Smart' && c.condition === 'cooling' && free(c) && !picks.some((p) => p.c.id === c.id));
+    const basic = coolers.find((c) => c.zone === z && c.type === 'Basic' && c.condition !== 'too_warm' && c.condition !== 'switched_off' && free(c) && !picks.some((p) => p.c.id === c.id));
+    for (const c of [smart, basic]) if (c && picks.length < closedDays.length) picks.push({ c, days: closedDays[picks.length] });
+  }
+  for (const { c, days } of picks) {
+    const smart = c.type === 'Smart';
+    const reported = daysAgo(days + 2, 10, 15);
+    const done = daysAgo(days, 13, 30);
+    const verifiedAt = addHours(done, smart ? 1 : 3);
+    const closedAt = addHours(verifiedAt, 0.5);
+    const fix = smart ? 'Condenser fan motor replaced; cooler back to 4–5°C.' : 'Door gasket replaced and thermostat reset; cooler cold again.';
+    const proof = smart
+      ? { source: 'Sensor reading' as const, at: verifiedAt, detail: '4.8°C — below 8°C for the last 3 readings' }
+      : { source: 'Rep inspection' as const, at: verifiedAt, detail: `${c.rep}: cold to touch, 5°C on the probe` };
+    const iid = `ISS-${c.id.slice(3)}`;
+    const rid = `TH-${c.id.slice(3)}`;
+    issues.push({
+      id: iid,
+      coolerId: c.id,
+      title: smart ? 'Sensor said too warm' : 'Shop said drinks not cold',
+      category: 'cooling_fault',
+      confirmation: 'confirmed',
+      source: smart ? 'Sensor alert' : 'Helpline complaint',
+      reportedAt: reported,
+      reportedBy: smart ? 'Smart sensor' : 'Shop owner via helpline',
+      status: 'closed',
+      reopenCount: 0,
+      closedAt,
+      verification: proof,
+      diagnosis: { status: 'confirmed', detail: `Diagnosed by technician: ${fix}`, source: `Technician report · ${TECH_PARTNER}`, at: done },
+      evidence: [
+        smart
+          ? { id: `rs-${c.id}`, kind: 'sensor', label: 'Verification reading', value: '4.8°C · below 8°C for 45 min', source: 'Smart sensor · 15-min interval', at: verifiedAt }
+          : { id: `rs-${c.id}`, kind: 'inspection', label: 'Rep check after repair', value: 'Cold · 5°C on the probe', source: `${c.rep} · on site`, at: verifiedAt },
+      ],
+      events: [
+        e(reported, 'Issue reported', smart ? 'Smart sensor' : 'Helpline', smart ? 'Above 8°C for more than 2 hours.' : 'Shop owner said drinks are not cold.'),
+        e(addHours(reported, 1), `Technician request ${rid} created`, 'Service Desk · Rahul Menon', `Assigned to ${TECH_PARTNER}.`, 'info'),
+        e(done, 'Technician reports repair done', TECH_PARTNER, fix, 'info'),
+        smart ? e(verifiedAt, 'Sensor confirms cooling', 'Smart sensor', '4.8°C, below 8°C for the last 3 readings.', 'success') : e(verifiedAt, 'Rep confirms cooling after repair', c.rep, '5°C on the probe.', 'success'),
+        e(closedAt, 'Closed — verified', 'Service Desk · Rahul Menon', undefined, 'success'),
+      ],
+    });
+    requests.push({
+      id: rid, issueId: iid, coolerId: c.id, actionType: 'technician', team: `${TECH_PARTNER} (external partner)`, assignee: 'CoolServe dispatch',
+      windowDate: done.slice(0, 10), windowSlot: '10:00–13:00', scheduleConfirmed: true, priority: 'Medium', reason: 'Cooling fault: technician to repair.', notes: '',
+      shopkeeperPref: 'none', stage: 'closed', createdAt: addHours(reported, 1), createdBy: 'Rahul Menon', escalations: [], outcome: fix, events: [],
+    });
+  }
+
   return { issues, requests, messages };
 }
 
