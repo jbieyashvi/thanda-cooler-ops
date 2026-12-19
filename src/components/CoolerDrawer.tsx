@@ -1,12 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
-import { MapPin, Phone, Radio, HelpCircle, ClipboardCheck, Wrench, ArrowRight, CheckCircle2, User, Users } from 'lucide-react';
+import { Phone, ArrowRight } from 'lucide-react';
 import { useStore } from '../state/store';
 import { useCooler } from '../state/selectors';
 import { useRoute, setQuery, navigate } from '../state/router';
-import { fmtDate, fmtDateTime, fmtAgo, fmtDuration, daysSince, fmtDaysAgo } from '../data/time';
-import { ACTION_LABEL, issueAgeHours, windowText, visitPlanText, stageLabel, symptomState } from '../data/derive';
-import { Drawer, ConditionBadge, TierBadge, ShareBar, KV, Callout, SlaBar, StageBadge, SimTag, Badge, DiagnosisBadge } from './ui';
-import { TempChart } from './TempChart';
+import { fmtDate, fmtDateTime, daysSince, fmtDaysAgo } from '../data/time';
+import { visitPlanText } from '../data/derive';
+import { Drawer, SimTag } from './ui';
 import { CoolerGlyph, coolerSignal } from './CoolerGlyph';
 
 /** S4 (smart) / S5 (unknown condition) cooler detail drawer. Opened from any page via ?cooler=ID. */
@@ -16,9 +14,6 @@ export function CoolerDrawer() {
   const v = useCooler(id);
   const { state, dispatch, toast } = useStore();
   const close = () => setQuery({ cooler: null });
-  const [tab, setTab] = useState<DTab>('condition');
-  useEffect(() => setTab('condition'), [id]);
-  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   if (!v) return null;
   const c = v.cooler;
   const issue = v.issue;
@@ -53,34 +48,34 @@ export function CoolerDrawer() {
     navigate(`issues/${issueId}/act?step=assign&from=cooler`);
   };
 
-  const tabs: [DTab, string, number?][] = [
-    ['condition', 'Is it cooling?'],
-    ['work', 'Problem & repair', issue ? 1 : 0],
-    ['visits', 'Visits & sales'],
-    ['shop', 'Shop'],
-  ];
+  // One plain sentence about the cooler, then one line of detail. Nothing else.
+  const lastVisit = `Last rep visit ${fmtDate(c.lastVisit)} (${fmtDaysAgo(c.lastVisit)})`;
+  const happening: { tone: 'critical' | 'warning' | 'success' | 'neutral'; text: string; sub: string } = !smart
+    ? { tone: 'neutral', text: "No sensor. We can't see it right now.", sub: `${lastVisit}: ${c.lastInspection ? c.lastInspection.finding : 'cooling OK'}.` }
+    : c.condition === 'no_signal'
+      ? { tone: 'warning', text: 'Sensor not sending.', sub: `Last report ${c.lastSignal ? fmtDateTime(c.lastSignal) : '—'}. The cooler may still be fine.` }
+      : c.condition === 'switched_off'
+        ? { tone: 'warning', text: `No power for ${c.hoursNoPower} hours.`, sub: 'Power cut or switched off at the shop. We do not know yet.' }
+        : c.condition === 'too_warm'
+          ? { tone: 'critical', text: `Not cooling. ${c.tempC}°C now.`, sub: `Warm (above 8°C) for ${c.hoursAbove8} hours.` }
+          : { tone: 'success', text: `Cooling fine. ${c.tempC}°C now.`, sub: 'Cold enough (below 8°C).' };
+  const late = !!req && v.overdue && !/late/i.test(v.nextAction);
+  const whoOn = req
+    ? `${req.assignee} · ${req.scheduleConfirmed ? visitPlanText(req) : 'no visit time yet'}`
+    : issue
+      ? 'Nobody yet'
+      : null;
 
-  const known: string[] = [];
-  const toVerify: string[] = [];
-  if (!smart) {
-    known.push(`Last rep visit ${fmtDate(c.lastVisit)} (${fmtDaysAgo(c.lastVisit)})`);
-    known.push(`Thanda shelf share ${c.share}% at that visit`);
-    if (c.lastInspection) known.push(`Rep found: ${c.lastInspection.finding}`);
-    if (issue?.complaint) known.push(`Complaint ${fmtDate(issue.reportedAt)}: “${issue.complaint}”`);
-    toVerify.push('Is it cold now (below 8°C)?');
-    toVerify.push('Current Thanda shelf share and other products in the cooler');
-    if (issue) toVerify.push('Why: broken, no power, or how the shop uses it?');
-  } else if (c.condition === 'no_signal') {
-    known.push(`Last sensor report ${c.lastSignal ? fmtDateTime(c.lastSignal) : '—'}`);
-    known.push(`Last rep visit ${fmtDate(c.lastVisit)} · share ${c.share}%`);
-    toVerify.push('Is the cooler on and cold?');
-    toVerify.push('Is the sensor unplugged or broken?');
-  } else if (c.condition === 'switched_off') {
-    known.push(`No power for ${c.hoursNoPower}h (since ${c.lastSignal ? fmtDateTime(c.lastSignal) : '—'})`);
-    known.push('The sensor still sends us a signal on battery');
-    toVerify.push('Power cut in the area, or cooler switched off at the shop?');
-    toVerify.push('Do not blame the shop until we know why');
-  }
+  const primary =
+    req
+      ? { label: req.actionType === 'technician' ? 'See the repair' : 'See the job', onClick: () => navigate(`issues/${issue!.id}`) }
+      : unknown
+        ? { label: 'Ask rep to visit', onClick: requestInspection }
+        : issue
+          ? { label: 'See the problem', onClick: () => navigate(`issues/${issue.id}`) }
+          : null;
+  // The button already says it — don't repeat the same words above it.
+  const showNext = v.nextAction !== primary?.label;
 
   return (
     <Drawer
@@ -88,209 +83,45 @@ export function CoolerDrawer() {
       onClose={close}
       label={`Cooler ${c.id} details`}
       title={
-        <div>
-          <div className="drawer__ident">
-            <CoolerGlyph kind={sig.kind} state={sig.state} size={40} title={sig.detail} />
-            <div>
-              <div className="drawer__eyebrow">
-                <span className="mono">{c.id}</span> · <span className={`ctag-text ctag-text--${sig.state}`}>{sig.label}</span> {c.simulated && <SimTag />}
-              </div>
-              <h2 className="drawer__h">{c.shop}</h2>
+        <div className="drawer__ident">
+          <CoolerGlyph kind={sig.kind} state={sig.state} size={36} title={sig.detail} />
+          <div>
+            <h2 className="drawer__h">{c.shop}</h2>
+            <div className="drawer__eyebrow">
+              <span className="mono">{c.id}</span> · {c.area} {c.simulated && <SimTag />}
             </div>
-          </div>
-          <div className="drawer__badges">
-            <ConditionBadge c={c} />
-            <TierBadge tier={v.tier} overdue={v.overdue} />
           </div>
         </div>
       }
-      footer={
-        <DrawerActions
-          primary={
-            req
-              ? { label: req.actionType === 'technician' ? 'See the repair' : 'See the job', onClick: () => navigate(`issues/${issue!.id}`) }
-              : unknown
-                ? { label: 'Ask rep to visit', onClick: requestInspection }
-                : issue
-                  ? { label: 'See the problem', onClick: () => navigate(`issues/${issue.id}`) }
-                  : null
-          }
-          secondary={
-            issue && !req && unknown
-              ? { label: 'See the problem', onClick: () => navigate(`issues/${issue.id}`) }
-              : req
-                ? { label: 'See the job', onClick: () => navigate(`requests/${req.id}`) }
-                : null
-          }
-        />
-      }
+      footer={<DrawerActions primary={primary} secondary={issue && !req && unknown ? { label: 'See the problem', onClick: () => navigate(`issues/${issue.id}`) } : null} />}
     >
-      <section className="dsec dsec--next" aria-label="Summary and next action">
-        {issue && (
-          <div className="next-sum">
-            <Badge tone={symptomState(issue).tone}>{symptomState(issue).label}</Badge>
-            <DiagnosisBadge issue={issue} />
-            <span className="small muted">{issue.source} · <time dateTime={issue.reportedAt}>{fmtDateTime(issue.reportedAt)}</time></span>
-          </div>
-        )}
+      <section className={`dsimple dsimple--${happening.tone}`} aria-label="What is happening">
+        <div className="label-sm">What is happening</div>
+        <p className="dsimple__main">{happening.text}</p>
+        <p className="dsimple__sub">{happening.sub}</p>
+        {issue?.complaint && <p className="dsimple__sub">Shop said: “{issue.complaint}”</p>}
+      </section>
+
+      {whoOn && (
+        <section className="dsimple" aria-label="Who is on it">
+          <div className="label-sm">Who is on it</div>
+          <p className={`dsimple__line ${req ? '' : 'text-warning'}`}>{whoOn}</p>
+          {late && <p className="dsimple__sub text-critical">Late · over 2 days</p>}
+        </section>
+      )}
+
+      {showNext && <section className="dsimple" aria-label="What to do next">
         <div className="label-sm">What to do next</div>
-        <div className="next-action">
-          <ArrowRight size={16} aria-hidden /> <strong>{v.nextAction}</strong>
-        </div>
-        <div className="small muted"><Phone size={12} aria-hidden /> Who is on it: {req ? `${req.assignee} · ${req.team} · ${stageLabel(req.stage)}` : issue ? 'Not given to anyone yet' : `${c.rep} (rep for this shop)`}</div>
-      </section>
+        <p className="dsimple__line next-action"><ArrowRight size={16} aria-hidden /> <strong>{v.nextAction}</strong></p>
+      </section>}
 
-      <div className="dtabs" role="tablist" aria-label="Cooler details">
-        {tabs.map(([k, label, n], i) => (
-          <button
-            key={k}
-            ref={(el) => { tabRefs.current[k] = el; }}
-            id={`dtab-${k}`}
-            role="tab"
-            aria-selected={tab === k}
-            aria-controls={`dpanel-${k}`}
-            tabIndex={tab === k ? 0 : -1}
-            className={`dtab ${tab === k ? 'is-on' : ''}`}
-            onClick={() => setTab(k)}
-            onKeyDown={(e) => {
-              const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-              if (!d) return;
-              e.preventDefault();
-              const nk = tabs[(i + d + tabs.length) % tabs.length][0];
-              setTab(nk);
-              tabRefs.current[nk]?.focus();
-            }}
-          >
-            {label}
-            {n ? <span className="dtab__n">{n}</span> : null}
-          </button>
-        ))}
-      </div>
-      <div className="dpanel" role="tabpanel" id={`dpanel-${tab}`} aria-labelledby={`dtab-${tab}`}>
-        {tab === 'condition' && (
-          <>
-      {smart && c.condition !== 'no_signal' && (
-        <section className="dsec">
-          <h3 className="dsec__title"><Radio size={15} aria-hidden /> Sensor reading now</h3>
-          <div className={`reading reading--${c.condition}`}>
-            <div className="reading__value">{c.tempC != null ? `${c.tempC}°C` : 'No reading'}</div>
-            <div className="reading__meta">
-              {c.condition === 'too_warm' && <strong className="text-critical">{c.hoursAbove8}h above 8°C · marked Too warm</strong>}
-              {c.condition === 'cooling' && <strong className="text-success">Cold enough (below 8°C)</strong>}
-              {c.condition === 'switched_off' && <strong className="text-warning">No power {c.hoursNoPower}h — power cut or switched off (unknown)</strong>}
-              <span>Source: smart sensor · {c.lastSignal ? `${fmtDateTime(c.lastSignal)} (${fmtAgo(c.lastSignal)})` : '—'}</span>
-            </div>
-          </div>
-          <TempChart cooler={c} />
-        </section>
-      )}
-
-      {unknown && (
-        <section className="dsec">
-          <h3 className="dsec__title"><HelpCircle size={15} aria-hidden /> {smart ? 'No reading right now' : 'No sensor'}</h3>
-          <Callout tone="neutral" title={smart ? "We can't see it right now" : "No sensor — we can't see it right now"}>
-            {smart
-              ? c.condition === 'no_signal'
-                ? `This smart cooler has not reported since ${c.lastSignal ? fmtDateTime(c.lastSignal) : '—'}. This does not mean the cooler is broken.`
-                : 'Maybe a power cut, or the shop switched it off. We do not know yet.'
-              : 'This cooler has no sensor. We only know what the rep saw last time.'}
-          </Callout>
-          <div className="known-grid">
-            <div>
-              <div className="known-grid__h">What we know</div>
-              <ul className="ticks">{known.map((k) => <li key={k}><CheckCircle2 size={14} aria-hidden /> {k}</li>)}</ul>
-            </div>
-            <div>
-              <div className="known-grid__h">What someone must check</div>
-              <ul className="ticks ticks--q">{toVerify.map((k) => <li key={k}><HelpCircle size={14} aria-hidden /> {k}</li>)}</ul>
-            </div>
-          </div>
-        </section>
-      )}
-
-          </>
-        )}
-        {tab === 'work' && (
-          <>
-      <section className="dsec">
-        <h3 className="dsec__title"><Wrench size={15} aria-hidden /> Problem and repair</h3>
-        {!issue ? (
-          <p className="muted">No problem with this cooler.</p>
-        ) : (
-          <div className="issue-mini">
-            <div className="issue-mini__head">
-              <a href={`#/issues/${issue.id}`} className="cell-link mono">{issue.id}</a>
-              <span>{issue.title}</span>
-              <Badge tone={symptomState(issue).tone}>{symptomState(issue).label}</Badge>
-            </div>
-            <div className="muted small">{issue.source} · reported {fmtDateTime(issue.reportedAt)} · open {fmtDuration(issueAgeHours(issue))}</div>
-            <DiagnosisBadge issue={issue} withDetail />
-            <SlaBar hours={issueAgeHours(issue)} />
-            {req ? (
-              <KV
-                items={[
-                  ['Job', <a href={`#/requests/${req.id}`} className="cell-link mono">{req.id}</a>],
-                  ['Work', ACTION_LABEL[req.actionType]],
-                  ['Where it is', <StageBadge stage={req.stage} awaitingSchedule={!req.scheduleConfirmed} />],
-                  ['Visit', req.scheduleConfirmed ? visitPlanText(req) : `Asked for ${windowText(req)} · no visit time yet`],
-                  ['Team', req.team],
-                ]}
-              />
-            ) : (
-              <Callout tone="warning">Not given to anyone yet. The service desk must give it to a technician or rep.</Callout>
-            )}
-            {req && req.actionType === 'technician' && (
-              <p className="small muted dup-note">
-                A technician request is already open — a second one cannot be created. Track or escalate {req.id} instead.
-              </p>
-            )}
-          </div>
-        )}
-      </section>
-
-          </>
-        )}
-        {tab === 'visits' && (
-          <>
-      <section className="dsec">
-        <h3 className="dsec__title"><ClipboardCheck size={15} aria-hidden /> Last rep visit</h3>
-        <div className="split">
-          <KV
-            items={[
-              ['Visited', `${fmtDate(c.lastVisit)} · ${fmtDaysAgo(c.lastVisit)}`],
-              ['By', c.lastInspection?.by ?? c.rep],
-              ['Found', c.lastInspection ? c.lastInspection.finding : 'Cooling OK at visit'],
-              ['Sales', `${c.casesMonthly} cases / month`],
-            ]}
-          />
-          <div className="split__aside">
-            <div className="label-sm">Thanda shelf share</div>
-            <ShareBar value={c.share} caption={`Estimated at visit ${fmtDate(c.lastVisit)} — sales, not about cooling`} />
-          </div>
-        </div>
-      </section>
-
-          </>
-        )}
-        {tab === 'shop' && (
-          <>
-      <section className="dsec">
-        <KV
-          items={[
-            [<><MapPin size={14} aria-hidden /> Location</>, `${c.area}, ${c.city} · ${c.zone} zone`],
-            [<><User size={14} aria-hidden /> Shop owner</>, <>{c.owner} <span className="muted">· prefers {c.contactPref === 'whatsapp' ? 'WhatsApp' : c.contactPref === 'sms' ? 'SMS' : c.contactPref === 'call' ? 'phone call' : 'no updates'}{c.consent ? '' : ' (no consent on file)'}</span></>],
-            [<><Users size={14} aria-hidden /> Field rep</>, `${c.rep} · ${c.route}`],
-          ]}
-        />
-      </section>
-          </>
-        )}
-      </div>
+      <p className="dsimple__contact">
+        <Phone size={13} aria-hidden /> Shop owner {c.owner} ({c.contactPref === 'whatsapp' ? 'WhatsApp' : c.contactPref === 'sms' ? 'SMS' : c.contactPref === 'call' ? 'phone' : 'no updates'}) · Rep {c.rep}
+      </p>
     </Drawer>
   );
 }
 
-type DTab = 'condition' | 'work' | 'visits' | 'shop';
 
 function DrawerActions({ primary, secondary }: { primary: { label: string; onClick: () => void } | null; secondary: { label: string; onClick: () => void } | null }) {
   return (

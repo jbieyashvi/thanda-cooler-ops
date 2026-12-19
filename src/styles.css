@@ -1868,14 +1868,18 @@ h3 { font-size: 14px; }
 .how-img { display: block; width: 100%; height: auto; border-radius: 8px; }
 
 /* Role split */
-.role-banner { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 16px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border, #e4e7ec); background: var(--surface, #fff); font-size: 13px; line-height: 1.45; color: var(--text-2, #475467); }
-.role-banner p { margin: 0; }
-.role-banner b { color: var(--text, #101828); }
-.role-banner__icon { flex: none; margin-top: 2px; }
-.role-banner--manager { border-left: 3px solid var(--primary); }
-.role-banner--manager .role-banner__icon { color: var(--primary); }
-.role-banner--desk { border-left: 3px solid var(--success); }
-.role-banner--desk .role-banner__icon { color: var(--success); }
-.role-banner__not { color: var(--text-3, #667085); }
 .desk-only { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .desk-only__note { font-size: 13px; color: var(--text-3, #667085); }
+
+/* Simple cooler drawer: what is happening, who is on it, what next. */
+.dsimple{padding:14px 0;border-bottom:1px solid var(--border)}
+.dsimple:first-child{padding-top:4px}
+.dsimple p{margin:4px 0 0}
+.dsimple__main{font-size:18px;font-weight:600;color:var(--text)}
+.dsimple--critical .dsimple__main{color:var(--critical)}
+.dsimple--warning .dsimple__main{color:var(--warning)}
+.dsimple--success .dsimple__main{color:var(--success)}
+.dsimple__sub{font-size:14px;color:var(--text-2)}
+.dsimple__line{font-size:15px;color:var(--text)}
+.dsimple__line.next-action{display:flex;gap:6px;align-items:flex-start}
+.dsimple__contact{margin:14px 0 0;font-size:13px;color:var(--text-3);display:flex;gap:6px;align-items:center;flex-wrap:wrap}

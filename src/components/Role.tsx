@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Eye, Headset, ArrowRight } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { useStore } from '../state/store';
 import type { Role } from '../data/types';
 
@@ -9,33 +9,6 @@ export const ROLE_NAV: Record<Role, string[]> = {
   manager: ['overview', 'coolers', 'issues', 'requests'],
   desk: ['issues', 'requests', 'field', 'coolers'],
 };
-
-const BANNER: Record<Role, { title: string; can: string; not: string }> = {
-  manager: {
-    title: 'You are the Zonal Manager',
-    can: 'You see which coolers are not cooling, which repairs are late, and which area to look at first.',
-    not: 'Service desk gives the work to a technician or rep, and closes it.',
-  },
-  desk: {
-    title: 'You are the Service Desk',
-    can: 'You give each problem to a technician or rep, chase them for a visit time, and close it when the cooler is cold.',
-    not: 'The manager watches the zone; you do the work.',
-  },
-};
-
-export function RoleBanner() {
-  const { state } = useStore();
-  const b = BANNER[state.role];
-  const Icon = state.role === 'manager' ? Eye : Headset;
-  return (
-    <div className={`role-banner role-banner--${state.role}`} role="note" aria-label={b.title}>
-      <Icon size={16} aria-hidden className="role-banner__icon" />
-      <p>
-        <b>{b.title}.</b> {b.can} <span className="role-banner__not">{b.not}</span>
-      </p>
-    </div>
-  );
-}
 
 /** Actions that only the Service desk does. A manager sees who does it, and can switch to try it. */
 export function DeskOnly({ children, what }: { children: ReactNode; what: string }) {

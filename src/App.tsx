@@ -21,7 +21,7 @@ import { Brief } from './pages/Brief';
 import { MobileStandalone } from './flows/MobileApp';
 import { Login, isSignedIn, signOut } from './pages/Login';
 import { WalkthroughTracker } from './components/Guide';
-import { RoleBanner, ROLE_HOME, ROLE_NAV } from './components/Role';
+import { ROLE_HOME, ROLE_NAV } from './components/Role';
 import howItWorks from './assets/how-it-works.jpg';
 import { CoolerDrawer } from './components/CoolerDrawer';
 import { Modal, useTruncationTitles } from './components/ui';
@@ -186,7 +186,6 @@ function Shell() {
         </header>
 
         <main id="main" tabIndex={-1} className="content" aria-label={`${crumbs[crumbs.length - 1]?.label ?? ''} — ${zoneName}`}>
-          <RoleBanner />
           <Page />
         </main>
       </div>
