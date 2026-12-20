@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { BusinessReviewDialog } from '../components/DecisionDialog';
-import { ArrowRight, ChevronRight, MapPin, Wrench, Eye, X, Map as MapIcon } from 'lucide-react';
+import { ArrowRight, ChevronRight, MapPin, Wrench, Eye, X, Map as MapIcon, AlertTriangle, CircleHelp, ClipboardList, CheckCircle2 } from 'lucide-react';
 import { useStore } from '../state/store';
 import { useViews } from '../state/selectors';
 import { NETWORK, ZONES, AREAS } from '../data/seed';
@@ -13,6 +13,14 @@ import { ZoneMapPreview, type AreaTone } from '../components/ZoneMapPreview';
 import type { Zone } from '../data/types';
 
 const nf = new Intl.NumberFormat('en-IN');
+
+/** Overview cards: one short line each; the full rule stays in the queue's info tip and the card's tooltip. */
+const PRIO_SHORT: Record<'high' | 'medium' | 'low', string> = {
+  high: 'Not cooling, warm 2h+ or repair overdue',
+  medium: 'Condition unknown or complaint not checked',
+  low: 'Routine inspection or follow-up',
+};
+const PRIO_ICON = { high: AlertTriangle, medium: CircleHelp, low: ClipboardList } as const;
 
 export function Overview() {
   const { state } = useStore();
@@ -151,17 +159,21 @@ export function Overview() {
 
 
       <div className="prio-cards" role="group" aria-label="Filter the priority queue by priority">
-        {(['high', 'medium', 'low'] as const).map((l) => (
-          <button key={l} className={`prio-card prio-card--${l} ${prio === l ? 'is-on' : ''}`} aria-pressed={prio === l} onClick={() => pickPrio(l)}>
-            <span className="prio-card__top"><i aria-hidden />{PRIORITY_LABEL[l]} priority</span>
-            <span className="prio-card__n">{counts[l]}</span>
-            <span className="prio-card__hint">{PRIORITY_HINT[l]}</span>
-          </button>
-        ))}
+        {(['high', 'medium', 'low'] as const).map((l) => {
+          const Icon = PRIO_ICON[l];
+          return (
+            <button key={l} className={`prio-card prio-card--${l} ${prio === l ? 'is-on' : ''}`} aria-pressed={prio === l} onClick={() => pickPrio(l)}
+              title={`${PRIORITY_HINT[l]}. ${prio === l ? 'Click to show all priorities.' : 'Click to filter the priority queue.'}`}>
+              <span className="prio-card__top">{PRIORITY_LABEL[l]} priority<span className="prio-card__icon" aria-hidden><Icon size={15} strokeWidth={2} /></span></span>
+              <span className="prio-card__n">{counts[l]}</span>
+              <span className="prio-card__hint">{PRIO_SHORT[l]}</span>
+            </button>
+          );
+        })}
         <button className="prio-card prio-card--resolved" onClick={() => navigate('issues?tab=closed&resolved=week')} aria-label={`Resolved this week: ${resolvedWeek}. Open the list`} data-resolved-week>
-          <span className="prio-card__top"><i aria-hidden />Resolved this week</span>
+          <span className="prio-card__top">Resolved this week<span className="prio-card__icon" aria-hidden><CheckCircle2 size={15} strokeWidth={2} /></span></span>
           <span className="prio-card__n">{resolvedWeek}</span>
-          <span className="prio-card__hint">Verified fixed, last 7 days{awaitingVer > 0 ? ` · ${awaitingVer} awaiting verification` : ''}</span>
+          <span className="prio-card__hint">Verified fixed in the last 7 days{awaitingVer > 0 ? ` · ${awaitingVer} awaiting verification` : ''}</span>
         </button>
       </div>
 
