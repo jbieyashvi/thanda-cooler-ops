@@ -81,7 +81,8 @@ export function Issues() {
         if (tab === 'unassigned') return open && !req && !needsDecision(i, state.requests);
         if (tab === 'notime') return open && !!req && !req.scheduleConfirmed && req.stage === 'assigned';
         if (tab === 'verify') return req?.stage === 'awaiting_verification';
-        if (tab === 'reps') return open && !!req && (req.actionType === 'inspection' || req.actionType === 'conversation');
+        // Rep visits, and problems a rep visit just routed (ready for repair, further inspection…) until the next job starts.
+        if (tab === 'reps') return open && (req ? req.actionType === 'inspection' || req.actionType === 'conversation' : !!i.findings);
         if (tab === 'closed') return !open;
         return true;
       });
@@ -259,7 +260,7 @@ export function Issues() {
                   const act = problemPrimary(i, cooler, state.requests, state.issues, state.role);
                   const ask = i.status !== 'closed' ? lastAsk(i) : undefined;
                   const owner = req ? doerOf(req) : i.status === 'closed' ? '—' : needsDecision(i, state.requests) ? 'Zonal manager' : 'Service desk';
-                  const workTone = work === 'overdue' ? 'critical' : work === 'unassigned' || work === 'no_time' ? 'warning' : work === 'verify' ? 'success' : 'neutral';
+                  const workTone = work === 'overdue' ? 'critical' : work === 'unassigned' || work === 'no_time' || work === 'findings' || work === 'power' ? 'warning' : work === 'verify' || work === 'ready_repair' ? 'success' : 'neutral';
                   return (
                     <tr key={i.id} className={`row-link row--prio-${prio?.level ?? 'none'} ${query.get('problem') === i.id ? 'is-selected' : ''}`} onClick={() => setQuery({ problem: i.id }, false)}>
                       <td>
@@ -307,7 +308,7 @@ export function Issues() {
           </div>
           </RowActionHost>
         )}
-        {!board && <Pagination {...pg} noun="Problems" onPage={(p) => setQuery({ page: p === 1 ? null : String(p) })} onSize={(n) => setQuery({ size: n === 10 ? null : String(n), page: null })} />}
+        {!board && rows.length > 0 && <Pagination {...pg} always noun="Problems" onPage={(p) => setQuery({ page: p === 1 ? null : String(p) })} onSize={(n) => setQuery({ size: n === 10 ? null : String(n), page: null })} />}
       </div>
     </div>
   );

@@ -74,6 +74,9 @@ export function diagnosisOf(i: Issue): Diagnosis | null {
 }
 
 /** Map a rep's recorded finding to a diagnosis. Only what the rep saw on site counts as confirmed. */
+/** Field-app findings that mean no power at the shop, not a cooler fault. */
+export const POWER_FINDINGS = ['Power cut in area', 'Cooler switched off by shop'];
+
 export function diagnosisFromInspection(finding: string, cooling: string, by: string, at: string): Diagnosis | undefined {
   const src = `Rep inspection · ${by}`;
   if (cooling === 'cold') return undefined;
@@ -312,6 +315,9 @@ export function proofOf(i: Issue, r: ServiceRequest | undefined): Proof | null {
   const since = doneAt(r);
   if (i.verifyFailed && i.verifyFailed.at >= since) return { ok: false, at: i.verifyFailed.at, source: i.verifyFailed.source, detail: i.verifyFailed.detail };
   if (i.shopkeeper && !i.shopkeeper.working && i.shopkeeper.at >= since) return { ok: false, at: i.shopkeeper.at, source: 'Shopkeeper', detail: 'Shop says it is still not cold' };
+  // What the desk recorded from the rep visit is the proof when it says the cooler works.
+  if (r.findings?.kind === 'working') return { ok: true, at: r.findings.at, source: 'Rep visit', detail: `${r.findings.by}: cooler working · ${r.findings.detail}` };
+  if (r.findings?.kind === 'power' && r.findings.restored) return { ok: true, at: r.findings.restored.at, source: 'Power check', detail: r.findings.restored.detail };
   if (r.inspection && r.inspection.cooling !== 'not_checked') {
     const ok = r.inspection.cooling === 'cold';
     return { ok, at: r.inspection.at, source: 'Rep inspection', detail: `${r.inspection.by}: ${ok ? 'cold on site' : r.inspection.cooling === 'not_running' ? 'not running' : 'not cold'} · ${r.inspection.finding}` };

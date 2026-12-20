@@ -430,10 +430,10 @@ function pageList(cur: number, pages: number): (number | '…')[] {
   return out;
 }
 
-export function Pagination({ page, size, pages, total, noun, onPage, onSize }: { page: number; size: number; pages: number; total: number; noun: string; onPage: (p: number) => void; onSize: (s: number) => void }) {
+export function Pagination({ page, size, pages, total, noun, onPage, onSize, always = false }: { page: number; size: number; pages: number; total: number; noun: string; onPage: (p: number) => void; onSize: (s: number) => void; always?: boolean }) {
   // New page / size / result set: bring the scrollable rows back to the top.
   useEffect(() => { document.querySelectorAll<HTMLElement>('.page--fill .table-wrap').forEach((el) => { el.scrollTop = 0; }); }, [page, size, total]);
-  if (total <= PAGE_SIZES[0]) return null;
+  if (total === 0 || (!always && total <= PAGE_SIZES[0])) return null;
   const from = (page - 1) * size + 1, to = Math.min(page * size, total);
   return (
     <nav className="pager" aria-label={`${noun} pages`}>
@@ -444,7 +444,7 @@ export function Pagination({ page, size, pages, total, noun, onPage, onSize }: {
           {PAGE_SIZES.map((s) => <option key={s} value={s}>{s}</option>)}
         </select>
       </label>
-      {pages > 1 && (
+      {(pages > 1 || always) && (
         <div className="pager__btns">
           <button className="pager__btn" disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label="Previous page"><ChevronLeft size={16} aria-hidden /></button>
           {pageList(page, pages).map((p, i) =>

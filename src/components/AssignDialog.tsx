@@ -15,7 +15,10 @@ const OK: Record<ActionType, string> = { inspection: 'Assign inspection', techni
 
 /** Who may take this job: field reps of the cooler's zone (route owner first), or the technician partner. */
 export function eligibleFor(type: ActionType, c: Cooler, manager: string): { assignee: string; team: string; note?: string }[] {
-  if (type === 'technician') return [{ assignee: `${TECH_PARTNER} dispatch`, team: TECH_PARTNER, note: 'repair partner' }];
+  if (type === 'technician') return [
+    { assignee: `${TECH_PARTNER} dispatch`, team: TECH_PARTNER, note: `${c.zone} repair team` },
+    { assignee: `${TECH_PARTNER} · backup crew`, team: TECH_PARTNER, note: 'if dispatch is full' },
+  ];
   if (type === 'manager_review') return [{ assignee: manager, team: `Zonal sales · ${c.zone}`, note: 'zonal manager' }];
   const reps = AREAS[c.zone] ?? [];
   const owner = { assignee: c.rep, team: `Field sales · ${c.area}`, note: 'route owner' };
@@ -71,6 +74,7 @@ export function AssignDialog({ type, cooler: c, issue, priority, reason: default
         <dt>Problem</dt><dd>{issue ? <span className="mono">{issue.id}</span> : <span className="muted">New problem, opened when you assign</span>}</dd>
         <dt>Cooler</dt><dd><span className="mono">{c.id}</span> · {typeLabel(c)} · {c.shop}, {c.area}</dd>
         <dt>{c.type === 'Smart' ? 'Sensor evidence' : 'Field inspection'}</dt><dd className={ev.stale ? 'text-warning' : ''}>{ev.value}</dd>
+        {type === 'technician' && issue?.diagnosis?.status === 'confirmed' && <><dt>Fault confirmed</dt><dd data-fault-confirmed>{issue.diagnosis.detail}{issue.diagnosis.source ? <span className="small muted"> · {issue.diagnosis.source}</span> : null}</dd></>}
         <dt>Priority</dt><dd><PriorityBadge level={priority} /> <span className="small muted">follows the shared priority</span></dd>
       </dl>
       {busy && <p className="field-error" role="alert">{busy}</p>}
@@ -90,7 +94,7 @@ export function AssignDialog({ type, cooler: c, issue, priority, reason: default
             {errors.date && <p id="as-date-err" className="field-error">{errors.date}</p>}
           </div>
           <div className="field">
-            <label htmlFor="as-slot">Preferred time</label>
+            <label htmlFor="as-slot">{type === 'technician' ? 'Visit time' : 'Preferred time'}</label>
             <select id="as-slot" value={slot} onChange={(e) => setSlot(e.target.value)}>
               {VISIT_SLOTS.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>

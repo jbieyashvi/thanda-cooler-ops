@@ -16,7 +16,7 @@ import { ActionWizard } from './pages/ActionWizard';
 import { Requests } from './pages/Requests';
 import { RequestTracking } from './pages/RequestTracking';
 import { FieldTasks } from './pages/FieldTasks';
-import { SupportingFlows } from './flows/SupportingFlows';
+import { SupportingFlows, FLOW_CRUMB } from './flows/SupportingFlows';
 import { Brief } from './pages/Brief';
 import { MobileStandalone } from './flows/MobileApp';
 import { Login, isSignedIn, signOut } from './pages/Login';
@@ -286,7 +286,7 @@ function breadcrumb(path: string[], role: string): { label: string; href?: strin
     case 'brief':
       return [{ label: 'Submission' }, { label: 'Brief & flow map' }];
     case 'flows':
-      return [{ label: 'Supporting flows', href: '#/flows/w1' }, { label: ({ w1: 'W1 · Service desk', w2: 'W2 · Field rep', w4: 'W4 · Desk and manager' } as Record<string, string>)[id ?? 'w1'] ?? (id ?? 'w1').toUpperCase() }];
+      return [{ label: 'Supporting flows', href: '#/flows/w1' }, { label: FLOW_CRUMB[id ?? 'w1'] ?? (id ?? 'w1').toUpperCase() }];
     default:
       return [{ label: 'Overview' }, { label: 'Today' }];
   }

@@ -3,8 +3,8 @@ import { createPortal } from 'react-dom';
 import { MoreHorizontal } from 'lucide-react';
 import { setQuery } from '../state/router';
 import { viewCooler, activeRequestsFor, type CoolerView } from '../data/derive';
-import { workOf, stepFor, type ActKey } from '../data/workflow';
-import { inlineFor, deskInlineFor, type InlineKind } from '../data/inline';
+import { workOf, stepFor } from '../data/workflow';
+import { inlineFor, deskInlineFor, viewLabel, type InlineKind } from '../data/inline';
 import type { Cooler, Issue, ServiceRequest } from '../data/types';
 import { useWorkActions, type FootAction } from './WorkActions';
 import { RepairModal } from './RepairModal';
@@ -14,21 +14,6 @@ import { RepairModal } from './RepairModal';
  * one contextual primary button and a ⋯ menu. Both open their dialog straight from the row,
  * centred on the whole screen, without opening the drawer.
  */
-
-/** Short button labels for the desk's own next step. Same step as the drawer, fewer words. */
-const DESK_LABEL: Partial<Record<ActKey, string>> = {
-  inspect: 'Request inspection',
-  diagnose: 'Request inspection',
-  assign_tech: 'Assign technician',
-  review_misuse: 'Review evidence',
-  contact_shop: 'Contact shopkeeper',
-  confirm_time: 'Confirm visit time',
-  follow_up: 'Follow up',
-  update_status: 'Update status',
-  verify: 'Verify resolution',
-  close: 'Close issue',
-  reopen: 'Reopen',
-};
 
 export type RowPrimary =
   | { kind: InlineKind; label: string; issueId?: string; tone?: 'danger' }
@@ -46,11 +31,12 @@ export function problemPrimary(i: Issue, cooler: Cooler, requests: ServiceReques
   const w = workOf(cooler, i, requests);
   const step = stepFor(w, i, 'desk');
   if (step?.mine && step.act) {
-    const label = DESK_LABEL[step.act] ?? step.text[0].toUpperCase() + step.text.slice(1);
-    return { kind: 'desk', label, issueId: i.id, tone: step.act === 'follow_up' || step.act === 'reopen' ? 'danger' : undefined };
+    // Routine next steps are all outlined: red is kept for overdue status text, never a button.
+    const label = step.act === 'follow_up' ? 'Follow up' : w.action;
+    return { kind: 'desk', label, issueId: i.id };
   }
   const req = activeRequestsFor(i.id, requests)[0];
-  if (req) return { kind: 'repair', label: req.actionType === 'technician' ? 'View repair' : 'View visit', issueId: i.id };
+  if (req) return { kind: 'repair', label: viewLabel(req), issueId: i.id };
   return null;
 }
 
@@ -301,7 +287,7 @@ export function RowActions({ a, coolerId, issueId, name, menu = true, details = 
       ) : (
         <button
           type="button"
-          className={`inline-act inline-act--${a.kind}${a.tone === 'danger' ? ' inline-act--escalate' : ''}`}
+          className={`inline-act inline-act--${a.kind}`}
           onClick={() => pick({ kind: a.kind, coolerId, issueId: a.issueId ?? issueId })}
           aria-label={`${a.label}, ${name}`}
           aria-haspopup="dialog"

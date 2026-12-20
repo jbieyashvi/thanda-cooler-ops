@@ -56,7 +56,7 @@ export function CoolerDrawer() {
         : { label: 'View inspection request', onClick: () => setPeek({ kind: 'request', issueId: issue.id }) };
     }
     switch (a.kind) {
-      case 'escalate': return { label: 'Escalate', onClick: panel.open.escalate, tone: 'danger' };
+      case 'escalate': return { label: 'Escalate', onClick: panel.open.escalate };
       case 'inspect': return { label: 'Ask desk for inspection', onClick: panel.open.askInspection };
       case 'repair': case 'resolution': return a.issueId ? { label: a.label, onClick: () => setPeek({ kind: a.kind as 'repair' | 'resolution', issueId: a.issueId! }) } : null;
       default: return panel.primary;

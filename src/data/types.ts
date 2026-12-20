@@ -104,9 +104,32 @@ export interface Issue {
   managerAsks?: ManagerAsk[];
   /** The service desk team and agent who own this problem. Set by the desk only. */
   deskOwner?: DeskOwner;
+  /** The last rep visit's recorded findings. Cleared when the problem reopens. */
+  findings?: VisitFindings;
 }
 
 export interface DeskOwner { team: string; agent: string }
+
+/** What a rep visit found, as the desk recorded it. It decides the next step on the same problem. */
+export type FindingKind = 'working' | 'fault' | 'unclear' | 'power' | 'misuse';
+export interface VisitFindings {
+  kind: FindingKind;
+  /** The rep visit (inspection request) the findings came from. */
+  requestId: string;
+  /** Who visited, and who recorded it on the desk. */
+  by: string;
+  recordedBy: string;
+  at: string;
+  /** What was seen. For a fault: the fault itself. */
+  detail: string;
+  /** Technical fault only: the part at fault and the proof behind it. */
+  fault?: string;
+  evidence?: string;
+  tempC?: number | null;
+  photo?: boolean;
+  /** Power cut only: when the desk confirmed power is back and the cooler cools. */
+  restored?: { at: string; by: string; detail: string };
+}
 
 export type ManagerAskKind = 'remind' | 'replace' | 'move' | 'keep';
 export interface ManagerAsk {
@@ -131,7 +154,7 @@ export interface Diagnosis {
 }
 
 export interface Verification {
-  source: 'Rep inspection' | 'Sensor reading' | 'Technician report';
+  source: 'Rep inspection' | 'Sensor reading' | 'Technician report' | 'Rep visit' | 'Power check';
   at: string;
   detail: string;
 }
@@ -182,6 +205,8 @@ export interface ServiceRequest {
   escalations: Escalation[];
   outcome?: string;
   inspection?: Inspection;
+  /** Set once the desk has recorded what this rep visit found: it is never recorded twice. */
+  findings?: VisitFindings;
   events: TimelineEvent[];
 }
 

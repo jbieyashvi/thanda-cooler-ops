@@ -41,10 +41,13 @@ export function checkedMatches(c: Cooler, k: string) {
 /** Where the work stands. One list for both tables, in the order a desk would chase it. */
 export const WORK_FILTER: Record<string, string> = {
   overdue: 'Repair late',
+  ready_repair: 'Ready for repair',
   unassigned: 'Not assigned yet',
   no_time: 'Assigned · no visit time',
   booked: 'Visit booked',
   in_field: 'Visit in progress',
+  findings: 'Visit done · record findings',
+  power: 'Waiting on power',
   verify: 'Awaiting verification',
   manager: 'Waiting for manager',
   none: 'No open problem',
@@ -56,6 +59,9 @@ export function workKey(w: Work, issue: Issue | undefined, req: ServiceRequest |
   if (w.stage === 'healthy') return 'none';
   if (w.stage === 'overdue') return 'overdue';
   if (w.stage === 'business') return 'manager';
+  if (w.stage === 'assign_tech') return 'ready_repair';
+  if (w.stage === 'findings') return 'findings';
+  if (w.stage === 'power_check') return 'power';
   if (w.stage === 'verify' || w.stage === 'close' || w.stage === 'reopen') return 'verify';
   if (req?.stage === 'in_progress') return 'in_field';
   if (req) return req.scheduleConfirmed ? 'booked' : 'no_time';

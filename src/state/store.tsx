@@ -1,12 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import type {
-  ActionType, Cooler, Evidence, ManagerAskKind, DeskOwner, Draft, Inspection, Issue, PendingInspection, Role, ServiceRequest, ShopMessage, TimelineEvent, IntakeVia, ContactPref, ShopLang, ZoneFilter, Confirmation, IssueCategory, IssueSource,
+  ActionType, Cooler, Evidence, ManagerAskKind, DeskOwner, Draft, Inspection, Issue, PendingInspection, Role, ServiceRequest, ShopMessage, TimelineEvent, IntakeVia, ContactPref, ShopLang, ZoneFilter, Confirmation, IssueCategory, IssueSource, VisitFindings,
 } from '../data/types';
+import { FINDING_LABEL, FINDING_NEXT } from '../data/findings';
 import { sampleCoolers, simulatedCoolers, seedState, MANAGERS } from '../data/seed';
 import { nowIso, setClockOffset, hoursSince } from '../data/time';
-import { activeRequestForCooler, activeRequestsFor, diagnosisFromInspection, proofOf } from '../data/derive';
+import { activeRequestForCooler, activeRequestsFor, diagnosisFromInspection, proofOf, POWER_FINDINGS } from '../data/derive';
 
-const POWER_FINDINGS = ['Power cut in area', 'Cooler switched off by shop'];
 
 export type Lang = 'en' | 'hi' | 'kn';
 
@@ -25,13 +25,13 @@ export interface AppState {
   walkthrough: { id: 1 | 2; step: number } | null;
 }
 
-const VERSION = 5;
+const VERSION = 8;
 const KEY = 'thanda-cooler-ops-demo-v3';
 
 export function freshState(): AppState {
   setClockOffset(0);
   const coolers = [...sampleCoolers(), ...simulatedCoolers()];
-  const { issues, requests, messages } = seedState(coolers);
+  const { issues, requests, messages, pending } = seedState(coolers);
   return {
     v: VERSION,
     role: 'manager',
@@ -42,8 +42,9 @@ export function freshState(): AppState {
     requests,
     messages,
     drafts: {},
-    pending: [],
-    mobile: { online: true, failNextSync: false, lang: 'en' },
+    pending,
+    // The rep's phone starts with no signal, so the report saved at the shop waits on the device until the connection returns.
+    mobile: { online: false, failNextSync: false, lang: 'en' },
     walkthrough: null,
   };
 }
@@ -96,6 +97,10 @@ export type Action =
   | { type: 'QUEUE_INSPECTION'; item: PendingInspection }
   | { type: 'SYNC_STATE'; id: string; state: PendingInspection['state'] }
   | { type: 'APPLY_INSPECTION'; id: string }
+  /** The desk records what a rep visit found. One of five findings routes the same problem. */
+  | { type: 'RECORD_FINDINGS'; requestId: string; findings: Omit<VisitFindings, 'requestId' | 'recordedBy' | 'at' | 'restored'> }
+  /** After a power cut: power is back and the cooler cools (closes next), or still off. */
+  | { type: 'POWER_CHECK'; requestId: string; restored: boolean; note: string }
   | { type: 'SENSOR_CHECK'; issueId: string; ok?: boolean }
   /** Demo stand-in: the beat rep looks at a basic cooler after a repair and finds it cold. */
   | { type: 'REP_VERIFY'; issueId: string; by: string; ok?: boolean }
@@ -381,6 +386,63 @@ function reducer(state: AppState, a: Action): AppState {
       }));
       return s;
     }
+    case 'RECORD_FINDINGS': {
+      const req = state.requests.find((r) => r.id === a.requestId);
+      // Once per visit: a second save, a double click or a closed visit records nothing.
+      if (!req || req.actionType !== 'inspection' || req.findings || req.stage === 'closed') return state;
+      let s = tick(state, 3);
+      const at = nowIso();
+      const f: VisitFindings = { ...a.findings, requestId: req.id, recordedBy: actorFor(s.role, s.zone), at };
+      const label = FINDING_LABEL[f.kind];
+      // Working or power cut: the visit stays open as the proof (or until power is back). Otherwise it ends here.
+      const keep = f.kind === 'working' || f.kind === 'power';
+      const tone = f.kind === 'working' ? 'success' : f.kind === 'fault' ? 'warning' : 'info';
+      const proof = [f.fault, f.evidence, f.tempC != null ? `${f.tempC}°C on site` : '', f.photo ? 'photo attached' : ''].filter(Boolean).join(' · ');
+      const detail = `${f.detail}${proof ? ` — ${proof}` : ''}`;
+      s = mapReq(s, req.id, (r) => ({
+        ...r,
+        findings: f,
+        stage: keep ? 'awaiting_verification' : 'closed',
+        outcome: `${label}: ${f.detail}`,
+        events: [
+          ...r.events,
+          ev(`Visit findings: ${label}`, f.recordedBy, `${f.by} · ${detail}`, tone),
+          ...(keep ? [] : [ev('Visit closed', f.recordedBy, `Next: ${FINDING_NEXT[f.kind].toLowerCase()} on ${r.issueId}.`, 'info')]),
+        ],
+      }));
+      s = { ...s, coolers: s.coolers.map((c) => (c.id === req.coolerId && c.lastVisit < at ? { ...c, lastVisit: at } : c)) };
+      s = mapIssue(s, req.issueId, (i) => {
+        const src = `Rep visit · ${f.by}`;
+        const next: Issue = {
+          ...i,
+          findings: f,
+          evidence: [...i.evidence, { id: `fnd-${req.id}`, kind: 'inspection', label: `Rep visit: ${label.toLowerCase()}`, value: detail, source: `${f.by} · recorded by ${f.recordedBy}`, at }],
+          events: [...i.events, ev(`Visit findings: ${label}`, f.recordedBy, `${f.by} · ${detail}. Next: ${FINDING_NEXT[f.kind].toLowerCase()}.`, tone)],
+        };
+        if (f.kind === 'fault') return { ...next, category: 'cooling_fault', confirmation: 'confirmed', status: 'under_review', diagnosis: { status: 'confirmed', detail: `${f.fault ?? 'Technical fault'}: ${f.detail}`, source: src, at } };
+        if (f.kind === 'unclear') return { ...next, status: 'under_review', diagnosis: { status: 'not_diagnosed', detail: `Cause unclear after the rep visit: ${f.detail}`, source: src, at } };
+        if (f.kind === 'power') return { ...next, category: 'power', confirmation: 'suspected', diagnosis: { status: 'suspected', detail: `Power cut at the shop: ${f.detail}`, source: src, at } };
+        if (f.kind === 'misuse') return { ...next, status: 'under_review', diagnosis: { status: 'suspected', detail: `Incorrect usage seen on the visit: ${f.detail}`, source: src, at } };
+        return next;
+      });
+      return s;
+    }
+    case 'POWER_CHECK': {
+      const req = state.requests.find((r) => r.id === a.requestId);
+      if (!req || req.findings?.kind !== 'power' || req.findings.restored || req.stage === 'closed') return state;
+      let s = tick(state);
+      const by = actorFor(s.role, s.zone);
+      const note = a.note.trim();
+      if (!a.restored) {
+        const e = () => ev('Power still off', by, note || 'Checked with the shop: no power yet.', 'warning');
+        s = mapReq(s, req.id, (r) => ({ ...r, events: [...r.events, e()] }));
+        return mapIssue(s, req.issueId, (i) => ({ ...i, events: [...i.events, e()] }));
+      }
+      const restored = { at: nowIso(), by, detail: note || 'Shop confirms power is back and the cooler is cold.' };
+      const e = () => ev('Power restored — cooling confirmed', by, restored.detail, 'success');
+      s = mapReq(s, req.id, (r) => ({ ...r, findings: { ...r.findings!, restored }, events: [...r.events, e()] }));
+      return mapIssue(s, req.issueId, (i) => ({ ...i, findings: i.findings?.requestId === req.id ? { ...i.findings, restored } : i.findings, events: [...i.events, e()] }));
+    }
     case 'SENSOR_CHECK': {
       let s = tick(state);
       const issue = s.issues.find((i) => i.id === a.issueId)!;
@@ -441,13 +503,14 @@ function reducer(state: AppState, a: Action): AppState {
     case 'CLOSE_ISSUE': {
       const issue0 = state.issues.find((i) => i.id === a.issueId);
       // Close only with fresh proof that it is cold, taken after the work was reported done.
-      if (!issue0 || !proofOf(issue0, activeRequestsFor(issue0.id, state.requests)[0])?.ok) return state;
+      const proof0 = issue0 ? proofOf(issue0, activeRequestsFor(issue0.id, state.requests)[0]) : null;
+      if (!issue0 || !proof0?.ok) return state;
       let s = tick(state);
       const issue = issue0;
       const insp = s.requests.filter((r) => r.issueId === issue.id && r.inspection?.cooling === 'cold').map((r) => r.inspection!).pop();
       s = mapIssue(s, a.issueId, (i) => ({
         ...i,
-        verification: i.verification ?? (insp ? { source: 'Rep inspection', at: insp.at, detail: `${insp.by}: ${inspectionSummary(insp)}` } : undefined),
+        verification: i.verification ?? (insp ? { source: 'Rep inspection', at: insp.at, detail: `${insp.by}: ${inspectionSummary(insp)}` } : proof0.source === 'Rep visit' || proof0.source === 'Power check' ? { source: proof0.source, at: proof0.at, detail: proof0.detail } : undefined),
         status: 'closed',
         closedAt: nowIso(),
         followUpVisit: a.followUp,
@@ -474,6 +537,7 @@ function reducer(state: AppState, a: Action): AppState {
         verification: undefined,
         verifyFailed: undefined,
         shopkeeper: undefined,
+        findings: undefined,
         reopenCount: i.reopenCount + 1,
         events: [...i.events, ev('Issue reopened', actorFor(s.role, s.zone), a.reason, 'warning')],
       }));

@@ -3,7 +3,7 @@ import {
   activeRequestsFor, isRepairOverdue, needsDecision, lastAsk, suspectedMisuse, faultConfirmed, proofOf, basicCheckDue,
   lastVerified, PRIORITY_RULES, issueAgeHours, UNASSIGNED_LATE_HOURS, type Proof,
 } from './derive';
-import { daysSince, fmtAgo, hoursSince } from './time';
+import { daysSince, fmtAgo, fmtDate, hoursSince, todayIso } from './time';
 
 /**
  * The one workflow every screen reads: what stage a cooler's problem is in, who acts next and
@@ -25,6 +25,8 @@ export type StageKey =
   | 'schedule'     // assigned, visit time not confirmed
   | 'overdue'      // repair past the 48h target
   | 'in_field'     // visit booked or under way: the assignee acts
+  | 'findings'     // the rep visited: the desk records what the visit found
+  | 'power_check'  // the rep found a power cut: check power is back before closing
   | 'verify'       // reported done: needs fresh proof it is cold
   | 'close'        // fresh proof it is cold: close it
   | 'reopen'       // the check found it still not cold
@@ -90,6 +92,13 @@ export function workOf(c: Cooler, issue: Issue | undefined, requests: ServiceReq
   if (req) {
     const who = doerOf(req);
     if (req.stage === 'awaiting_verification') {
+      // A rep visit is read by the desk first: one of five findings decides the next step.
+      if (req.actionType === 'inspection' && !req.findings && req.inspection?.cooling !== 'cold') {
+        return desk('findings', 'Record visit findings', `${who} visited${req.inspection ? `: ${req.inspection.finding}` : ''}. Record what the visit found.`, { req });
+      }
+      if (req.findings?.kind === 'power' && !req.findings.restored) {
+        return desk('power_check', 'Check power restoration', `${who} found a power cut at the shop. Check power is back and the cooler is cold.`, { req });
+      }
       const proof = proofOf(issue, req);
       if (proof && !proof.ok) return desk('reopen', 'Reopen', `${proof.source} found it still not cold.`, { req, proof });
       if (proof?.ok) return desk('close', 'Close issue', `Fresh proof it is cold: ${proof.source.toLowerCase()}.`, { req, proof });
@@ -97,11 +106,20 @@ export function workOf(c: Cooler, issue: Issue | undefined, requests: ServiceReq
     }
     if (isRepairOverdue(req, issue)) return desk('overdue', 'Follow up on repair', `Open ${Math.round(issueAgeHours(issue))}h, past the 48h target.`, { req, proof: null, pending: nudge });
     if (!req.scheduleConfirmed) return desk('schedule', 'Confirm visit time', `${who} has not confirmed a visit time.`, { req, pending: nudge });
+    // A confirmed rep visit whose day has come: the desk records what it found.
+    if (req.actionType === 'inspection' && !req.findings && (req.stage === 'in_progress' || req.windowDate <= todayIso())) {
+      return desk('findings', 'Record visit findings', `${who}'s visit was confirmed for ${fmtDate(req.windowDate)}, ${req.windowSlot}. Record what the visit found.`, { req });
+    }
     return { stage: 'in_field', owner: 'field', ownerName: who, action: req.actionType === 'technician' ? 'Update repair status' : req.stage === 'in_progress' ? 'At the shop now' : 'Visit booked', why: req.actionType === 'technician' ? 'Record what the technician reports.' : `${who} updates it from the phone app.`, req, proof: null, pending: nudge };
   }
 
   if (needsDecision(issue, requests)) return { stage: 'business', owner: 'manager', ownerName: 'Zonal manager', action: 'Business review', why: 'Low sales. Only the manager decides to keep or move the cooler.', proof: null };
   const pending = asked ?? nudge ?? `Waiting ${Math.round(issueAgeHours(issue))}h · not assigned yet`;
+  // What the last rep visit found decides the next step on the same problem.
+  const f = issue.findings;
+  if (f?.kind === 'fault' && issue.category === 'cooling_fault') return desk('assign_tech', 'Assign technician', `Ready for repair: ${f.fault ?? 'technical fault'} confirmed on the rep visit.`, { pending });
+  if (f?.kind === 'unclear') return desk('inspect', 'Request further inspection', `Rep visit could not find the cause: ${f.detail}`, { pending });
+  if (f?.kind === 'misuse') return desk('misuse', 'Contact shopkeeper', `Rep saw incorrect usage: ${f.detail}`, { pending });
   // Power is never misuse: misuse is only ever suspected for a cooler that has power.
   if (suspectedMisuse(issue) && issue.category !== 'power' && c.condition !== 'switched_off') return desk('misuse', 'Review evidence', 'Misuse only suspected from a photo. Not confirmed.', { pending });
   if (issue.category === 'stocking') return desk('shopkeeper', 'Contact shopkeeper', 'Other drinks fill the cooler. Cooling is fine.', { pending });
@@ -125,7 +143,8 @@ export function deskIsLate(issue: Issue | undefined, w: Work) {
 export type ActKey =
   | 'inspect' | 'diagnose' | 'assign_tech' | 'review_misuse' | 'contact_shop' | 'act_decision'
   | 'confirm_time' | 'follow_up' | 'update_status' | 'verify' | 'close' | 'reopen'
-  | 'ask_inspection' | 'business_review' | 'request_follow_up' | 'escalate';
+  | 'ask_inspection' | 'business_review' | 'request_follow_up' | 'escalate'
+  | 'record_findings' | 'check_power';
 
 export type Tone = 'critical' | 'warning' | 'primary' | 'success' | 'neutral';
 export interface Step { mine: boolean; who: string; text: string; tone: Tone; act?: ActKey }
@@ -133,8 +152,9 @@ export interface Step { mine: boolean; who: string; text: string; tone: Tone; ac
 const DESK_ACT: Partial<Record<StageKey, ActKey>> = {
   inspect: 'inspect', diagnose: 'diagnose', assign_tech: 'assign_tech', misuse: 'review_misuse', shopkeeper: 'contact_shop',
   decided: 'act_decision', schedule: 'confirm_time', overdue: 'follow_up', verify: 'verify', close: 'close', reopen: 'reopen',
+  findings: 'record_findings', power_check: 'check_power',
 };
-const TONE: Partial<Record<StageKey, Tone>> = { overdue: 'critical', reopen: 'critical', misuse: 'warning', schedule: 'warning', verify: 'success', close: 'success' };
+const TONE: Partial<Record<StageKey, Tone>> = { overdue: 'critical', reopen: 'critical', misuse: 'warning', schedule: 'warning', verify: 'success', close: 'success', power_check: 'warning' };
 
 /**
  * The next step for whoever is looking. Manager: reviews, asks the desk, escalates, decides the

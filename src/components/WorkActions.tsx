@@ -10,6 +10,8 @@ import { VerifyDialog } from './VerifyDialog';
 import { DecisionDialog, BusinessReviewDialog, type Decision } from './DecisionDialog';
 import { ConfirmDialog, type ConfirmSpec } from './ConfirmDialog';
 import { AssignDialog, type AssignInput } from './AssignDialog';
+import { FindingsDialog, PowerCheckDialog } from './FindingsDialog';
+import { FINDING_LABEL, FINDING_NEXT } from '../data/findings';
 import { routeFor } from '../pages/ActionWizard';
 import type { ActionType, Cooler, DeskOwner, Issue, IssueCategory, IssueSource, ServiceRequest } from '../data/types';
 
@@ -55,6 +57,7 @@ export function useWorkActions(coolerId: string | undefined, issueId?: string) {
   const [assign, setAssign] = useState<{ type: ActionType; reason: string } | null>(null);
   const [statusWant, setStatusWant] = useState<'onsite' | 'fixed' | undefined>(undefined);
   const [ownerOpen, setOwnerOpen] = useState(false);
+  const [findingsOpen, setFindingsOpen] = useState<'findings' | 'power' | null>(null);
   const cooler = coolerId ? state.coolers.find((c) => c.id === coolerId) : undefined;
   if (!cooler) return null;
   const issue: Issue | undefined = issueId ? state.issues.find((i) => i.id === issueId) : openIssueFor(cooler.id, state.issues);
@@ -146,7 +149,6 @@ export function useWorkActions(coolerId: string | undefined, issueId?: string) {
       ],
       note: { label: 'Note for the service desk', placeholder: 'e.g. Shop has called twice today' },
       ok: 'Escalate',
-      tone: 'danger',
       run: (note) => withUndo(`Escalated to ${seniorFor} · service desk to follow up`, 'warning', () => dispatch({ type: 'ESCALATE', requestId: req.id, to: seniorFor, reason: lateWhy, note })),
     });
   };
@@ -171,7 +173,6 @@ export function useWorkActions(coolerId: string | undefined, issueId?: string) {
       ],
       note: { label: 'What you did', placeholder: 'e.g. Called CoolServe, technician goes today 4 pm' },
       ok: 'Record follow-up',
-      tone: 'danger',
       run: (note) => withUndo(e ? `Followed up · ${e.by ?? 'manager'} sees it` : `Followed up · ${seniorFor} told`, 'success', () => dispatch({ type: 'FOLLOW_UP', requestId: req.id, to: e?.to ?? seniorFor, reason: lateWhy, note })),
     });
   };
@@ -259,7 +260,6 @@ export function useWorkActions(coolerId: string | undefined, issueId?: string) {
       intro: `The check after the repair failed. The job with ${who} ends and the problem goes back to you to send someone.`,
       facts: [['Check', p.detail], ['From', `${p.source} · ${fmtDateTime(p.at)}`], ['Job', <span className="mono">{req?.id}</span>]],
       ok: 'Reopen',
-      tone: 'danger',
       run: () => withUndo('Reopened · send the next person', 'warning', () => dispatch({ type: 'REOPEN_ISSUE', issueId: issue.id, reason: `Verification failed: ${p.detail}` })),
     });
   };
@@ -295,9 +295,11 @@ export function useWorkActions(coolerId: string | undefined, issueId?: string) {
     business_review: () => setBusiness(true),
     request_follow_up: remind,
     escalate,
+    record_findings: () => setFindingsOpen('findings'),
+    check_power: () => setFindingsOpen('power'),
   };
   const primary: FootAction | null = step?.mine && step.act && run[step.act]
-    ? { label: step.text[0].toUpperCase() + step.text.slice(1), onClick: run[step.act]!, tone: step.act === 'follow_up' || step.act === 'escalate' || step.act === 'reopen' ? 'danger' : 'primary' }
+    ? { label: step.text[0].toUpperCase() + step.text.slice(1), onClick: run[step.act]!, tone: 'primary' }
     : null;
 
   // ---- Everything else this role may do, in the menu ----
@@ -339,6 +341,14 @@ export function useWorkActions(coolerId: string | undefined, issueId?: string) {
       {req && dialog === 'reschedule' && <RescheduleDialog req={req} who={who} onClose={() => setDialog(null)} onSave={(date) => { setDialog(null); withUndo(`Visit moved to ${fmtDate(date)}, ${req.windowSlot}`, 'success', () => dispatch({ type: 'CONFIRM_SCHEDULE', requestId: req.id, by: `${who} (rescheduled on call)`, date })); }} />}
       {req && dialog === 'status' && <StatusDialog req={req} want={statusWant} onClose={() => { setDialog(null); setStatusWant(undefined); }} />}
       <ConfirmDialog spec={confirm} onClose={() => setConfirm(null)} />
+      {issue && req && findingsOpen === 'findings' && (
+        <FindingsDialog req={req} issue={issue} cooler={cooler} onClose={() => setFindingsOpen(null)}
+          onSave={(f) => { setFindingsOpen(null); withUndo(`Findings saved · ${FINDING_LABEL[f.kind].toLowerCase()} · next: ${FINDING_NEXT[f.kind].toLowerCase()}`, f.kind === 'working' ? 'success' : 'warning', () => dispatch({ type: 'RECORD_FINDINGS', requestId: req.id, findings: f })); }} />
+      )}
+      {req && findingsOpen === 'power' && (
+        <PowerCheckDialog req={req} cooler={cooler} onClose={() => setFindingsOpen(null)}
+          onSave={(restored, note) => { setFindingsOpen(null); withUndo(restored ? 'Power back · ready to close' : 'Still no power · check again later', restored ? 'success' : 'warning', () => dispatch({ type: 'POWER_CHECK', requestId: req.id, restored, note })); }} />
+      )}
       {desk && issue && ownerOpen && (
         <DeskOwnerDialog
           current={deskOwnerOf(issue, cooler, state.requests)}
@@ -375,7 +385,7 @@ export function useWorkActions(coolerId: string | undefined, issueId?: string) {
     askInspection,
     business: () => setBusiness(true),
   };
-  const busy = !!confirm || !!assign || !!dialog || !!decision || business || ownerOpen || (verifyOpen && req?.stage === 'awaiting_verification');
+  const busy = !!confirm || !!assign || !!dialog || !!decision || business || ownerOpen || !!findingsOpen || (verifyOpen && req?.stage === 'awaiting_verification');
   return { cooler, issue, req, work: w, step, primary, more: menu, node, priority: prio, open, busy };
 }
 
