@@ -9,9 +9,13 @@ export function Select({ label, value, onChange, options, visibleLabel }: { labe
   return (
     <label className={`select ${visibleLabel ? 'select--labelled' : ''} ${value ? 'is-set' : ''}`}>
       <span className={visibleLabel ? 'select__label' : 'select__label sr-only'}>{label}</span>
-      <select value={value} onChange={(e) => onChange(e.target.value)}>
-        {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-      </select>
+      {/* The hidden sizer holds the chosen label, so the box is as wide as what it shows, not its longest option. */}
+      <span className="select__box">
+        <span className="select__sizer" aria-hidden>{options.find(([v]) => v === value)?.[1] ?? options[0]?.[1]}</span>
+        <select value={value} onChange={(e) => onChange(e.target.value)}>
+          {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </select>
+      </span>
     </label>
   );
 }
