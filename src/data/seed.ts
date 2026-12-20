@@ -530,7 +530,7 @@ export function seedState(coolers: Cooler[]) {
       issues.push(lowIss);
     }
 
-    // North: a repair awaiting verification (for W4 Close and check)
+    // North: a repair awaiting verification (for verify and close, and W4's failed-check path)
     if (zone === 'North') {
       const c = z.find((x) => x.type === 'Smart' && x.condition === 'cooling' && x.area === 'Karol Bagh')!;
       const rep = daysAgo(3, 9, 0);

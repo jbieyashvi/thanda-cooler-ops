@@ -70,7 +70,7 @@ export function IssueReview({ issueId }: { issueId: string }) {
   const flow = workOf(cooler, issue, state.requests);
   const st = stepFor(flow, issue, state.role);
   const main = closed
-    ? { label: 'See how it was closed', href: `#/flows/w4?issue=${issue.id}`, tone: '' }
+    ? { label: 'See how it was closed', href: `#/issues/${issue.id}?problem=${issue.id}`, tone: '' }
     : st?.mine
       ? { label: st.text[0].toUpperCase() + st.text.slice(1), href: state.role === 'desk' ? `#/issues?problem=${issue.id}` : `#/issues/${issue.id}?cooler=${cooler.id}&panel=repair`, tone: st.tone === 'critical' ? 'btn--danger' : 'btn--primary' }
       : req

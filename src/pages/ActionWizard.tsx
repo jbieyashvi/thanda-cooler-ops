@@ -110,7 +110,7 @@ export function ActionWizard({ issueId }: { issueId: string }) {
         ))}
       </ol>
       {issue.status === 'closed' ? (
-        <Callout tone="success" title="This problem is done">Reopen it from the close-and-check view before assigning new work.</Callout>
+        <Callout tone="success" title="This problem is done">To send new work, <a href="#/flows/w4">reopen it first</a> (Supporting flows · W4).</Callout>
       ) : step === 'select' ? (
         <SelectStep issue={issue} cooler={cooler} />
       ) : step === 'assign' ? (

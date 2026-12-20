@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect } from 'react';
-import { Inbox, List, Columns3 } from 'lucide-react';
+import { Inbox, List, Columns3, Plus } from 'lucide-react';
 import { Search } from 'lucide-react';
 import { Select, FiltersButton, FilterChips, SortTh, useSort, useColumns, ColumnsButton, type Chip } from '../components/TableFilters';
 import { AGE_FILTER, ageMatches, WORK_FILTER, WORK_RANK, workKey, PRIORITY_FILTER, priorityMatches, sortBy } from '../data/filters';
@@ -193,6 +193,11 @@ export function Issues() {
             <p className="page-head__sub">Every problem in your zone, late ones at the top. Service desk gives each one to a technician or rep.</p>
           )}
         </div>
+        {state.role === 'desk' && (
+          <div className="page-head__actions">
+            <button type="button" className="btn btn--primary" onClick={() => setQuery({ log: '1' }, false)} data-log-complaint><Plus size={15} aria-hidden /> Log complaint</button>
+          </div>
+        )}
       </div>
       <div className="filters filters--tabs">
         {state.role === 'desk' && (

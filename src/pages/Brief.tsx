@@ -9,11 +9,11 @@ import { Card, Badge } from '../components/ui';
 type Fid = 'hifi' | 'wire';
 const STAGES: { n: number; name: string; fid: Fid; owner: string; goal: string; links: { label: string; href: string }[] }[] = [
   { n: 1, name: 'Spot', fid: 'hifi', owner: 'Zonal sales manager', goal: 'See which coolers, areas and reps need attention across ~10,000, including the 70% with no live data.', links: [{ label: 'Zone overview', href: '#/overview' }, { label: 'Attention queue', href: '#/coolers' }] },
-  { n: 2, name: 'Understand', fid: 'wire', owner: 'Service desk', goal: 'Open one cooler and decide: faulty, misused or unknown. Symptom is kept apart from cause.', links: [{ label: 'W1 wireframe', href: '#/flows/w1' }, { label: 'Cooler drawer', href: '#/coolers?cooler=TC-10232' }] },
+  { n: 2, name: 'Understand', fid: 'wire', owner: 'Service desk', goal: 'Open one cooler and decide: faulty, misused or unknown. Symptom is kept apart from cause.', links: [{ label: 'Assessment drawer', href: '#/coolers?problem=ISS-10232' }, { label: 'W1 · Service desk', href: '#/flows/w1' }] },
   { n: 3, name: 'Act', fid: 'hifi', owner: 'Service desk · manager for misuse and moves', goal: 'Choose the right action (technician, rep visit, shopkeeper conversation, move or take back) and track it to the 48-hour target.', links: [{ label: 'Choose action', href: '#/issues/ISS-20418/act' }, { label: 'Track overdue repair', href: '#/requests/TH-10232' }] },
-  { n: 4, name: 'On the ground', fid: 'wire', owner: 'Field sales rep (phone, weak network)', goal: 'Get the task on today’s beat, check the cooler, log what was found — offline first.', links: [{ label: 'W2 wireframe', href: '#/flows/w2' }, { label: 'Phone 360×800', href: '#/mobile' }] },
-  { n: 5, name: 'Keep informed', fid: 'wire', owner: 'Kirana owner', goal: 'Report a problem, know when someone is coming, confirm it is fixed — on WhatsApp, SMS or a rep call.', links: [{ label: 'W3 wireframe', href: '#/flows/w3' }] },
-  { n: 6, name: 'Close and check', fid: 'wire', owner: 'Zonal sales manager', goal: 'Close only with independent verification; reopen or escalate if it is not fixed or the behaviour did not change.', links: [{ label: 'W4 wireframe', href: '#/flows/w4' }] },
+  { n: 4, name: 'On the ground', fid: 'wire', owner: 'Field sales rep (phone, weak network)', goal: 'Get the task on today’s beat, check the cooler, log what was found — offline first.', links: [{ label: 'W2 · Field rep', href: '#/flows/w2' }, { label: 'Phone 360×800', href: '#/mobile' }] },
+  { n: 5, name: 'Keep informed', fid: 'wire', owner: 'Kirana owner', goal: 'Report a problem, know when someone is coming, confirm it is fixed — on WhatsApp, SMS or a rep call. The desk logs the complaint in Problems; every update is shown in the problem drawer.', links: [{ label: 'Log complaint', href: '#/issues?log=1' }, { label: 'Shopkeeper updates', href: '#/issues?problem=ISS-10232' }] },
+  { n: 6, name: 'Close and check', fid: 'wire', owner: 'Zonal sales manager', goal: 'Close only with independent verification; reopen or escalate if it is not fixed or the behaviour did not change.', links: [{ label: 'Verify and close', href: '#/issues?tab=open&work=verify' }, { label: 'W4 · Failed check and reopen', href: '#/flows/w4' }] },
 ];
 
 const ROLES: { role: string; note: string; cells: (string | null)[] }[] = [
@@ -51,7 +51,7 @@ export function Brief() {
             <li><strong>Spot</strong> is where the brief’s hardest honesty problem lives: 70% of coolers have no live data. A dashboard that shows “% working” would lie. The overview shows coverage instead, ranks detected problems above unknowns, and surfaces basic coolers with long visit gaps.</li>
             <li><strong>Act</strong> is where the 48-hour target is won or lost: picking the right action for faulty vs misused vs unknown, routing it to the right person, never creating a duplicate, and handling overdue repairs by escalating the same request.</li>
             <li>Together they are one continuous desktop journey for the two primary users, with the riskiest non-happy states: no live data, overdue repair, validation and a failed submit with safe retry.</li>
-            <li>The other four stages are wireframed so the whole loop connects, including a 360×800 mobile screen with offline sync (W2) and WhatsApp mock-ups (W3).</li>
+            <li>The other stages are <a href="#/flows/w1">supporting flows</a> at lower fidelity, so the whole loop connects without redrawing the main screens: assessment (W1) and verify-and-close (W4) link into the hi-fi drawers, W2 is the 360×800 phone with offline sync, and W4 adds the failed-check and reopen paths. Shopkeeper complaints and updates (Keep informed) are not a separate screen: the desk logs them from Problems, and the problem drawer shows every simulated message.</li>
           </ul>
         </Card>
 
@@ -84,7 +84,7 @@ export function Brief() {
       <Card title="Flow map — the journey of one problem cooler" className="flowmap-card">
         <div className="flowmap-legend">
           <span><span className="fid fid--hifi" /> High-fidelity, clickable</span>
-          <span><span className="fid fid--wire" /> Wireframe</span>
+          <span><span className="fid fid--wire" /> Supporting flow (lower fidelity)</span>
           <span className="muted">Entry point for the zonal manager: Zone overview (10,000 coolers)</span>
         </div>
         <ol className="flowmap">
@@ -93,7 +93,7 @@ export function Brief() {
               <div className="flownode__top">
                 <span className="flownode__n">{s.n}</span>
                 <span className="flownode__name">{s.name}</span>
-                <Badge tone={s.fid === 'hifi' ? 'info' : 'neutral'}>{s.fid === 'hifi' ? 'Hi-fi' : 'Wireframe'}</Badge>
+                <Badge tone={s.fid === 'hifi' ? 'info' : 'neutral'}>{s.fid === 'hifi' ? 'Hi-fi' : 'Supporting'}</Badge>
               </div>
               <div className="flownode__owner">{s.owner}</div>
               <p className="flownode__goal">{s.goal}</p>
@@ -106,9 +106,9 @@ export function Brief() {
         </ol>
         <div className="flowloops">
           <div><RotateCcw size={14} aria-hidden /> <strong>Rep finds the cause (4 → 2/3):</strong> an inspection turns “unknown” into faulty (send technician), misused (conversation) or fine (close).</div>
-          <div><RotateCcw size={14} aria-hidden /> <strong>Not fixed (6 → 3):</strong> verification fails → reopen with the old request closed unresolved, and a new action chosen.</div>
+          <div><RotateCcw size={14} aria-hidden /> <strong>Not fixed (6 → 3):</strong> verification fails, or a closed problem comes back → reopen the same problem, the old request closes unresolved, and a new action is chosen (<a href="#/flows/w4">W4</a>).</div>
           <div><RotateCcw size={14} aria-hidden /> <strong>Keeps happening (6 → 3):</strong> repeated misuse or low sales → manager review to move the cooler or take it back.</div>
-          <div><ArrowRight size={14} aria-hidden /> <strong>Keep informed runs alongside 3–6:</strong> acknowledgement, confirmed visit, delay, done, “is it cold now?”.</div>
+          <div><ArrowRight size={14} aria-hidden /> <strong>Keep informed runs alongside 3–6:</strong> acknowledgement when the desk logs the complaint, confirmed visit time, delay, work done, verified fix. Only with recorded consent, in the owner’s language; every message is simulated and listed in the problem drawer.</div>
         </div>
         <h3 className="brief-h3">Where each role enters</h3>
         <div className="table-wrap">
@@ -152,7 +152,7 @@ export function Brief() {
 
       <div className="brief-grid">
         <Card title="Languages">
-          <p className="brief-p">Designed in English. Shopkeeper messages (W3) and the field app (W2) switch to Hindi as an illustration; the field app falls back to English for Kannada strings not yet translated. Messages avoid technical terms and always include the request ID, so a mixed-language conversation still works. Hindi copy is illustrative, not reviewed.</p>
+          <p className="brief-p">Designed in English. Shopkeeper messages follow the language recorded when the complaint is logged (English or Hindi), and the field app (W2 · Field rep) switches to Hindi as an illustration; the field app falls back to English for Kannada strings not yet translated. Messages avoid technical terms and always include the request ID, so a mixed-language conversation still works. Hindi copy is illustrative, not reviewed.</p>
         </Card>
         <Card title="Note on AI use">
           <ul className="brief-list brief-list--tight">
@@ -168,7 +168,7 @@ export function Brief() {
         <ol className="brief-list brief-list--steps">
           <li>Open <strong>Guide</strong> (bottom-right) → <strong>Walkthrough 1</strong>: an overdue repair at Gupta Kirana — Spot → Act → escalate.</li>
           <li><strong>Walkthrough 2</strong>: an unknown basic cooler at Raju Provisions — request inspection (with validation and a failed submit), field app offline sync, verified close.</li>
-          <li>Browse <a href="#/flows/w1">wireframes W1–W4</a> and the <a href="#/mobile" target="_blank" rel="noreferrer">phone app <ExternalLink size={12} aria-hidden /></a>. <strong>Reset demo</strong> in the sidebar restores the data.</li>
+          <li>Browse the <a href="#/flows/w1">supporting flows W1–W4</a> and the <a href="#/mobile" target="_blank" rel="noreferrer">phone app <ExternalLink size={12} aria-hidden /></a>. <strong>Reset demo</strong> in the sidebar restores the data.</li>
         </ol>
       </Card>
     </div>

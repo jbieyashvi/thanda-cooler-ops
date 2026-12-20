@@ -16,15 +16,14 @@ export function CoolerDrawer() {
   const { query, path } = useRoute();
   const [peek, setPeek] = useState<{ kind: 'repair' | 'resolution' | 'request'; issueId: string } | null>(null);
   const id = query.get('cooler');
-  const { state, dispatch, toast } = useStore();
-  const [complaint, setComplaint] = useState<string | null>(null);
-  const [complaintErr, setComplaintErr] = useState('');
+  const { state } = useStore();
   const wantRepair = query.get('panel') === 'repair';
   useEffect(() => setPeek(null), [id]);
   const desk = state.role === 'desk';
   const panel = useCoolerPanel(id, {
     expanded: wantRepair,
-    extraMore: desk ? [{ label: 'Log shop complaint…', onClick: () => setComplaint('') }] : [],
+    // One complaint flow for the whole app: the Problems dialog, with this cooler already picked.
+    extraMore: desk ? [{ label: 'Log shop complaint…', onClick: () => setQuery({ log: id }) }] : [],
     openFull: () => panel?.issue && navigate(`issues/${panel.issue.id}`),
   });
   const repair = wantRepair && !!panel?.issue;
@@ -66,31 +65,6 @@ export function CoolerDrawer() {
   const primary = desk ? panel.primary : managerAction();
   const modeless = path[0] === 'coolers' && query.get('view') === 'map';
 
-  // The helpline is the service desk. A shop calls; the desk writes one line and it becomes a problem.
-  const logComplaint = () => {
-    const text = (complaint ?? '').trim();
-    if (text.length < 3) { setComplaintErr('Write what the shop said.'); return; }
-    let issueId = issue?.id ?? `ISS-${c.id.slice(3)}`;
-    if (!issue && state.issues.some((i) => i.id === issueId)) issueId = `${issueId}-${state.issues.filter((i) => i.coolerId === c.id).length + 1}`;
-    dispatch({ type: 'LOG_COMPLAINT', coolerId: c.id, issueId, text });
-    toast(issue ? 'Added to the open problem' : 'Complaint saved as a new problem', 'success');
-    setComplaint(null);
-    setComplaintErr('');
-    setQuery({ panel: 'repair' });
-  };
-
-  const complaintForm = complaint !== null && (
-    <section className="psec complain" aria-label="Log a shop complaint">
-      <label className="label-sm" htmlFor="complaint-text">What did the shop say?</label>
-      <textarea id="complaint-text" rows={2} autoFocus value={complaint} placeholder="e.g. Cooler not cold since morning" onChange={(e) => { setComplaint(e.target.value); setComplaintErr(''); }} aria-invalid={!!complaintErr} aria-describedby={complaintErr ? 'complaint-err' : undefined} />
-      {complaintErr && <p id="complaint-err" className="field-error">{complaintErr}</p>}
-      <div className="complain__row">
-        <button className="btn btn--sm" onClick={() => { setComplaint(null); setComplaintErr(''); }}>Cancel</button>
-        <button className="btn btn--sm btn--primary" onClick={logComplaint}>Save complaint</button>
-      </div>
-    </section>
-  );
-
   return (
     <Drawer
       open
@@ -109,7 +83,6 @@ export function CoolerDrawer() {
         link={desk && panel.req && !repair ? { label: 'Repair details', onClick: openRepair, repair: true } : undefined}
       />}
     >
-      {complaintForm}
       {panel.body}
       {peek && <RepairModal kind={peek.kind} coolerId={c.id} issueId={peek.issueId} onClose={() => setPeek(null)} />}
     </Drawer>

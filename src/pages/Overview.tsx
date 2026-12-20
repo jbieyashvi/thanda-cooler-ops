@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { BusinessReviewDialog } from '../components/DecisionDialog';
-import { ArrowRight, ChevronRight, MapPin, Wrench, Eye, X } from 'lucide-react';
+import { ArrowRight, ChevronRight, MapPin, Wrench, Eye, X, Map as MapIcon } from 'lucide-react';
 import { useStore } from '../state/store';
 import { useViews } from '../state/selectors';
 import { NETWORK, ZONES, AREAS } from '../data/seed';
@@ -9,6 +9,7 @@ import { navigate, setQuery, useRoute } from '../state/router';
 import { Card, SimTag, InfoTip } from '../components/ui';
 import { CoolerGlyph, coolerSignal } from '../components/CoolerGlyph';
 import { CoolerTable } from './Coolers';
+import { ZoneMapPreview, type AreaTone } from '../components/ZoneMapPreview';
 import type { Zone } from '../data/types';
 
 const nf = new Intl.NumberFormat('en-IN');
@@ -26,7 +27,6 @@ export function Overview() {
   // One shared priority rule set (derive.ts). Healthy coolers stay out of the queue.
   const { query } = useRoute();
   const prio = (['high', 'medium', 'low'] as const).find((l) => l === query.get('prio')) ?? null;
-  const [showAll, setShowAll] = useState(false);
   const prioritized = useMemo(() => views.filter((v) => v.priority.level).sort(byPriority), [views]);
   const counts = useMemo(() => {
     const n = { high: 0, medium: 0, low: 0 };
@@ -34,10 +34,11 @@ export function Overview() {
     return n;
   }, [prioritized]);
   const inQueue = prio ? prioritized.filter((v) => v.priority.level === prio) : prioritized;
-  const QUEUE_ROWS = 8;
-  const queue = showAll ? inQueue : inQueue.slice(0, QUEUE_ROWS);
+  const QUEUE_ROWS = 5;
+  const queue = inQueue.slice(0, QUEUE_ROWS);
+  const allCoolersHref = `coolers?priority=${prio ?? 'any'}`;
   // Clicking the selected card again clears the filter. Only the query changes: no scroll jump.
-  const pickPrio = (l: PriorityLevel) => { setShowAll(false); setQuery({ prio: prio === l ? null : l }, false); };
+  const pickPrio = (l: PriorityLevel) => setQuery({ prio: prio === l ? null : l }, false);
 
   // Closed and verified in the last 7 days, in this zone: opens the filtered Problems list.
   const resolvedWeek = useMemo(() => {
@@ -86,6 +87,10 @@ export function Overview() {
         avgShare,
         avgCases: vs.length ? Math.round(vs.reduce((s, v) => s + v.cooler.casesMonthly, 0) / vs.length) : 0,
         stale: vs.filter((v) => v.cooler.type === 'Basic' && v.visitDays > VERY_STALE_VISIT_DAYS).length,
+        low: vs.filter((v) => v.priority.level === 'low').length,
+        // Rep visit evidence: the most recent and the oldest visit across the area's coolers.
+        lastVisit: vs.length ? Math.min(...vs.map((v) => v.visitDays)) : null,
+        oldestVisit: vs.length ? Math.max(...vs.map((v) => v.visitDays)) : null,
       };
     });
   }, [views, zones]);
@@ -100,6 +105,24 @@ export function Overview() {
         .slice(0, 3),
     [areas],
   );
+
+  // The picked area lives in the URL so Back from the full map keeps it.
+  const pickedArea = query.get('zarea');
+  const setPickedArea = (a: string) => setQuery({ zarea: a }, false);
+  const selArea = ranked.find((a) => a.area === pickedArea)?.area ?? ranked[0]?.area ?? null;
+  const mapAreas = useMemo(
+    () =>
+      areas
+        .filter((a) => a.count > 0)
+        .map((a) => ({
+          area: a.area,
+          count: a.count,
+          tone: (a.high || a.overdue ? 'high' : a.medium ? 'medium' : a.low ? 'low' : 'none') as AreaTone,
+          rank: ranked.findIndex((r) => r.area === a.area) + 1 || undefined,
+        })),
+    [areas, ranked],
+  );
+  const days = (n: number) => (n === 0 ? 'today' : n === 1 ? '1 day ago' : `${n} days ago`);
 
   const netSmartPct = network.total ? Math.round((network.smart / network.total) * 100) : 0;
 
@@ -171,7 +194,7 @@ export function Overview() {
         actions={
           <span className="pq-actions">
             {prio && <span className="chip">{PRIORITY_LABEL[prio]} only<button onClick={() => pickPrio(prio)} aria-label="Clear priority filter"><X size={12} /></button></span>}
-            <button className="btn btn--ghost btn--sm" onClick={() => navigate(`coolers${prio ? `?priority=${prio}` : '?priority=any'}`)}>Open in Coolers <ChevronRight size={14} aria-hidden /></button>
+            <span className="pq-count">{inQueue.length} need attention</span>
           </span>
         }
         className="card--flush"
@@ -181,40 +204,75 @@ export function Overview() {
         ) : (
           <CoolerTable rows={queue} label="Priority queue" />
         )}
-        {inQueue.length > QUEUE_ROWS && (
-          <div className="pq__more">
-            <button className="link-btn" onClick={() => setShowAll((x) => !x)}>{showAll ? 'Show fewer' : `Show all ${inQueue.length}`}</button>
-          </div>
-        )}
+        <div className="pq__foot">
+          <span className="muted">{inQueue.length > QUEUE_ROWS ? `Top ${QUEUE_ROWS} of ${inQueue.length}` : `${inQueue.length} in the queue`}</span>
+          <button className="link-btn" onClick={() => navigate(allCoolersHref)} data-view-all-coolers>View all coolers <ArrowRight size={14} aria-hidden /></button>
+        </div>
       </Card>
 
-      {ranked.length > 0 && (
-        <Card title="Where to go first" info="Areas with the most high-priority coolers come first, then late repairs, then medium priority, then no-sensor coolers not visited in 30 days." className="card--flush">
-          <ol className="goto">
-            {ranked.map((a, i) => (
-              <li key={a.area}>
-                <button className="goto__row" onClick={() => navigate(`coolers?area=${encodeURIComponent(a.area)}`)}>
-                  <span className={`goto__n ${i === 0 ? 'is-first' : ''}`} aria-hidden>{i + 1}</span>
-                  <span className="goto__main">
-                    <b><MapPin size={14} aria-hidden /> {a.area}</b>
-                    <small>{a.city} · Rep {a.rep}</small>
-                  </span>
-                  <span className="goto__facts">
-                    {a.high > 0 && <span className="goto__fact goto__fact--red">{a.high} high priority</span>}
-                    {a.overdue > 0 && <span className="goto__fact goto__fact--red">{a.overdue} repair late</span>}
-                    {a.medium > 0 && <span className="goto__fact goto__fact--amber">{a.medium} medium</span>}
-                    {a.stale > 0 && <span className="goto__fact">{a.stale} not visited 30+ days</span>}
-                  </span>
-                  <ChevronRight size={16} aria-hidden className="muted" />
-                </button>
-              </li>
-            ))}
-          </ol>
-        </Card>
-      )}
+      <Card
+        title="Zone map"
+        info="Where to go first. Areas with the most high-priority coolers come first, then late repairs, then medium priority, then no-sensor coolers not visited in 30 days. Markers are approximate area centres, not shop addresses."
+        actions={
+          <button className="btn btn--ghost btn--sm" onClick={() => navigate(`coolers?view=map${selArea ? `&area=${encodeURIComponent(selArea)}` : ''}`)} data-view-full-map>
+            <MapIcon size={14} aria-hidden /> View full map
+          </button>
+        }
+        className="card--flush zone-card"
+      >
+        <div className="zone">
+          <div className="zone__map">
+            <ZoneMapPreview areas={mapAreas} selected={selArea} onSelect={(a) => ranked.some((r) => r.area === a) ? setPickedArea(a) : navigate(`coolers?view=map&area=${encodeURIComponent(a)}`)} />
+            <div className="zone__legend" aria-label="Map legend">
+              <span><i className="zmap-dot zmap-dot--high" />High</span>
+              <span><i className="zmap-dot zmap-dot--medium" />Medium</span>
+              <span><i className="zmap-dot zmap-dot--low" />Low</span>
+              <span><i className="zmap-dot zmap-dot--none" />No action</span>
+              <span className="zone__approx">Approximate area locations</span>
+            </div>
+          </div>
+          <div className="zone__side">
+            <p className="zone__kicker">Top priority areas</p>
+            {ranked.length === 0 ? (
+              <p className="pq-empty">No area needs a visit right now.</p>
+            ) : (
+              <ol className="zone__list" role="listbox" aria-label="Top priority areas">
+                {ranked.map((a, i) => {
+                  const on = a.area === selArea;
+                  return (
+                    <li key={a.area}>
+                      <button className={`zone__row ${on ? 'is-on' : ''}`} role="option" aria-selected={on} onClick={() => setPickedArea(a.area)} data-zone-area={a.area}>
+                        <span className={`goto__n ${i === 0 ? 'is-first' : ''}`} aria-hidden>{i + 1}</span>
+                        <span className="zone__main">
+                          <b><MapPin size={14} aria-hidden /> {a.area}</b>
+                          <small>{a.city} · Rep {a.rep} · {a.count} coolers</small>
+                          <span className="goto__facts">
+                            {a.high > 0 && <span className="goto__fact goto__fact--red">{a.high} high priority</span>}
+                            {a.overdue > 0 && <span className="goto__fact goto__fact--red">{a.overdue} repair late</span>}
+                            {a.medium > 0 && <span className="goto__fact goto__fact--amber">{a.medium} medium</span>}
+                            {a.stale > 0 && <span className="goto__fact">{a.stale} not visited 30+ days</span>}
+                          </span>
+                          {a.lastVisit !== null && (
+                            <small className="zone__evidence">Last rep visit {days(a.lastVisit)} · oldest {days(a.oldestVisit!)}</small>
+                          )}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+            {selArea && (
+              <button className="btn btn--sm zone__open" onClick={() => navigate(`coolers?view=map&area=${encodeURIComponent(selArea)}`)} data-open-area>
+                Open {selArea} on the map <ChevronRight size={14} aria-hidden />
+              </button>
+            )}
+          </div>
+        </div>
+      </Card>
 
       {partners.length > 0 && (
-        <Card title="Repair partner" info="Technician jobs open in this zone. Late means the cooler has waited more than 2 days." className="card--flush">
+        <Card title="Repair partner" info="Technician jobs open in this zone. Late means the cooler has waited more than 2 days." className="card--flush partner-card">
           <ul className="partner-list">
             {partners.map((p) => (
               <li key={p.name}>

@@ -25,6 +25,7 @@ import { ROLE_HOME, ROLE_NAV } from './components/Role';
 import howItWorks from './assets/how-it-works.jpg';
 import { CoolerDrawer } from './components/CoolerDrawer';
 import { ProblemDrawer } from './components/ProblemDrawer';
+import { LogComplaintDialog } from './components/LogComplaintDialog';
 import { Modal, useTruncationTitles } from './components/ui';
 
 const NAV = [
@@ -129,9 +130,9 @@ function Shell() {
             <FileText size={18} aria-hidden />
             <span className="side-label">Brief &amp; flow map</span>
           </a>
-          <a href="#/flows/w1" className={`nav__item nav__item--muted ${page === 'flows' ? 'nav__item--active' : ''}`} title={collapsed ? 'Wireframes W1–W4' : undefined}>
+          <a href="#/flows/w1" className={`nav__item nav__item--muted ${page === 'flows' ? 'nav__item--active' : ''}`} title={collapsed ? 'Supporting flows' : undefined}>
             <Layers size={18} aria-hidden />
-            <span className="side-label">Wireframes W1–W4</span>
+            <span className="side-label">Supporting flows</span>
           </a>
         </nav>
         <div className="sidebar__foot">
@@ -193,6 +194,7 @@ function Shell() {
 
       <CoolerDrawer />
       <ProblemDrawer />
+      <LogComplaintDialog />
       <WalkthroughTracker />
       <Modal open={guideOpen} onClose={() => setGuideOpen(false)} title="How Thanda works" wide>
         <img src={howItWorks} className="how-img" alt="How Thanda works, in 8 steps: 1 Shopkeeper reports a cooler not cooling. 2 Check evidence: sensor for smart coolers, rep visit for basic ones. 3 Manager picks which cooler needs help first. 4 Service desk checks the cause. 5 Work is given to a field rep or technician. 6 Field team visits and records what they find, repairing if a fault is confirmed. 7 Shopkeeper is told the visit time. 8 Cooling is checked and the problem is closed." />
@@ -284,7 +286,7 @@ function breadcrumb(path: string[], role: string): { label: string; href?: strin
     case 'brief':
       return [{ label: 'Submission' }, { label: 'Brief & flow map' }];
     case 'flows':
-      return [{ label: 'Supporting flows', href: '#/flows/w1' }, { label: (id ?? 'w1').toUpperCase() }];
+      return [{ label: 'Supporting flows', href: '#/flows/w1' }, { label: ({ w1: 'W1 · Service desk', w2: 'W2 · Field rep', w4: 'W4 · Desk and manager' } as Record<string, string>)[id ?? 'w1'] ?? (id ?? 'w1').toUpperCase() }];
     default:
       return [{ label: 'Overview' }, { label: 'Today' }];
   }

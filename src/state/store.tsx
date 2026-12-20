@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import type {
-  ActionType, Cooler, Evidence, ManagerAskKind, DeskOwner, Draft, Inspection, Issue, PendingInspection, Role, ServiceRequest, ShopMessage, TimelineEvent, ZoneFilter, Confirmation, IssueCategory, IssueSource,
+  ActionType, Cooler, Evidence, ManagerAskKind, DeskOwner, Draft, Inspection, Issue, PendingInspection, Role, ServiceRequest, ShopMessage, TimelineEvent, IntakeVia, ContactPref, ShopLang, ZoneFilter, Confirmation, IssueCategory, IssueSource,
 } from '../data/types';
 import { sampleCoolers, simulatedCoolers, seedState, MANAGERS } from '../data/seed';
 import { nowIso, setClockOffset, hoursSince } from '../data/time';
@@ -105,7 +105,7 @@ export type Action =
   | { type: 'REOPEN_ISSUE'; issueId: string; reason: string }
   | { type: 'MANAGER_ASK'; issueId: string; kind: ManagerAskKind; reason?: string }
   | { type: 'SET_DESK_OWNER'; issueId: string; owner: DeskOwner }
-  | { type: 'LOG_COMPLAINT'; coolerId: string; issueId: string; text: string }
+  | { type: 'LOG_COMPLAINT'; coolerId: string; issueId: string; text: string; via?: IntakeVia; contact?: { pref: ContactPref; consent: boolean; lang: ShopLang } }
   | { type: 'SET_MOBILE'; patch: Partial<AppState['mobile']> }
   | { type: 'WALKTHROUGH'; value: AppState['walkthrough'] };
 
@@ -124,16 +124,22 @@ const mapIssue = (s: AppState, id: string, fn: (i: Issue) => Issue) => ({
   issues: s.issues.map((i) => (i.id === id ? fn(i) : i)),
 });
 let msgSeq = 0;
-const msg = (r: ServiceRequest, kind: ShopMessage['kind'], fromShop = false): ShopMessage => ({
+/** A simulated update to the shop owner, in the language and on the channel the owner chose. Nothing is sent. */
+const msg = (s: AppState, r: ServiceRequest, kind: ShopMessage['kind'], fromShop = false): ShopMessage => ({
   id: `m-${Date.now().toString(36)}-${++msgSeq}`,
   requestId: r.id,
+  issueId: r.issueId,
   coolerId: r.coolerId,
   kind,
   at: nowIso(),
   channel: r.shopkeeperPref,
+  lang: s.coolers.find((c) => c.id === r.coolerId)?.lang ?? 'en',
   fromShop,
 });
 const notifies = (r: ServiceRequest) => r.shopkeeperPref === 'whatsapp' || r.shopkeeperPref === 'sms';
+/** Messages go out only on WhatsApp or SMS, and only with the owner's consent on record. */
+export const canMessage = (c: Pick<Cooler, 'contactPref' | 'consent'>) => c.consent && (c.contactPref === 'whatsapp' || c.contactPref === 'sms');
+const VIA_LABEL: Record<IntakeVia, string> = { phone: 'Helpline call', rep: 'Rep passed it on', whatsapp: 'WhatsApp message' };
 
 function reducer(state: AppState, a: Action): AppState {
   switch (a.type) {
@@ -154,11 +160,18 @@ function reducer(state: AppState, a: Action): AppState {
       // A shop phoned the helpline. Add it to the open problem, or start a new one.
       const s = tick(state);
       const by = actorFor(s.role, s.zone);
-      const c = s.coolers.find((x) => x.id === a.coolerId);
-      if (!c) return state;
-      const e: Evidence = { id: `e-c${s.issues.length}-${Date.now() % 100000}`, kind: 'complaint', label: 'Helpline complaint', value: `“${a.text}”`, source: `Helpline · call logged by ${by}`, at: nowIso() };
+      const c0 = s.coolers.find((x) => x.id === a.coolerId);
+      if (!c0) return state;
+      const via = a.via ?? 'phone';
+      // What the owner said about updates is recorded on the cooler, so every later message follows it.
+      const c: Cooler = a.contact ? { ...c0, contactPref: a.contact.pref, consent: a.contact.consent, lang: a.contact.lang } : c0;
+      const sx = a.contact ? { ...s, coolers: s.coolers.map((x) => (x.id === c.id ? c : x)) } : s;
+      const e: Evidence = { id: `e-c${s.issues.length}-${Date.now() % 100000}`, kind: 'complaint', label: 'Shop complaint', value: `“${a.text}”`, source: `${VIA_LABEL[via]} · logged by ${by}`, at: nowIso() };
+      const receipt = (issueId: string): ShopMessage[] => canMessage(c)
+        ? [{ id: `m-${Date.now().toString(36)}-${++msgSeq}`, issueId, coolerId: c.id, kind: 'received', at: nowIso(), channel: c.contactPref, lang: c.lang ?? 'en' }]
+        : [];
       const open = s.issues.find((i) => i.coolerId === a.coolerId && i.status !== 'closed');
-      if (open) return { ...s, issues: s.issues.map((i) => (i.id === open.id ? { ...i, complaint: a.text, evidence: [...i.evidence, e], events: [...i.events, ev('Shop complained again', by, a.text)] } : i)) };
+      if (open) return { ...sx, messages: [...sx.messages, ...receipt(open.id)], issues: sx.issues.map((i) => (i.id === open.id ? { ...i, complaint: a.text, evidence: [...i.evidence, e], events: [...i.events, ev('Shop complained again', by, `${VIA_LABEL[via]} · ${a.text}`)] } : i)) };
       if (s.issues.some((i) => i.id === a.issueId)) return state;
       const seeIt = c.type === 'Smart' && c.condition !== 'no_signal' && c.condition !== 'switched_off';
       const issue: Issue = {
@@ -169,14 +182,17 @@ function reducer(state: AppState, a: Action): AppState {
         confirmation: 'unverified',
         source: 'Helpline complaint',
         reportedAt: nowIso(),
-        reportedBy: `${c.owner} (shop owner) via helpline`,
+        reportedBy: `${c.owner} (shop owner) · ${VIA_LABEL[via].toLowerCase()}`,
         complaint: a.text,
+        intake: { via, at: nowIso(), by },
         status: 'reported',
         reopenCount: 0,
         evidence: [e],
-        events: [ev('Complaint logged', by, a.text)],
+        events: [ev('Complaint logged', by, `${VIA_LABEL[via]} · ${a.text}`)],
       };
-      return { ...s, issues: [...s.issues, issue] };
+      const sent = receipt(issue.id);
+      if (sent.length) issue.events.push(ev('Shopkeeper notified', `${c.contactPref === 'sms' ? 'SMS' : 'WhatsApp'} (simulated)`, `Complaint received · ${issue.id}`));
+      return { ...sx, issues: [...sx.issues, issue], messages: [...sx.messages, ...sent] };
     }
     case 'CREATE_ISSUE': {
       if (state.issues.some((i) => i.id === a.issue.id)) return state;
@@ -206,9 +222,10 @@ function reducer(state: AppState, a: Action): AppState {
       let s = tick(state);
       const created: ServiceRequest = { ...r, createdAt: nowIso(), events: [ev('Request created', actorFor(s.role, s.zone), `${r.team} · ${r.scheduleConfirmed ? 'scheduled' : 'awaiting schedule'}`, 'info')] };
       const extra: ShopMessage[] = [];
-      if (notifies(created)) {
+      // The owner already has a receipt for this complaint: the job's first message is the visit time.
+      if (notifies(created) && !state.messages.some((m) => m.issueId === r.issueId && m.kind === 'received')) {
         created.events.push(ev('Shopkeeper notified', `${created.shopkeeperPref === 'sms' ? 'SMS' : 'WhatsApp'} (simulated)`, 'Complaint acknowledgement with request ID.'));
-        extra.push(msg(created, 'ack'));
+        extra.push(msg(s, created, 'ack'));
       }
       s = { ...s, requests: [...s.requests, created], messages: [...s.messages, ...extra] };
       s = mapIssue(s, r.issueId, (i) => ({
@@ -251,7 +268,7 @@ function reducer(state: AppState, a: Action): AppState {
       // Priority, repair status and ownership stay as they were: escalating only tells someone senior.
       s = mapReq(s, a.requestId, (r) => ({ ...r, escalations: [...r.escalations, { at: nowIso(), to: a.to, reason: a.reason, by, role, ...(a.note ? { note: a.note } : {}) }] }));
       if (notifies(req) && !s.messages.some((m) => m.requestId === req.id && m.kind === 'delay')) {
-        s = { ...s, messages: [...s.messages, msg(req, 'delay')] };
+        s = { ...s, messages: [...s.messages, msg(s, req, 'delay')] };
       }
       // One activity entry: the drawer shows problem and job events together, so it is logged once.
       s = mapIssue(s, req.issueId, (i) => ({ ...i, events: [...i.events, ev(role === 'manager' ? `Escalated by manager to ${a.to}` : `Escalated to ${a.to}`, actorFor(s.role, s.zone), [a.reason, a.note].filter(Boolean).join(' — '), 'warning')] }));
@@ -275,7 +292,7 @@ function reducer(state: AppState, a: Action): AppState {
           ? r.escalations.map((e, k) => (k === waiting ? { ...e, followUp: fu } : e))
           : [...r.escalations, { at, to: a.to, reason: a.reason, by, role: 'desk', ...(a.note ? { note: a.note } : {}), followUp: fu }],
       }));
-      if (notifies(r0) && !s.messages.some((m) => m.requestId === r0.id && m.kind === 'delay')) s = { ...s, messages: [...s.messages, msg(r0, 'delay')] };
+      if (notifies(r0) && !s.messages.some((m) => m.requestId === r0.id && m.kind === 'delay')) s = { ...s, messages: [...s.messages, msg(s, r0, 'delay')] };
       s = mapIssue(s, r0.issueId, (i) => ({
         ...i,
         events: [...i.events, ev(esc ? `Followed up on ${esc.by ?? 'manager'}’s escalation` : `Followed up on repair · ${a.to} told`, actorFor(s.role, s.zone), [`${r0.id} chased with ${r0.actionType === 'technician' ? r0.team.replace(/\s*\(.*\)$/, '') : r0.assignee}`, a.note].filter(Boolean).join(' — '), 'info')],
@@ -294,7 +311,7 @@ function reducer(state: AppState, a: Action): AppState {
         stage: 'scheduled',
         events: [...r.events, ev('Visit scheduled', a.by, `${a.date ? 'Added to today’s route' : 'Confirmed'} ${date.slice(8)} ${monthOf(date)}, ${r.windowSlot}.`, 'success')],
       }));
-      if (notifies(req)) s = { ...s, messages: [...s.messages, msg(req, 'visit')] };
+      if (notifies(req)) s = { ...s, messages: [...s.messages, msg(s, req, 'visit')] };
       return s;
     }
     case 'REASSIGN': {
@@ -320,7 +337,7 @@ function reducer(state: AppState, a: Action): AppState {
         outcome: a.outcome,
         events: [...r.events, ev('Technician reports repair done', r.assignee, `${a.outcome} Not closed until verified.`, 'info')],
       }));
-      if (notifies(req)) s = { ...s, messages: [...s.messages, msg(req, 'done')] };
+      if (notifies(req)) s = { ...s, messages: [...s.messages, msg(s, req, 'done')] };
       s = mapIssue(s, req.issueId, (i) => ({ ...i, diagnosis: { status: 'confirmed', detail: `Diagnosed by technician: ${a.outcome}`, source: `Technician report · ${req.assignee}`, at: nowIso() } }));
       return s;
     }
@@ -414,7 +431,7 @@ function reducer(state: AppState, a: Action): AppState {
     case 'SHOP_CONFIRM': {
       let s = tick(state, 20);
       const req = s.requests.find((r) => r.id === a.requestId)!;
-      s = { ...s, messages: [...s.messages, msg(req, 'confirm'), { ...msg(req, 'reply', true), kind: 'reply' }] };
+      s = { ...s, messages: [...s.messages, msg(s, req, 'confirm'), { ...msg(s, req, 'reply', true), kind: 'reply' }] };
       return mapIssue(s, req.issueId, (i) => ({
         ...i,
         shopkeeper: { working: a.working, at: nowIso() },
@@ -440,6 +457,9 @@ function reducer(state: AppState, a: Action): AppState {
           ...(a.tellShop ? [ev('Shop told it is fixed', 'WhatsApp (simulated)', 'Your cooler is fixed. Reply 2 if it is not cold.')] : []),
         ],
       }));
+      // Resolution verified: the owner hears it is fixed, if they agreed to updates.
+      const told = a.tellShop ? activeRequestsFor(issue.id, s.requests).find(notifies) ?? s.requests.filter((r) => r.issueId === issue.id && notifies(r)).pop() : undefined;
+      if (told) s = { ...s, messages: [...s.messages, msg(s, told, 'resolved')] };
       s = { ...s, requests: s.requests.map((r) => (r.issueId === issue.id && r.stage !== 'closed' ? { ...r, stage: 'closed', events: [...r.events, ev('Closed', actorFor(s.role, s.zone), 'Issue verified and closed.', 'success')] } : r)) };
       return s;
     }

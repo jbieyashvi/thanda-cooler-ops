@@ -8,6 +8,7 @@ import { Timeline, PriorityBadge, SimTag } from './ui';
 import { CoolerGlyph, coolerSignal } from './CoolerGlyph';
 import { useWorkActions, type FootAction } from './WorkActions';
 import { inlineFor } from '../data/inline';
+import { ShopUpdates } from './ShopUpdates';
 import type { Cooler, Issue, ServiceRequest } from '../data/types';
 import type { Work } from '../data/workflow';
 
@@ -236,6 +237,9 @@ export function useCoolerPanel(coolerId: string | null | undefined, opts: { issu
         </section>
       )}
 
+      {/* 4. What the shop owner has been told: simulated messages, channel, language and consent. */}
+      {issue && expanded && <ShopUpdates issue={issue} cooler={c} />}
+
       {/* 4. Contacts and history, out of the way until asked for. */}
       <details className="psec psec--last psec--fold" data-activity>
         <summary>
@@ -246,7 +250,7 @@ export function useCoolerPanel(coolerId: string | null | undefined, opts: { issu
           <dt>Shop owner</dt><dd><Phone size={12} aria-hidden /> {c.owner} · prefers {contact}</dd>
           <dt>Rep</dt><dd>{c.rep}</dd>
           {req && w.stage !== 'decided' && req.actionType === 'technician' && <><dt>Technician</dt><dd>{who}</dd></>}
-          {issue && <><dt>Reported</dt><dd>{issue.source} · {fmtDateTime(issue.reportedAt)}</dd></>}
+          {issue && <><dt>Reported</dt><dd>{issue.intake ? `Shop complaint · ${({ phone: 'helpline call', rep: 'via rep', whatsapp: 'WhatsApp message' } as const)[issue.intake.via]}` : issue.source} · {fmtDateTime(issue.reportedAt)}</dd></>}
         </dl>
         <div className="psec__history">
           {shown.length ? <Timeline events={shown} /> : <p className="psec__sub">Nothing logged{c.type === 'Basic' ? ' since the last inspection' : ''}.</p>}

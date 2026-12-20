@@ -43,11 +43,16 @@ export interface Cooler {
   route: string;
   contactPref: ContactPref;
   consent: boolean;
+  /** Language the owner asked for updates in. English when not recorded. Hindi copy is illustrative. */
+  lang?: ShopLang;
   lastInspection?: Inspection;
   simulated: boolean;
 }
 
 export type ContactPref = 'whatsapp' | 'sms' | 'call' | 'none';
+export type ShopLang = 'en' | 'hi';
+/** How a shop complaint reached the desk. WhatsApp intake is a proposed integration; today the desk logs it by hand. */
+export type IntakeVia = 'phone' | 'rep' | 'whatsapp';
 
 export type IssueSource = 'Sensor alert' | 'Helpline complaint' | 'Rep report' | 'Manager request' | 'Visit gap';
 export type Confirmation = 'confirmed' | 'suspected' | 'unverified';
@@ -82,6 +87,8 @@ export interface Issue {
   reportedAt: string;
   reportedBy: string;
   complaint?: string;
+  /** How the complaint came in, when a shop reported it. */
+  intake?: { via: IntakeVia; at: string; by: string };
   status: IssueStatus;
   evidence: Evidence[];
   events: TimelineEvent[];
@@ -180,11 +187,16 @@ export interface ServiceRequest {
 
 export interface ShopMessage {
   id: string;
-  requestId: string;
+  /** The repair job the message is about. Absent for the complaint receipt, sent before any job exists. */
+  requestId?: string;
+  /** The problem the message belongs to. Older messages carry only the request. */
+  issueId?: string;
   coolerId: string;
-  kind: 'ack' | 'visit' | 'delay' | 'done' | 'confirm' | 'reply';
+  kind: 'received' | 'ack' | 'visit' | 'delay' | 'done' | 'confirm' | 'reply' | 'resolved';
   at: string;
   channel: ContactPref;
+  /** Language it was written in, from the owner's recorded preference. */
+  lang?: ShopLang;
   fromShop?: boolean;
 }
 

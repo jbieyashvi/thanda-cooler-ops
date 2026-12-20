@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useRoute, setQuery, navigate } from '../state/router';
 import { useStore } from '../state/store';
 import { Drawer } from './ui';
@@ -13,6 +14,14 @@ export function ProblemDrawer() {
   const id = query.get('problem');
   const issue = id ? state.issues.find((i) => i.id === id) : undefined;
   const panel = useCoolerPanel(issue?.coolerId, { issueId: issue?.id, expanded: true, openFull: () => navigate(`issues/${id}`) });
+  // Opened from a just-logged complaint with a job picked: open the assign dialog for it straight away.
+  const send = query.get('send');
+  const ready = !!panel && !!issue && state.role === 'desk' && issue.status !== 'closed';
+  useEffect(() => {
+    if (!send || !ready) return;
+    setQuery({ send: null }, false);
+    if (send === 'inspection' || send === 'technician') panel!.open.assign(send);
+  }, [send, ready]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!issue || !panel) return null;
   return (
     <Drawer

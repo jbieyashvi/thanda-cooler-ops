@@ -26,7 +26,7 @@ export function RequestTracking({ requestId }: { requestId: string }) {
   const overdue = isRepairOverdue(req, issue);
   const due = nextUpdateDue(req);
   const isNew = query.get('new') === '1';
-  const msgs = state.messages.filter((m) => m.requestId === req.id);
+  const msgs = state.messages.filter((m) => m.requestId === req.id || (m.issueId === req.issueId && !m.requestId));
   const closed = req.stage === 'closed';
   const duePassed = due ? hoursSince(due.at) > 0 : false;
   const closeEsc = () => {
@@ -131,7 +131,7 @@ export function RequestTracking({ requestId }: { requestId: string }) {
                 ))}
               </ul>
             )}
-            <a className="btn btn--sm" href={`#/flows/w3?request=${req.id}`}>Preview messages (W3)</a>
+            <a className="btn btn--sm" href={`#/issues?problem=${req.issueId}`}>View messages</a>
           </Card>
 
           {!closed && state.role === 'desk' && (
