@@ -164,17 +164,33 @@ export function Overview() {
           return (
             <button key={l} className={`prio-card prio-card--${l} ${prio === l ? 'is-on' : ''}`} aria-pressed={prio === l} onClick={() => pickPrio(l)}
               title={`${PRIORITY_HINT[l]}. ${prio === l ? 'Click to show all priorities.' : 'Click to filter the priority queue.'}`}>
-              <span className="prio-card__top">{PRIORITY_LABEL[l]} priority<span className="prio-card__icon" aria-hidden><Icon size={15} strokeWidth={2} /></span></span>
-              <span className="prio-card__n">{counts[l]}</span>
+              <span className="prio-card__top">
+                <span className="prio-card__icon" aria-hidden><Icon size={16} strokeWidth={2} /></span>
+                {PRIORITY_LABEL[l]} priority
+                <span className="prio-card__go" aria-hidden>{prio === l ? 'Showing' : 'View'}<ChevronRight size={14} /></span>
+              </span>
+              <span className="prio-card__row">
+                <span className="prio-card__n">{counts[l]}</span>
+                <span className="prio-card__unit">{counts[l] === 1 ? 'cooler' : 'coolers'}</span>
+              </span>
               <span className="prio-card__hint">{PRIO_SHORT[l]}</span>
             </button>
           );
         })}
-        <button className="prio-card prio-card--resolved" onClick={() => navigate('issues?tab=closed&resolved=week')} aria-label={`Resolved this week: ${resolvedWeek}. Open the list`} data-resolved-week>
-          <span className="prio-card__top">Resolved this week<span className="prio-card__icon" aria-hidden><CheckCircle2 size={15} strokeWidth={2} /></span></span>
-          <span className="prio-card__n">{resolvedWeek}</span>
-          <span className="prio-card__hint">Verified fixed in the last 7 days{awaitingVer > 0 ? ` · ${awaitingVer} awaiting verification` : ''}</span>
-        </button>
+        {(
+            <button className="prio-card prio-card--resolved" onClick={() => navigate('issues?tab=closed&resolved=week')} aria-label={`Resolved this week: ${resolvedWeek}. Open the list`} data-resolved-week>
+              <span className="prio-card__top">
+                <span className="prio-card__icon" aria-hidden><CheckCircle2 size={16} strokeWidth={2} /></span>
+                Resolved this week
+                <span className="prio-card__go" aria-hidden>Open<ChevronRight size={14} /></span>
+              </span>
+              <span className="prio-card__row">
+                <span className="prio-card__n">{resolvedWeek}</span>
+                <span className="prio-card__unit">{resolvedWeek === 1 ? 'problem' : 'problems'}</span>
+              </span>
+              <span className="prio-card__hint">Verified fixed in the last 7 days{awaitingVer > 0 ? ` · ${awaitingVer} awaiting verification` : ''}</span>
+            </button>
+        )}
       </div>
 
       {decisions.length > 0 && (
