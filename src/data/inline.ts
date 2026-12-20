@@ -35,14 +35,14 @@ export function inlineFor(v: CoolerView, requests: ServiceRequest[], issues: Iss
   if (req) {
     if (v.overdue) {
       const esc = managerEscalation(req);
-      return esc ? { done: esc.followUp ? `Escalated · followed up ${fmtAgo(esc.followUp.at)}` : `Escalated · awaiting follow-up`, tone: 'warning' } : { kind: 'escalate', label: 'Escalate', issueId: issue.id };
+      return esc ? { done: esc.followUp ? `Escalated · Followed up ${fmtAgo(esc.followUp.at)}` : `Escalated · Awaiting follow-up`, tone: 'warning' } : { kind: 'escalate', label: 'Escalate', issueId: issue.id };
     }
     return { kind: 'repair', label: viewLabel(req), issueId: issue.id };
   }
   // A rep visit already found the cause: the desk owns the next step, so the manager sees where it stands.
-  if (issue.findings?.kind === 'fault') return { done: `Ready for repair · desk assigning technician`, tone: 'muted' };
-  if (issue.findings?.kind === 'unclear') return { done: `Cause unclear · desk sending further inspection`, tone: 'muted' };
-  if (issue.findings?.kind === 'misuse') return { done: `Incorrect usage · desk contacting the shop`, tone: 'muted' };
+  if (issue.findings?.kind === 'fault') return { done: `Ready for repair · Assigning technician`, tone: 'muted' };
+  if (issue.findings?.kind === 'unclear') return { done: `Cause unclear · Desk sending inspection`, tone: 'muted' };
+  if (issue.findings?.kind === 'misuse') return { done: `Incorrect usage · Desk contacting shop`, tone: 'muted' };
   if (issue.source === 'Manager request') return { done: `Inspection requested · ${fmtAgo(issue.reportedAt)}`, tone: 'muted' };
   const asked = lastAsk(issue, ['remind']);
   if (asked) return { done: `Inspection requested · ${fmtAgo(asked.at)}`, tone: 'muted' };

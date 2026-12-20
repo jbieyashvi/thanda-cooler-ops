@@ -283,7 +283,16 @@ export function RowActions({ a, coolerId, issueId, name, menu = true, details = 
   return (
     <div className={`rowact ${compact ? 'rowact--compact' : ''}`} onClick={stop} onKeyDown={stop} onDoubleClick={stop} onMouseDown={stop} onDragStart={(e) => { e.preventDefault(); e.stopPropagation(); }}>
       {!a || menuOnly ? null : 'done' in a ? (
-        <span className={`inline-act__done text-${a.tone}`}>{a.done}</span>
+        (() => {
+          // "State · detail": the state on one line, who has it next on a quieter second line.
+          const [head, ...rest] = a.done.split(' · ');
+          return (
+            <span className={`inline-act__done text-${a.tone}`} title={a.done}>
+              <span className="inline-act__state">{head}</span>
+              {rest.length > 0 && <span className="inline-act__sub">{rest.join(' · ')}</span>}
+            </span>
+          );
+        })()
       ) : (
         <button
           type="button"
